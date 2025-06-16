@@ -40,7 +40,7 @@
                    ?? throw new Exception("Invalid credentials");
 
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
-            throw new Exception("Invalid credentials");
+            throw new CustomException(ErrorCode.InvalidCredentials);
 
         return new AuthResDto
         {
