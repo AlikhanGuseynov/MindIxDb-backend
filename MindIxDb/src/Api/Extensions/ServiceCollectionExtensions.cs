@@ -10,9 +10,14 @@ public static class ServiceCollectionExtensions
         // Сервисы
         services.AddScoped<IOrganizationService, OrganizationService>();
         services.AddScoped<IAccessGuard, AccessGuard>();
-
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserService, UserService>();
+        
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
+        services.AddHttpContextAccessor();
 
         return services;
     }
