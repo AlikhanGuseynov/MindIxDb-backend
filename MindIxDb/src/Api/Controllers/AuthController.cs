@@ -1,0 +1,28 @@
+using Microsoft.AspNetCore.Mvc;
+
+[ApiController]
+[Route("api/auth")]
+public class AuthController : ControllerBase
+{
+    private readonly IAuthService _auth;
+
+    public AuthController(IAuthService auth)
+    {
+        _auth = auth;
+    }
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register(RegisterReqDto dto)
+        => Ok(await _auth.RegisterAsync(dto));
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginReqDto dto)
+        => Ok(await _auth.LoginAsync(dto));
+
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordReqDto dto)
+    {
+        await _auth.RequestPasswordResetAsync(dto);
+        return Ok();
+    }
+}
