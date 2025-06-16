@@ -10,7 +10,6 @@ using mindixdb.Infrastructure.DbContexts;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
-var key = Encoding.UTF8.GetBytes(config["Jwt:Key"]!);
 
 // Добавляем Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -36,9 +35,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = config["Jwt:Issuer"],
-            ValidAudience = config["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(key)
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]))
         };
     });
 builder.Services.AddControllers();
@@ -60,5 +60,7 @@ app.UseSwaggerUI(c =>
     c.RoutePrefix = "";
 });
 app.MapControllers();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.Run();

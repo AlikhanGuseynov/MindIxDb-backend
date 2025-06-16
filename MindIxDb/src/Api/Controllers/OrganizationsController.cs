@@ -1,7 +1,9 @@
 ﻿// Api/Controllers/OrganizationsController.cs
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+[Authorize]
 [ApiController]
 [Route("api/organizations")]
 public class OrganizationsController : ControllerBase
