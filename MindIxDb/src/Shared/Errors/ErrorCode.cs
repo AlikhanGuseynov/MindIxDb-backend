@@ -1,0 +1,6 @@
+﻿public enum ErrorCode
+{
+    Unknown = 0,
+    CustomText = 100,
+    UserAlreadyExists = 101,
+}

@@ -1,0 +1,43 @@
+﻿# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ASP.NET Core
+appsettings.*.json
+secrets.json
+
+# Entity Framework
+Migrations/
+
+# Rider / VS Code / VS
+.idea/
+.vscode/
+*.code-workspace
+
+# Logs
+*.log
+logs/
+*.nlog
+
+# npm / Angular / React
+node_modules/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Others
+*.db
+*.sqlite
+.env
+.env.*
+
+# Publish output
+publish/
+wwwroot/

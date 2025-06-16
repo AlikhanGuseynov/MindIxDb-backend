@@ -12,13 +12,14 @@
     public async Task<AuthResDto> RegisterAsync(RegisterReqDto dto)
     {
         var exists = await _users.ExistsByEmailAsync(dto.Email);
-        if (exists) throw new Exception("User already exists");
+        if (exists) throw new CustomException(ErrorCode.UserAlreadyExists);
 
         var user = new User
         {
             Id = Guid.NewGuid(),
             Email = dto.Email,
             Name = dto.Name,
+            Surname = dto.Surname,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
             CreatedAt = DateTime.UtcNow
         };
