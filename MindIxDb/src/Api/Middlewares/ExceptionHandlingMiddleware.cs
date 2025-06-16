@@ -1,14 +1,12 @@
-﻿using System.Text.Json;
+﻿using MindixDb.Shared.Errors;
 
 public class ExceptionHandlingMiddleware
 {
     private readonly RequestDelegate _next;
-    private readonly ILogger<ExceptionHandlingMiddleware> _logger;
 
-    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
+    public ExceptionHandlingMiddleware(RequestDelegate next)
     {
         _next = next;
-        _logger = logger;
     }
 
     public async Task Invoke(HttpContext context)
@@ -21,31 +19,16 @@ public class ExceptionHandlingMiddleware
         {
             context.Response.StatusCode = 400;
             context.Response.ContentType = "application/json";
-
-            var result = JsonSerializer.Serialize(new
-            {
-                errorCode = (int)ex.Code,
-                error = ex.Code.ToString(),
-                message = ex.Message
-            });
-
-            await context.Response.WriteAsync(result);
+            await context.Response.WriteAsJsonAsync(ex.Errors);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unhandled exception");
-
             context.Response.StatusCode = 500;
             context.Response.ContentType = "application/json";
-
-            var result = JsonSerializer.Serialize(new
+            await context.Response.WriteAsJsonAsync(new[]
             {
-                errorCode = 5000,
-                error = "InternalServerError",
-                message = "Unexpected error occurred"
+                new CustomError(ErrorCode.Unknown, ex.Message)
             });
-
-            await context.Response.WriteAsync(result);
         }
     }
 }
