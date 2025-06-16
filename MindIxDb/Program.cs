@@ -13,15 +13,7 @@ var config = builder.Configuration;
 
 // Добавляем Swagger
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(options =>
-{
-    options.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "MindIxDB API",
-        Version = "v1",
-        Description = "Пример подключения Swagger в .NET 9"
-    });
-});
+builder.Services.AddSwaggerWithJwtAuth();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -50,6 +42,10 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.SuppressModelStateInvalidFilter = true;
 });
 builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<ModelValidationFilter>();
+});
 
 var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

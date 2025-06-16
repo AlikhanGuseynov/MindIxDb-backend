@@ -11,6 +11,7 @@
 
     public async Task<AuthResDto> RegisterAsync(RegisterReqDto dto)
     {
+        Console.WriteLine($"Email: {dto.Email}, Password: {dto.Password}, Name: {dto.Name}, Surname: {dto.Surname}");
         var exists = await _users.ExistsByEmailAsync(dto.Email);
         if (exists) throw new CustomException(ErrorCode.UserAlreadyExists);
 
@@ -37,7 +38,7 @@
     public async Task<AuthResDto> LoginAsync(LoginReqDto dto)
     {
         var user = await _users.GetByEmailAsync(dto.Email)
-                   ?? throw new Exception("Invalid credentials");
+                   ?? throw new CustomException(ErrorCode.UserAlreadyExists);
 
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             throw new CustomException(ErrorCode.InvalidCredentials);
