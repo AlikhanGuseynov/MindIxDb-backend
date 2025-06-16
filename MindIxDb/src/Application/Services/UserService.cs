@@ -16,15 +16,16 @@ public class UserService : IUserService
         _db = db;
     }
 
-    public long GetCurrentUserId()
+    public Guid GetCurrentUserId()
     {
-        var userIdStr = _httpContextAccessor.HttpContext!.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var userIdStr = _httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-        if (!long.TryParse(userIdStr, out var userId))
+        if (string.IsNullOrWhiteSpace(userIdStr) || !Guid.TryParse(userIdStr, out var userId))
             throw new CustomException(ErrorCode.UserNotDFoundInIdentity);
 
         return userId;
     }
+
 
 
     public async Task<User> GetByIdAsync(long id)

@@ -18,7 +18,7 @@ public class OrganizationService : IOrganizationService
         _hashId = hashId;
     }
 
-    public async Task<OrganizationResDto> CreateAsync(OrganizationReqDto dto, long userId)
+    public async Task<OrganizationResDto> CreateAsync(OrganizationReqDto dto, Guid userId)
     {
         var org = new Organization
         {
@@ -49,7 +49,7 @@ public class OrganizationService : IOrganizationService
         };
     }
 
-    public async Task<List<OrganizationResDto>> GetAllForUserAsync(long userId)
+    public async Task<List<OrganizationResDto>> GetAllForUserAsync(Guid userId)
     {
         var result = await _repo.Query()
             .Select(o => new OrganizationResDto
@@ -62,7 +62,7 @@ public class OrganizationService : IOrganizationService
         return result;
     }
 
-    public async Task<OrganizationResDto> UpdateAsync(string hashId, OrganizationReqDto dto, long userId)
+    public async Task<OrganizationResDto> UpdateAsync(string hashId, OrganizationReqDto dto, Guid userId)
     {
         var id = _hashId.Decode(hashId);
         var org = await _repo.GetByIdAsync(id) ?? throw new CustomException(ErrorCode.OrganizationNotFound);
@@ -79,7 +79,7 @@ public class OrganizationService : IOrganizationService
         };
     }
 
-    public async Task DeleteAsync(string hashId, long userId)
+    public async Task DeleteAsync(string hashId, Guid userId)
     {
         var id = _hashId.Decode(hashId);
         await _accessGuard.ThrowIfNotOrganizationAdmin(userId, id);

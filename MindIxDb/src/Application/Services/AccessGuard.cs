@@ -11,7 +11,7 @@ public class AccessGuard : IAccessGuard
         _context = context;
     }
 
-    public async Task ThrowIfNotOrganizationAdmin(long userId, long organizationId)
+    public async Task ThrowIfNotOrganizationAdmin(Guid userId, long organizationId)
     {
         // var isAdmin = await _context.OrganizationMembers
         //     .AnyAsync(m => m.UserId == userId &&
