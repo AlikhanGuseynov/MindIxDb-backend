@@ -5,4 +5,6 @@
     UserAlreadyExists = 101,
     UserNotFound = 102,
     InvalidCredentials = 103,
+    OrganizationNotFound = 104,
+    UserNotDFoundInIdentity = 105,
 }
