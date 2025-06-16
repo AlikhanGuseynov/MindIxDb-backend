@@ -17,6 +17,7 @@ Migrations/
 .idea/
 .vscode/
 *.code-workspace
+workspace.xml
 
 # Logs
 *.log
@@ -41,3 +42,11 @@ Thumbs.db
 # Publish output
 publish/
 wwwroot/
+
+# .NET build output
+bin/
+obj/
+*.dll
+*.pdb
+*.exe
+
