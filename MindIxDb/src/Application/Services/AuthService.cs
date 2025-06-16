@@ -1,7 +1,7 @@
 ﻿public class AuthService : IAuthService
 {
-    private readonly IUserRepository _users;
     private readonly ITokenService _tokenService;
+    private readonly IUserRepository _users;
 
     public AuthService(IUserRepository users, ITokenService tokenService)
     {

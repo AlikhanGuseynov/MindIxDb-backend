@@ -1,9 +1,12 @@
-﻿namespace mindixdb.Infrastructure.DbContexts;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+
+namespace mindixdb.Infrastructure.DbContexts;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    {
+    }
 
     // Таблицы
     public DbSet<User> Users => Set<User>();

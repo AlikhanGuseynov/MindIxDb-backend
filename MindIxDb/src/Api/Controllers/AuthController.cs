@@ -13,11 +13,15 @@ public class AuthController : ControllerBase
 
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterReqDto dto)
-        => Ok(await _auth.RegisterAsync(dto));
+    {
+        return Ok(await _auth.RegisterAsync(dto));
+    }
 
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginReqDto dto)
-        => Ok(await _auth.LoginAsync(dto));
+    {
+        return Ok(await _auth.LoginAsync(dto));
+    }
 
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordReqDto dto)

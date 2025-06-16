@@ -2,11 +2,9 @@
 
 public class CustomException : Exception
 {
-    public List<CustomError> Errors { get; }
-
     public CustomException(ErrorCode code, string? message = null)
     {
-        Errors = new List<CustomError> { new CustomError(code, message) };
+        Errors = new List<CustomError> { new(code, message) };
     }
 
     public CustomException(List<ErrorCode> codes)
@@ -18,4 +16,6 @@ public class CustomException : Exception
     {
         Errors = errors;
     }
+
+    public List<CustomError> Errors { get; }
 }
