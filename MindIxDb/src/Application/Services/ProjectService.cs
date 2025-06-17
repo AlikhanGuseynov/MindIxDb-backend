@@ -1,11 +1,11 @@
 using AutoMapper;
-using MindixDb.Application.DTOs;
-using MindixDb.Application.Interfaces;
-using MindixDb.Domain.Entities;
-using MindixDb.Domain.Enums;
+using MindIxDb.Application.DTOs;
+using MindIxDb.Application.Interfaces;
+using MindIxDb.Domain.Entities;
+using MindIxDb.Domain.Enums;
 using MindIxDb.Infrastructure.Repositories;
 
-namespace MindixDb.Application.Services;
+namespace MindIxDb.Application.Services;
 
 public class ProjectService : IProjectService
 {

@@ -1,4 +1,4 @@
-using MindixDb.Application.DTOs;
+using MindIxDb.Application.DTOs;
 
 namespace MindIxDb.Infrastructure.Repositories;
 

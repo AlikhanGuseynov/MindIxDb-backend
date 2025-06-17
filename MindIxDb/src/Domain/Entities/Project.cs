@@ -1,4 +1,4 @@
-using MindixDb.Domain.Entities;
+using MindIxDb.Domain.Entities;
 
 public class Project
 {

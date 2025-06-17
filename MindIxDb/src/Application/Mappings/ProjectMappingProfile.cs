@@ -1,5 +1,5 @@
 using AutoMapper;
-using MindixDb.Application.DTOs;
+using MindIxDb.Application.DTOs;
 
 namespace MindIxDb.Application.Mappings;
 

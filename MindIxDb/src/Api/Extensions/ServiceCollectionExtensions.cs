@@ -1,10 +1,8 @@
-﻿using MindixDb.Application.Interfaces;
-using MindIxDb.Application.Mappings;
-using MindixDb.Application.Services;
-using MindixDb.Infrastructure.Repositories;
+﻿using MindIxDb.Application.Interfaces;
+using MindIxDb.Application.Services;
 using MindIxDb.Infrastructure.Repositories;
 
-namespace API.Extensions;
+namespace MindIxDb.Api.Extensions;
 
 public static class ServiceCollectionExtensions
 {
@@ -25,7 +23,6 @@ public static class ServiceCollectionExtensions
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
-        services.AddAutoMapper(typeof(ProjectMappingProfile).Assembly);
 
         return services;
     }

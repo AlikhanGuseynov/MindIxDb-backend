@@ -1,6 +1,6 @@
-using MindixDb.Domain.Enums;
+using MindIxDb.Domain.Enums;
 
-namespace MindixDb.Domain.Entities;
+namespace MindIxDb.Domain.Entities;
 
 public class ProjectMember
 {

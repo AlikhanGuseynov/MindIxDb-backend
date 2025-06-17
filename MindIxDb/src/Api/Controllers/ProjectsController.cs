@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
-using MindixDb.Application.DTOs;
-using MindixDb.Application.Interfaces;
+using MindIxDb.Application.DTOs;
+using MindIxDb.Application.Interfaces;
 
-namespace MindixDb.Api.Controllers;
+namespace MindIxDb.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]

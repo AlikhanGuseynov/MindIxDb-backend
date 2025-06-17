@@ -1,4 +1,4 @@
-﻿namespace MindixDb.Shared.Errors;
+﻿namespace MindIxDb.Shared.Errors;
 
 public class CustomError
 {

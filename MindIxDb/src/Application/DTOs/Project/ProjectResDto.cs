@@ -1,4 +1,4 @@
-namespace MindixDb.Application.DTOs;
+namespace MindIxDb.Application.DTOs;
 
 public class ProjectResDto
 {

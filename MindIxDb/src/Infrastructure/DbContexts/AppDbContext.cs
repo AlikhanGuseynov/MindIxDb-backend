@@ -1,5 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using MindixDb.Domain.Entities;
+using MindIxDb.Domain.Entities;
 
 namespace mindixdb.Infrastructure.DbContexts;
 

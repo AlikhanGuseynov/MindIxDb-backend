@@ -1,6 +1,6 @@
-using MindixDb.Application.DTOs;
+using MindIxDb.Application.DTOs;
 
-namespace MindixDb.Application.Interfaces;
+namespace MindIxDb.Application.Interfaces;
 
 public interface IProjectService
 {

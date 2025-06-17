@@ -1,4 +1,4 @@
-namespace MindixDb.Domain.Enums;
+namespace MindIxDb.Domain.Enums;
 
 public enum UserRole
 {

@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc.Filters;
-using MindixDb.Shared.Errors;
+using MindIxDb.Shared.Errors;
 
-namespace MindixDb.Api.Middlewares;
+namespace MindIxDb.Api.Middlewares;
 
 public class ModelValidationFilter : IActionFilter
 {

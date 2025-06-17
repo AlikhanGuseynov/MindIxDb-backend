@@ -1,4 +1,4 @@
-﻿using MindixDb.Shared.Errors;
+﻿using MindIxDb.Shared.Errors;
 
 public class ExceptionHandlingMiddleware
 {

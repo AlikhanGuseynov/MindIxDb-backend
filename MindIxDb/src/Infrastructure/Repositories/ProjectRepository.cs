@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using mindixdb.Infrastructure.DbContexts;
 using MindIxDb.Infrastructure.Repositories;
 
-namespace MindixDb.Infrastructure.Repositories;
+namespace MindIxDb.Infrastructure.Repositories;
 
 public class ProjectRepository : IProjectRepository
 {

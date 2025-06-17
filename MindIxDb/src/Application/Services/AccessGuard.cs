@@ -1,7 +1,7 @@
-﻿// MindixDb.Application/Services/AccessGuard.cs
+﻿// MindIxDb.Application/Services/AccessGuard.cs
 
 using Microsoft.EntityFrameworkCore;
-using MindixDb.Domain.Enums;
+using MindIxDb.Domain.Enums;
 using mindixdb.Infrastructure.DbContexts;
 
 public class AccessGuard : IAccessGuard

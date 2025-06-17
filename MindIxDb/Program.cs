@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using MindixDb.Api.Middlewares;
+using MindIxDb.Api.Extensions;
+using MindIxDb.Api.Middlewares;
+using MindIxDb.Application.Mappings;
 using mindixdb.Infrastructure.DbContexts;
 
 var builder = WebApplication.CreateBuilder(args);
-var config = builder.Configuration;
 
 // Добавляем Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -36,6 +37,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.Configure<ApiBehaviorOptions>(options => { options.SuppressModelStateInvalidFilter = true; });
 builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
 builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
+builder.Services.AddAutoMapper(typeof(ProjectMappingProfile));
 
 var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
