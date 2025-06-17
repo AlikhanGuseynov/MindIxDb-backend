@@ -29,6 +29,10 @@ public class ProjectService : IProjectService
     public async Task<ProjectResDto> CreateAsync(CreateProjectReqDto dto, Guid userId)
     {
         long organizationId = _hashId.Decode(dto.OrganizationHash);
+        var exists = await _projectRepository.ExistsByNameInOrganization(dto.Name, organizationId);
+        if (exists)
+            throw new CustomException(ErrorCode.ProjectAlreadyExists);
+
         var project = new Project
         {
             Name = dto.Name,

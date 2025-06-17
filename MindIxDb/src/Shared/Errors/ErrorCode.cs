@@ -10,5 +10,6 @@
     ProjectNotFound = 106,
     DoseNotHaveAccessToProject = 107,
     DoseNotHaveAccessToOrganizations = 108,
-    OnlyAdminCanDoIt = 109
+    OnlyAdminCanDoIt = 109,
+    ProjectAlreadyExists = 110,
 }

@@ -39,4 +39,11 @@ public class ProjectRepository : IProjectRepository
             .Where(p => p.OrganizationId == orgId)
             .ToListAsync();
     }
+    
+    public async Task<bool> ExistsByNameInOrganization(string name, long organizationId)
+    {
+        return await _context.Projects
+            .AnyAsync(p => p.OrganizationId == organizationId && p.Name == name);
+    }
+
 }
