@@ -10,7 +10,7 @@ public class AppDbContext : DbContext
 
     // Таблицы
     public DbSet<User> Users => Set<User>();
-    // public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<Organization> Organizations => Set<Organization>();
     // public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
     // public DbSet<Project> Projects => Set<Project>();
     // public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
@@ -23,19 +23,27 @@ public class AppDbContext : DbContext
     // public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
     // public DbSet<ProjectSettings> ProjectSettings => Set<ProjectSettings>();
 
-    // protected override void OnModelCreating(ModelBuilder modelBuilder)
-    // {
-    //     base.OnModelCreating(modelBuilder);
-    //
-    //     // составной ключ
-    //     modelBuilder.Entity<OrganizationMember>()
-    //         .HasKey(x => new { x.OrganizationId, x.UserId });
-    //
-    //     modelBuilder.Entity<ProjectMember>()
-    //         .HasKey(x => new { x.ProjectId, x.UserId });
-    //
-    //     modelBuilder.Entity<SharedChatAccess>()
-    //         .HasKey(x => new { x.ChatId, x.UserId });
-    //
-    // }
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+    
+        modelBuilder.Entity<OrganizationMember>()
+            .HasKey(x => new { x.OrganizationId, x.UserId });
+    
+        
+        modelBuilder.Entity<OrganizationMember>().HasOne(x => x.User)
+            .WithMany(u => u.OrganizationMembers)
+            .HasForeignKey(x => x.UserId);
+
+        modelBuilder.Entity<OrganizationMember>().HasOne(x => x.Organization)
+            .WithMany(o => o.Members)
+            .HasForeignKey(x => x.OrganizationId);
+        
+        modelBuilder.Entity<OrganizationMember>()
+            .HasOne(m => m.InvitedByUser)
+            .WithMany()
+            .HasForeignKey(m => m.InvitedBy)
+            .OnDelete(DeleteBehavior.Restrict);
+    
+    }
 }
