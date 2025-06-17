@@ -37,7 +37,6 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.Configure<ApiBehaviorOptions>(options => { options.SuppressModelStateInvalidFilter = true; });
 builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
 builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
-builder.Services.AddAutoMapper(typeof(ProjectMappingProfile));
 
 var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

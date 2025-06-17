@@ -1,4 +1,5 @@
 ﻿using MindIxDb.Application.Interfaces;
+using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Services;
 using MindIxDb.Infrastructure.Repositories;
 
@@ -23,6 +24,8 @@ public static class ServiceCollectionExtensions
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
+        services.AddAutoMapper(typeof(ProjectMappingProfile));
+        services.AddHttpContextAccessor();
 
         return services;
     }
