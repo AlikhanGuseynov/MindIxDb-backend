@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
 using mindixdb.Infrastructure.DbContexts;
 
 public class GenericRepository<T> : IGenericRepository<T> where T : class
@@ -36,4 +37,10 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
     {
         return _context.SaveChangesAsync();
     }
+    
+    public async Task<bool> ExistsAsync(Expression<Func<T, bool>> predicate)
+    {
+        return await _context.Set<T>().AnyAsync(predicate);
+    }
+
 }

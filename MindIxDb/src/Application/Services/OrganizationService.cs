@@ -20,6 +20,10 @@ public class OrganizationService : IOrganizationService
 
     public async Task<OrganizationResDto> CreateAsync(OrganizationReqDto dto, Guid userId)
     {
+        var exists = await _repo.ExistsAsync(o => o.Name == dto.Name);
+        if (exists)
+            throw new CustomException(ErrorCode.OrganizationAlreadyExists);
+
         var org = new Organization
         {
             Name = dto.Name,

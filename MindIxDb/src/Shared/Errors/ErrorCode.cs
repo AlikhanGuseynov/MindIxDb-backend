@@ -12,4 +12,5 @@
     DoseNotHaveAccessToOrganizations = 108,
     OnlyAdminCanDoIt = 109,
     ProjectAlreadyExists = 110,
+    OrganizationAlreadyExists = 111,
 }
