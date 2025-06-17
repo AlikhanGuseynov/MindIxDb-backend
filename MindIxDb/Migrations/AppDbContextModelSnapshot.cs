@@ -22,6 +22,32 @@ namespace MindIxDb.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
+                {
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("ProjectMemberProjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("ProjectMemberUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ProjectId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProjectMemberProjectId", "ProjectMemberUserId");
+
+                    b.ToTable("ProjectMembers");
+                });
+
             modelBuilder.Entity("Organization", b =>
                 {
                     b.Property<long>("Id")
@@ -67,7 +93,32 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("OrganizationMember");
+                    b.ToTable("OrganizationMembers");
+                });
+
+            modelBuilder.Entity("Project", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("OrganizationId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.ToTable("Projects");
                 });
 
             modelBuilder.Entity("User", b =>
@@ -98,6 +149,29 @@ namespace MindIxDb.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
+                {
+                    b.HasOne("Project", "Project")
+                        .WithMany("ProjectMembers")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MindIxDb.Domain.Entities.ProjectMember", null)
+                        .WithMany("ProjectMembers")
+                        .HasForeignKey("ProjectMemberProjectId", "ProjectMemberUserId");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Organization", b =>
@@ -137,9 +211,30 @@ namespace MindIxDb.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Project", b =>
+                {
+                    b.HasOne("Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
+                {
+                    b.Navigation("ProjectMembers");
+                });
+
             modelBuilder.Entity("Organization", b =>
                 {
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("Project", b =>
+                {
+                    b.Navigation("ProjectMembers");
                 });
 
             modelBuilder.Entity("User", b =>
