@@ -45,5 +45,10 @@ public class AppDbContext : DbContext
             .HasForeignKey(m => m.InvitedBy)
             .OnDelete(DeleteBehavior.Restrict);
     
+        modelBuilder.Entity<Organization>()
+            .HasOne(o => o.CreatedBy)
+            .WithMany() // или .WithMany(u => u.CreatedOrganizations)
+            .HasForeignKey(o => o.CreatedById)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
