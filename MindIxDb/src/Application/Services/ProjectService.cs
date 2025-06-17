@@ -12,24 +12,28 @@ public class ProjectService : IProjectService
     private readonly IMapper _mapper;
     private readonly IGenericRepository<ProjectMember> _memberRepository;
     private readonly IProjectRepository _projectRepository;
+    private readonly IHashIdEncoder _hashId;
 
     public ProjectService(
         IProjectRepository projectRepository,
         IGenericRepository<ProjectMember> memberRepository,
-        IMapper mapper)
+        IMapper mapper,
+        IHashIdEncoder hashId)
     {
         _projectRepository = projectRepository;
         _memberRepository = memberRepository;
         _mapper = mapper;
+        _hashId = hashId;
     }
 
     public async Task<ProjectResDto> CreateAsync(CreateProjectReqDto dto, Guid userId)
     {
+        long organizationId = _hashId.Decode(dto.OrganizationHash);
         var project = new Project
         {
             Name = dto.Name,
             Description = dto.Description,
-            OrganizationId = dto.OrganizationId
+            OrganizationId = organizationId
         };
 
         await _projectRepository.AddAsync(project);
