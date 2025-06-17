@@ -4,11 +4,10 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using mindixdb.Infrastructure.DbContexts;
 
-
 public class UserService : IUserService
 {
-    private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly AppDbContext _db;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public UserService(IHttpContextAccessor httpContextAccessor, AppDbContext db)
     {
@@ -25,7 +24,6 @@ public class UserService : IUserService
 
         return userId;
     }
-
 
 
     public async Task<User> GetByIdAsync(long id)

@@ -6,7 +6,6 @@
     public string Surname { get; set; } = null;
     public string PasswordHash { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
-    
-    public ICollection<OrganizationMember> OrganizationMembers { get; set; }
 
+    public ICollection<OrganizationMember> OrganizationMembers { get; set; }
 }

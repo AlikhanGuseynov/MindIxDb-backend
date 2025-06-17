@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using MindixDb.Domain.Entities;
 
 namespace mindixdb.Infrastructure.DbContexts;
 
@@ -11,9 +12,10 @@ public class AppDbContext : DbContext
     // Таблицы
     public DbSet<User> Users => Set<User>();
     public DbSet<Organization> Organizations => Set<Organization>();
-    // public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
-    // public DbSet<Project> Projects => Set<Project>();
-    // public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
+    public DbSet<Project> Projects => Set<Project>();
+
+    public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     // public DbSet<Chat> Chats => Set<Chat>();
     // public DbSet<Message> Messages => Set<Message>();
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
@@ -26,11 +28,11 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-    
+
         modelBuilder.Entity<OrganizationMember>()
             .HasKey(x => new { x.OrganizationId, x.UserId });
-    
-        
+
+
         modelBuilder.Entity<OrganizationMember>().HasOne(x => x.User)
             .WithMany(u => u.OrganizationMembers)
             .HasForeignKey(x => x.UserId);
@@ -38,17 +40,30 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<OrganizationMember>().HasOne(x => x.Organization)
             .WithMany(o => o.Members)
             .HasForeignKey(x => x.OrganizationId);
-        
+
         modelBuilder.Entity<OrganizationMember>()
             .HasOne(m => m.InvitedByUser)
             .WithMany()
             .HasForeignKey(m => m.InvitedBy)
             .OnDelete(DeleteBehavior.Restrict);
-    
+
         modelBuilder.Entity<Organization>()
             .HasOne(o => o.CreatedBy)
             .WithMany() // или .WithMany(u => u.CreatedOrganizations)
             .HasForeignKey(o => o.CreatedById)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ProjectMember>()
+            .HasKey(pm => new { pm.ProjectId, pm.UserId });
+
+        modelBuilder.Entity<ProjectMember>()
+            .HasOne(pm => pm.Project)
+            .WithMany(p => p.ProjectMembers) // ← теперь указано свойство
+            .HasForeignKey(pm => pm.ProjectId);
+
+        modelBuilder.Entity<ProjectMember>()
+            .HasOne(pm => pm.User)
+            .WithMany() // можно без User.ProjectMembers, если оно тебе не нужно
+            .HasForeignKey(pm => pm.UserId);
     }
 }

@@ -7,7 +7,6 @@ public class ModelValidationFilter : IActionFilter
 {
     public void OnActionExecuting(ActionExecutingContext context)
     {
-       
         if (!context.ModelState.IsValid)
         {
             var errors = context.ModelState

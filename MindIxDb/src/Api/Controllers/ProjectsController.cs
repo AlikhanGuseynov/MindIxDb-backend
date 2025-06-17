@@ -1,0 +1,65 @@
+using Microsoft.AspNetCore.Mvc;
+using MindixDb.Application.DTOs;
+using MindixDb.Application.Interfaces;
+
+namespace MindixDb.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class ProjectsController : ControllerBase
+{
+    private readonly IAccessGuard _accessGuard;
+    private readonly IProjectService _projectService;
+    private readonly IUserService _userService;
+
+    public ProjectsController(IProjectService projectService, IAccessGuard accessGuard, IUserService userService)
+    {
+        _projectService = projectService;
+        _accessGuard = accessGuard;
+        _userService = userService;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] CreateProjectReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var project = await _projectService.CreateAsync(dto, userId);
+        return Ok(project);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> Get(long id)
+    {
+        var userId = _userService.GetCurrentUserId();
+        await _accessGuard.EnsureProjectAccess(id, userId);
+        var project = await _projectService.GetByIdAsync(id);
+        return Ok(project);
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(long id, [FromBody] CreateProjectReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        await _accessGuard.EnsureProjectAccess(id, userId);
+        await _projectService.UpdateAsync(id, dto);
+        return NoContent();
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(long id)
+    {
+        var userId = _userService.GetCurrentUserId();
+        await _accessGuard.EnsureProjectOwner(id, userId);
+        await _projectService.DeleteAsync(id); 
+        return NoContent();
+    }
+
+    [HttpGet("by-organization/{orgId}")]
+    public async Task<IActionResult> GetByOrganization(long orgId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        await _accessGuard.EnsureOrganizationAccess(orgId, userId);
+        var list = await _projectService.GetAllByOrganizationAsync(orgId);
+        return Ok(list);
+    }
+}

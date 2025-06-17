@@ -28,9 +28,9 @@
         Console.WriteLine("3");
 
         await _users.CreateAsync(user);
-        
+
         Console.WriteLine("4");
-        
+
         return new AuthResDto
         {
             Email = user.Email,

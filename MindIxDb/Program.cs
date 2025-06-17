@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
 using MindixDb.Api.Middlewares;
 using mindixdb.Infrastructure.DbContexts;
 
@@ -14,7 +13,7 @@ var config = builder.Configuration;
 // Добавляем Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerWithJwtAuth();
-builder.Services.AddApplicationServices(); 
+builder.Services.AddApplicationServices();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -34,15 +33,9 @@ builder.Services.AddControllers();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
-builder.Services.Configure<ApiBehaviorOptions>(options =>
-{
-    options.SuppressModelStateInvalidFilter = true;
-});
+builder.Services.Configure<ApiBehaviorOptions>(options => { options.SuppressModelStateInvalidFilter = true; });
 builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
-builder.Services.AddControllers(options =>
-{
-    options.Filters.Add<ModelValidationFilter>();
-});
+builder.Services.AddControllers(options => { options.Filters.Add<ModelValidationFilter>(); });
 
 var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

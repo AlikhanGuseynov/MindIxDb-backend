@@ -1,4 +1,10 @@
-﻿namespace API.Extensions;
+﻿using MindixDb.Application.Interfaces;
+using MindIxDb.Application.Mappings;
+using MindixDb.Application.Services;
+using MindixDb.Infrastructure.Repositories;
+using MindIxDb.Infrastructure.Repositories;
+
+namespace API.Extensions;
 
 public static class ServiceCollectionExtensions
 {
@@ -14,10 +20,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserService, UserService>();
-        
+        services.AddScoped<IProjectService, ProjectService>();
+        services.AddScoped<IProjectRepository, ProjectRepository>();
+
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
-        services.AddHttpContextAccessor();
+        services.AddAutoMapper(typeof(ProjectMappingProfile).Assembly);
 
         return services;
     }

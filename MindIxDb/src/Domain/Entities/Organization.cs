@@ -6,5 +6,4 @@
     public Guid CreatedById { get; set; }
     public User CreatedBy { get; set; } = default!;
     public ICollection<OrganizationMember> Members { get; set; } = new List<OrganizationMember>();
-
 }

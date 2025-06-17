@@ -1,4 +1,5 @@
 ﻿// Application/Interfaces/IOrganizationService.cs
+
 public interface IOrganizationService
 {
     Task<OrganizationResDto> CreateAsync(OrganizationReqDto dto, Guid userId);

@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 public class OrganizationService : IOrganizationService
 {
-    private readonly IGenericRepository<Organization> _repo;
     private readonly IAccessGuard _accessGuard;
     private readonly IHashIdEncoder _hashId;
+    private readonly IGenericRepository<Organization> _repo;
 
     public OrganizationService(
         IGenericRepository<Organization> repo,

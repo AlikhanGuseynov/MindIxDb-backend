@@ -1,0 +1,87 @@
+using AutoMapper;
+using MindixDb.Application.DTOs;
+using MindixDb.Application.Interfaces;
+using MindixDb.Domain.Entities;
+using MindixDb.Domain.Enums;
+using MindIxDb.Infrastructure.Repositories;
+
+namespace MindixDb.Application.Services;
+
+public class ProjectService : IProjectService
+{
+    private readonly IMapper _mapper;
+    private readonly IGenericRepository<ProjectMember> _memberRepository;
+    private readonly IProjectRepository _projectRepository;
+
+    public ProjectService(
+        IProjectRepository projectRepository,
+        IGenericRepository<ProjectMember> memberRepository,
+        IMapper mapper)
+    {
+        _projectRepository = projectRepository;
+        _memberRepository = memberRepository;
+        _mapper = mapper;
+    }
+
+    public async Task<ProjectResDto> CreateAsync(CreateProjectReqDto dto, Guid userId)
+    {
+        var project = new Project
+        {
+            Name = dto.Name,
+            Description = dto.Description,
+            OrganizationId = dto.OrganizationId
+        };
+
+        await _projectRepository.AddAsync(project);
+        await _projectRepository.SaveChangesAsync();
+
+        var member = new ProjectMember
+        {
+            ProjectId = project.Id,
+            UserId = userId,
+            Role = UserRole.Admin
+        };
+
+        await _memberRepository.AddAsync(member);
+        await _memberRepository.SaveChangesAsync();
+
+        return _mapper.Map<ProjectResDto>(project);
+    }
+
+    public async Task<ProjectResDto> GetByIdAsync(long id)
+    {
+        var project = await _projectRepository.GetByIdAsync(id)
+                      ?? throw new CustomException(ErrorCode.ProjectNotFound);
+
+        return _mapper.Map<ProjectResDto>(project);
+    }
+    
+
+    public async Task<List<ProjectResDto>> GetAllByOrganizationAsync(long orgId)
+    {
+        var projects = await _projectRepository.GetByOrganizationIdAsync(orgId);
+        return _mapper.Map<List<ProjectResDto>>(projects);
+    }
+
+    public async Task UpdateAsync(long id, CreateProjectReqDto dto)
+    {
+        var project = await _projectRepository.GetByIdAsync(id)
+                      ?? throw new CustomException(ErrorCode.ProjectNotFound);
+
+        project.Name = dto.Name;
+        project.Description = dto.Description;
+
+        await _projectRepository.SaveChangesAsync();
+    }
+
+    public async Task DeleteAsync(long id)
+    {
+        var project = await _projectRepository.GetByIdAsync(id)
+                      ?? throw new CustomException(ErrorCode.ProjectNotFound);
+
+        _projectRepository.Remove(project);
+        await _projectRepository.SaveChangesAsync();
+    }
+
+
+}

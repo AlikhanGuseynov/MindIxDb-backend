@@ -7,4 +7,8 @@
     InvalidCredentials = 103,
     OrganizationNotFound = 104,
     UserNotDFoundInIdentity = 105,
+    ProjectNotFound = 106,
+    DoseNotHaveAccessToProject = 107,
+    DoseNotHaveAccessToOrganizations = 108,
+    OnlyAdminCanDoIt = 109
 }
