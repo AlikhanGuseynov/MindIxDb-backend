@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 
-[Route("projects/{projectId}/databases")]
+[Route("api/projects/{projectId}/databases")]
 [ApiController]
 public class ProjectDatabasesController : ControllerBase
 {

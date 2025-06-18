@@ -7,7 +7,7 @@ namespace MindIxDb.Api.Controllers;
 
 [Authorize]
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/projects")]
 public class ProjectsController : ControllerBase
 {
     private readonly IAccessGuard _accessGuard;
