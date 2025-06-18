@@ -9,10 +9,10 @@ namespace MindIxDb.Application.Services;
 
 public class ProjectService : IProjectService
 {
+    private readonly IHashIdEncoder _hashId;
     private readonly IMapper _mapper;
     private readonly IGenericRepository<ProjectMember> _memberRepository;
     private readonly IProjectRepository _projectRepository;
-    private readonly IHashIdEncoder _hashId;
 
     public ProjectService(
         IProjectRepository projectRepository,
@@ -28,7 +28,7 @@ public class ProjectService : IProjectService
 
     public async Task<ProjectResDto> CreateAsync(CreateProjectReqDto dto, Guid userId)
     {
-        long organizationId = _hashId.Decode(dto.OrganizationHash);
+        var organizationId = _hashId.Decode(dto.OrganizationHash);
         var exists = await _projectRepository.ExistsByNameInOrganization(dto.Name, organizationId);
         if (exists)
             throw new CustomException(ErrorCode.ProjectAlreadyExists);
@@ -63,7 +63,7 @@ public class ProjectService : IProjectService
 
         return _mapper.Map<ProjectResDto>(project);
     }
-    
+
 
     public async Task<List<ProjectResDto>> GetAllByOrganizationAsync(long orgId)
     {
@@ -90,6 +90,4 @@ public class ProjectService : IProjectService
         _projectRepository.Remove(project);
         await _projectRepository.SaveChangesAsync();
     }
-
-
 }

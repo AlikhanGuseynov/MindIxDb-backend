@@ -52,7 +52,7 @@ public class ProjectsController : ControllerBase
     {
         var userId = _userService.GetCurrentUserId();
         await _accessGuard.EnsureProjectOwner(id, userId);
-        await _projectService.DeleteAsync(id); 
+        await _projectService.DeleteAsync(id);
         return NoContent();
     }
 

@@ -65,5 +65,18 @@ public class AppDbContext : DbContext
             .HasOne(pm => pm.User)
             .WithMany() // можно без User.ProjectMembers, если оно тебе не нужно
             .HasForeignKey(pm => pm.UserId);
+        
+        modelBuilder.Entity<Database>()
+            .HasOne(d => d.Project)
+            .WithMany() // Без Project.Databases
+            .HasForeignKey(d => d.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade); // или Restrict, в зависимости от логики
+        
+        modelBuilder.Entity<Database>()
+            .HasOne(d => d.CreatedBy)
+            .WithMany() // Без User.CreatedDatabases
+            .HasForeignKey(d => d.CreatedById)
+            .OnDelete(DeleteBehavior.Restrict); // лучше не удалять базу при удалении User
+
     }
 }

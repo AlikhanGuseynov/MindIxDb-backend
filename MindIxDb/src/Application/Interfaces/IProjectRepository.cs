@@ -1,5 +1,3 @@
-using MindIxDb.Application.DTOs;
-
 namespace MindIxDb.Infrastructure.Repositories;
 
 public interface IProjectRepository
@@ -10,5 +8,4 @@ public interface IProjectRepository
     void Remove(Project project);
     Task SaveChangesAsync();
     Task<bool> ExistsByNameInOrganization(string name, long organizationId);
-
 }

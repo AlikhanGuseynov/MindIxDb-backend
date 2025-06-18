@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MindIxDb.Api.Extensions;
 using MindIxDb.Api.Middlewares;
-using MindIxDb.Application.Mappings;
 using mindixdb.Infrastructure.DbContexts;
 
 var builder = WebApplication.CreateBuilder(args);

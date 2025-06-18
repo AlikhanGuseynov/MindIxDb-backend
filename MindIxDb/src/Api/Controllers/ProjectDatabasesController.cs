@@ -1,0 +1,64 @@
+using Microsoft.AspNetCore.Mvc;
+
+[Route("projects/{projectId}/databases")]
+[ApiController]
+public class ProjectDatabasesController : ControllerBase
+{
+    private readonly IHashIdEncoder _hash;
+    private readonly IDatabaseService _service;
+    private readonly IUserService _userService;
+
+    public ProjectDatabasesController(IDatabaseService service, IHashIdEncoder hash, IUserService _userService)
+    {
+        _service = service;
+        _hash = hash;
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<DatabaseResDto>> Create(string projectId, CreateDatabaseReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var id = _hash.Decode(projectId);
+        var result = await _service.CreateAsync(id, dto, userId);
+        return Ok(result);
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<DatabaseResDto>>> GetAll(string projectId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var id = _hash.Decode(projectId);
+        var result = await _service.GetAllAsync(id, userId);
+        return Ok(result);
+    }
+
+    [HttpGet("{databaseId}")]
+    public async Task<ActionResult<DatabaseResDto>> Get(string projectId, string databaseId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+        var result = await _service.GetAsync(pid, did, userId);
+        return Ok(result);
+    }
+
+    [HttpPut("{databaseId}")]
+    public async Task<IActionResult> Update(string projectId, string databaseId, UpdateDatabaseReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+        await _service.UpdateAsync(pid, did, dto, userId);
+        return NoContent();
+    }
+
+    [HttpDelete("{databaseId}")]
+    public async Task<IActionResult> Delete(string projectId, string databaseId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+        await _service.DeleteAsync(pid, did, userId);
+        return NoContent();
+    }
+}

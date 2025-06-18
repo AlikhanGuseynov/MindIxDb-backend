@@ -8,5 +8,4 @@ public interface IGenericRepository<T> where T : class
     void Remove(T entity);
     Task SaveChangesAsync();
     Task<bool> ExistsAsync(Expression<Func<T, bool>> predicate);
-
 }
