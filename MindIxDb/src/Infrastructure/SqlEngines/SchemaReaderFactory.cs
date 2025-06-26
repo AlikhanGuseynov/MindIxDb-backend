@@ -1,4 +1,4 @@
-using MindixDb.Infrastructure.SqlEngines;
+using MindIxDb.Infrastructure.SqlEngines;
 
 public class SchemaReaderFactory : ISchemaReaderFactory
 {

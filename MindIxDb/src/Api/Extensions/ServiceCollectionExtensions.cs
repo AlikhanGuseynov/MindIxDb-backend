@@ -2,7 +2,7 @@
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Services;
 using MindIxDb.Infrastructure.Repositories;
-using MindixDb.Infrastructure.SqlEngines;
+using MindIxDb.Infrastructure.SqlEngines;
 
 namespace MindIxDb.Api.Extensions;
 

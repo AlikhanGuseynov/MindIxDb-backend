@@ -37,7 +37,7 @@ public class DatabaseService : IDatabaseService
 
         if (nameExists)
             throw new CustomException(ErrorCode.DatabaseNameAlreadyExists);
-        
+
         var connectionExists = await _repo.Query().AnyAsync(x =>
             x.ProjectId == projectId &&
             x.Host == dto.Host &&

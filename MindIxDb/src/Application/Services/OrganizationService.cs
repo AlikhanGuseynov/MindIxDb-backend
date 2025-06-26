@@ -6,15 +6,15 @@ public class OrganizationService : IOrganizationService
 {
     private readonly IAccessGuard _accessGuard;
     private readonly IHashIdEncoder _hashId;
-    private readonly IGenericRepository<Organization> _repo;
     private readonly IGenericRepository<OrganizationMember> _orgMemberRepo;
+    private readonly IGenericRepository<Organization> _repo;
 
     public OrganizationService(
         IGenericRepository<Organization> repo,
         IGenericRepository<OrganizationMember> orgMemberRepo,
         IAccessGuard accessGuard,
         IHashIdEncoder hashId
-        )
+    )
     {
         _repo = repo;
         _orgMemberRepo = orgMemberRepo;
@@ -44,7 +44,7 @@ public class OrganizationService : IOrganizationService
             OrganizationId = org.Id,
             UserId = userId,
             JoinedAt = DateTime.UtcNow,
-            InvitedBy = userId,
+            InvitedBy = userId
         };
 
         await _orgMemberRepo.AddAsync(orgMember);

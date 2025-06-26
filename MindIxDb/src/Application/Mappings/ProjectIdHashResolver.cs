@@ -1,7 +1,7 @@
 using AutoMapper;
 using MindIxDb.Application.DTOs;
 
-namespace MindixDb.Application.Mappings;
+namespace MindIxDb.Application.Mappings;
 
 public class ProjectIdHashResolver : IValueResolver<Project, ProjectResDto, string>
 {

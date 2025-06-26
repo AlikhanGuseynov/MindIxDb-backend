@@ -16,9 +16,9 @@ public class AppDbContext : DbContext
     public DbSet<Project> Projects => Set<Project>();
 
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
-    
-    public DbSet<Table> Tables { get; set; }   
-    
+
+    public DbSet<Table> Tables { get; set; }
+
     // public DbSet<Chat> Chats => Set<Chat>();
     // public DbSet<Message> Messages => Set<Message>();
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
@@ -80,7 +80,7 @@ public class AppDbContext : DbContext
             .WithMany() // Без User.CreatedDatabases
             .HasForeignKey(d => d.CreatedById)
             .OnDelete(DeleteBehavior.Restrict); // лучше не удалять базу при удалении User
-        
+
         modelBuilder.Entity<Table>()
             .HasOne(t => t.Database)
             .WithMany(d => d.Tables)
@@ -90,6 +90,5 @@ public class AppDbContext : DbContext
             .HasOne(c => c.Table)
             .WithMany(t => t.Columns)
             .HasForeignKey(c => c.TableId);
-
     }
 }

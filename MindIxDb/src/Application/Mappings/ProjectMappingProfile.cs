@@ -1,6 +1,6 @@
 using AutoMapper;
 using MindIxDb.Application.DTOs;
-using MindixDb.Application.Mappings;
+using MindIxDb.Application.Mappings;
 
 namespace MindIxDb.Application.Mappings;
 

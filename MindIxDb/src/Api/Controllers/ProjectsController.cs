@@ -11,16 +11,16 @@ namespace MindIxDb.Api.Controllers;
 public class ProjectsController : ControllerBase
 {
     private readonly IAccessGuard _accessGuard;
+    private readonly IHashIdEncoder _hash;
     private readonly IProjectService _projectService;
     private readonly IUserService _userService;
-    private readonly IHashIdEncoder _hash;
 
     public ProjectsController(
-        IProjectService projectService, 
-        IAccessGuard accessGuard, 
+        IProjectService projectService,
+        IAccessGuard accessGuard,
         IUserService userService,
         IHashIdEncoder hash
-        )
+    )
     {
         _projectService = projectService;
         _accessGuard = accessGuard;
