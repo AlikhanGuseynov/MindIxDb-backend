@@ -204,4 +204,43 @@ public class DatabaseService : IDatabaseService
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(plainText));
         // упрощённо
     }
+    
+    public async Task<List<TableSchemaDto>> GetSchemaAsync(long projectId, long databaseId, Guid userId)
+    {
+        // 1. Проверяем доступ
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        // 2. Получаем запись о базе
+        var db = await _repo.GetByIdAsync(databaseId)
+                 ?? throw new CustomException(ErrorCode.DatabaseNotFound);
+
+        // 3. Формируем DTO для чтения схемы (с расшифровкой пароля)
+        var dto = new CreateDatabaseReqDto
+        {
+            Host         = db.Host,
+            Port         = db.Port,
+            DatabaseName = db.DatabaseName,
+            Username     = db.Username,
+            Password     = Decrypt(db.PasswordEncrypted),
+            Type         = db.Type
+        };
+
+        // 4. Читаем схему через соответствующий reader
+        var reader = _schemaReaderFactory.GetReader(db.Type);
+        var schema = await reader.ReadSchemaAsync(dto);  // List<TableSchemaDto>
+
+        return schema;
+    }
+
+// Простой метод расшифровки (обратный Base64)
+    private string Decrypt(string encrypted)
+    {
+        var bytes = Convert.FromBase64String(encrypted);
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    
+    
+    
+    
 }

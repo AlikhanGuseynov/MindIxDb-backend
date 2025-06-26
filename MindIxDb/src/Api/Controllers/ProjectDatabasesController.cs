@@ -70,4 +70,18 @@ public class ProjectDatabasesController : ControllerBase
         Console.WriteLine($"[TestConnection success] {success}");
         return Ok(new { success });
     }
+    
+    [HttpGet("{databaseId}/schema")]
+    public async Task<ActionResult<List<TableSchemaDto>>> GetSchema(string projectId, string databaseId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var schema = await _service.GetSchemaAsync(pid, did, userId);
+        return Ok(schema);
+    }
+
+    
+    
 }
