@@ -31,6 +31,23 @@ public class DatabaseService : IDatabaseService
     {
         await _accessGuard.EnsureProjectAccess(projectId, userId);
 
+        var nameExists = await _repo.Query().AnyAsync(x =>
+            x.ProjectId == projectId &&
+            x.Name.ToLower() == dto.Name.ToLower());
+
+        if (nameExists)
+            throw new CustomException(ErrorCode.DatabaseNameAlreadyExists);
+        
+        var connectionExists = await _repo.Query().AnyAsync(x =>
+            x.ProjectId == projectId &&
+            x.Host == dto.Host &&
+            x.Port == dto.Port &&
+            x.Username == dto.Username &&
+            x.DatabaseName == dto.DatabaseName);
+
+        if (connectionExists)
+            throw new CustomException(ErrorCode.DatabaseAlreadyExists);
+
         var db = new Database
         {
             ProjectId = projectId,
@@ -162,7 +179,7 @@ public class DatabaseService : IDatabaseService
                     return false;
             }
         }
-        catch
+        catch (Exception ex)
         {
             return false;
         }

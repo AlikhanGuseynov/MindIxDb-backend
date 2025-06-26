@@ -14,5 +14,7 @@
     ProjectAlreadyExists = 110,
     OrganizationAlreadyExists = 111,
     DatabaseNotFound = 112,
-    UnknownDatabaseType = 113
+    UnknownDatabaseType = 113,
+    DatabaseAlreadyExists = 114,
+    DatabaseNameAlreadyExists = 115,
 }

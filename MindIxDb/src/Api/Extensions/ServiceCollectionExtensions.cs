@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostgresSchemaReader>();
         services.AddScoped<ITableRepository, TableRepository>();
         services.AddScoped<IColumnRepository, ColumnRepository>();
+        services.AddScoped<IDatabaseService, DatabaseService>();
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();

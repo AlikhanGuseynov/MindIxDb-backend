@@ -8,19 +8,20 @@ public class ProjectDatabasesController : ControllerBase
     private readonly IDatabaseService _service;
     private readonly IUserService _userService;
 
-    public ProjectDatabasesController(IDatabaseService service, IHashIdEncoder hash, IUserService _userService)
+    public ProjectDatabasesController(IDatabaseService service, IHashIdEncoder hash, IUserService userService)
     {
         _service = service;
         _hash = hash;
+        _userService = userService;
     }
 
     [HttpPost]
-    public async Task<ActionResult<DatabaseResDto>> Create(string projectId, CreateDatabaseReqDto dto)
+    public async Task<ActionResult<string>> Create(string projectId, CreateDatabaseReqDto dto)
     {
         var userId = _userService.GetCurrentUserId();
         var id = _hash.Decode(projectId);
-        var result = await _service.CreateAsync(id, dto, userId);
-        return Ok(result);
+        var project = await _service.CreateAsync(id, dto, userId);
+        return Ok(project.Id);
     }
 
     [HttpGet]
@@ -66,6 +67,7 @@ public class ProjectDatabasesController : ControllerBase
     public async Task<ActionResult<object>> TestConnection([FromBody] CreateDatabaseReqDto dto)
     {
         var success = await _service.TestConnectionAsync(dto);
+        Console.WriteLine($"[TestConnection success] {success}");
         return Ok(new { success });
     }
 }
