@@ -61,12 +61,11 @@ public class ProjectDatabasesController : ControllerBase
         await _service.DeleteAsync(pid, did, userId);
         return NoContent();
     }
-    
+
     [HttpPost("/api/projects/databases/test-connection")]
     public async Task<ActionResult<object>> TestConnection([FromBody] CreateDatabaseReqDto dto)
     {
         var success = await _service.TestConnectionAsync(dto);
         return Ok(new { success });
     }
-
 }

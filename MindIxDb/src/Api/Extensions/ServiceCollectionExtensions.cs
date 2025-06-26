@@ -2,6 +2,7 @@
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Services;
 using MindIxDb.Infrastructure.Repositories;
+using MindixDb.Infrastructure.SqlEngines;
 
 namespace MindIxDb.Api.Extensions;
 
@@ -21,6 +22,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<ISchemaReaderFactory, SchemaReaderFactory>();
+        services.AddScoped<PostgresSchemaReader>();
+        services.AddScoped<ITableRepository, TableRepository>();
+        services.AddScoped<IColumnRepository, ColumnRepository>();
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();

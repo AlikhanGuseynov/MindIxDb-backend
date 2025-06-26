@@ -22,6 +22,47 @@ namespace MindIxDb.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Column", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsForeignKey")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPrimaryKey")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReferenceColumn")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReferenceTable")
+                        .HasColumnType("text");
+
+                    b.Property<long>("TableId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TableId");
+
+                    b.ToTable("Column");
+                });
+
             modelBuilder.Entity("Database", b =>
                 {
                     b.Property<long>("Id")
@@ -173,6 +214,34 @@ namespace MindIxDb.Migrations
                     b.ToTable("Projects");
                 });
 
+            modelBuilder.Entity("Table", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatabaseId");
+
+                    b.ToTable("Tables");
+                });
+
             modelBuilder.Entity("User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -201,6 +270,17 @@ namespace MindIxDb.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("Column", b =>
+                {
+                    b.HasOne("Table", "Table")
+                        .WithMany("Columns")
+                        .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Table");
                 });
 
             modelBuilder.Entity("Database", b =>
@@ -293,6 +373,22 @@ namespace MindIxDb.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("Table", b =>
+                {
+                    b.HasOne("Database", "Database")
+                        .WithMany("Tables")
+                        .HasForeignKey("DatabaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Database");
+                });
+
+            modelBuilder.Entity("Database", b =>
+                {
+                    b.Navigation("Tables");
+                });
+
             modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
                 {
                     b.Navigation("ProjectMembers");
@@ -306,6 +402,11 @@ namespace MindIxDb.Migrations
             modelBuilder.Entity("Project", b =>
                 {
                     b.Navigation("ProjectMembers");
+                });
+
+            modelBuilder.Entity("Table", b =>
+                {
+                    b.Navigation("Columns");
                 });
 
             modelBuilder.Entity("User", b =>

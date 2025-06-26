@@ -9,12 +9,22 @@ public class DatabaseService : IDatabaseService
     private readonly IAccessGuard _accessGuard;
     private readonly IHashIdEncoder _hash;
     private readonly IGenericRepository<Database> _repo;
+    private readonly ISchemaReaderFactory _schemaReaderFactory;
+    private readonly ITableRepository _tableRepo;
 
-    public DatabaseService(IGenericRepository<Database> repo, IAccessGuard accessGuard, IHashIdEncoder hash)
+    public DatabaseService(
+        IGenericRepository<Database> repo,
+        IAccessGuard accessGuard,
+        IHashIdEncoder hash,
+        ISchemaReaderFactory schema,
+        ITableRepository tableRepo
+    )
     {
         _repo = repo;
         _accessGuard = accessGuard;
         _hash = hash;
+        _schemaReaderFactory = schema;
+        _tableRepo = tableRepo;
     }
 
     public async Task<DatabaseResDto> CreateAsync(long projectId, CreateDatabaseReqDto dto, Guid userId)
@@ -38,7 +48,37 @@ public class DatabaseService : IDatabaseService
         await _repo.AddAsync(db);
         await _repo.SaveChangesAsync();
 
-        return ToDto(db);
+        // 1. Считываем схему
+        var reader = _schemaReaderFactory.GetReader(dto.Type); // например, PostgreSQL
+        var schema = await reader.ReadSchemaAsync(dto); // возвращает List<TableSchemaDto>
+
+        // 2. Сохраняем таблицы и колонки
+        foreach (var t in schema)
+        {
+            var table = new Table
+            {
+                DatabaseId = db.Id,
+                Name = t.Name,
+                DisplayName = t.DisplayName,
+                Description = t.Description,
+                Columns = t.Columns.Select(c => new Column
+                {
+                    Name = c.Name,
+                    Type = c.Type,
+                    Description = c.Description,
+                    IsPrimaryKey = c.IsPrimaryKey,
+                    IsForeignKey = c.IsForeignKey,
+                    ReferenceTable = c.ReferenceTable,
+                    ReferenceColumn = c.ReferenceColumn
+                }).ToList()
+            };
+
+            await _tableRepo.AddAsync(table);
+        }
+
+        await _repo.SaveChangesAsync();
+
+        return ToDto(db); // ToDto должен мапить и таблицы
     }
 
 
