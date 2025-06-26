@@ -85,8 +85,8 @@ public class DatabaseService : IDatabaseService
                     Description = c.Description,
                     IsPrimaryKey = c.IsPrimaryKey,
                     IsForeignKey = c.IsForeignKey,
-                    ReferenceTable = c.ReferenceTable,
-                    ReferenceColumn = c.ReferenceColumn
+                    ReferenceTableId = c.ReferenceTableId,
+                    ReferenceColumnId = c.ReferenceColumnId
                 }).ToList()
             };
 

@@ -43,11 +43,11 @@ namespace MindIxDb.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("ReferenceColumn")
-                        .HasColumnType("text");
+                    b.Property<int?>("ReferenceColumnId")
+                        .HasColumnType("integer");
 
-                    b.Property<string>("ReferenceTable")
-                        .HasColumnType("text");
+                    b.Property<int?>("ReferenceTableId")
+                        .HasColumnType("integer");
 
                     b.Property<long>("TableId")
                         .HasColumnType("bigint");

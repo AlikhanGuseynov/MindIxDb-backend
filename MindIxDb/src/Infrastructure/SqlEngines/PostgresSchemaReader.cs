@@ -82,38 +82,38 @@ public class PostgresSchemaReader : ISchemaReader
 
         // 3. Отмечаем FK
         var fkCmd = new NpgsqlCommand(@"
-        SELECT
-            tc.table_name AS from_table,
-            kcu.column_name AS from_column,
-            ccu.table_name AS to_table,
-            ccu.column_name AS to_column
-        FROM information_schema.table_constraints AS tc
-        JOIN information_schema.key_column_usage AS kcu
-            ON tc.constraint_name = kcu.constraint_name
-        JOIN information_schema.constraint_column_usage AS ccu
-            ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.constraint_type = 'FOREIGN KEY'
-          AND tc.table_schema = 'public';", conn);
+    SELECT
+        src.relname        AS from_table,
+        a1.attname         AS from_column,
+        tgt.oid            AS to_table_id,
+        a2.attnum          AS to_column_id
+    FROM
+        pg_constraint c
+    JOIN pg_class src     ON src.oid = c.conrelid
+    JOIN pg_attribute a1  ON a1.attrelid = c.conrelid AND a1.attnum = ANY (c.conkey)
+    JOIN pg_class tgt     ON tgt.oid = c.confrelid
+    JOIN pg_attribute a2  ON a2.attrelid = c.confrelid AND a2.attnum = ANY (c.confkey)
+    WHERE
+        c.contype = 'f';", conn);
+
 
         reader = await fkCmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
             var fromTable = reader.GetString(0);
             var fromColumn = reader.GetString(1);
-            var toTable = reader.GetString(2);
-            var toColumn = reader.GetString(3);
-            
+            var toTableId = (int)reader.GetFieldValue<uint>(2);
+            var toColumnId = reader.GetInt16(3);     // attnum (smallint)
+
             var col = tableMap[fromTable].Columns.FirstOrDefault(c => c.Name == fromColumn);
             if (col != null)
             {
                 col.IsForeignKey = true;
-                col.ReferenceTable = toTable;
-                col.ReferenceColumn = toColumn;
+                col.ReferenceTableId = toTableId;
+                col.ReferenceColumnId = toColumnId;
             }
-
-            // ⬅️ Можешь также сохранить to_table и to_column в RelationDto
-            // если хочешь визуализировать связи
         }
+
 
         return result;
     }

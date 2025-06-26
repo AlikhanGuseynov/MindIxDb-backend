@@ -8,8 +8,8 @@ public class Column
     public bool IsPrimaryKey { get; set; }
     public bool IsForeignKey { get; set; }
 
-    public string? ReferenceTable { get; set; }
-    public string? ReferenceColumn { get; set; }
+    public int? ReferenceTableId { get; set; }
+    public int? ReferenceColumnId { get; set; }
 
     public Table Table { get; set; }
 }

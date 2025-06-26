@@ -5,6 +5,7 @@ public class ColumnSchemaDto
     public string? Description { get; set; }
     public bool IsPrimaryKey { get; set; }
     public bool IsForeignKey { get; set; }
-    public string? ReferenceTable { get; set; }
-    public string? ReferenceColumn { get; set; }
+
+    public int? ReferenceTableId { get; set; } // table_users
+    public int? ReferenceColumnId { get; set; } // col_users_id
 }
