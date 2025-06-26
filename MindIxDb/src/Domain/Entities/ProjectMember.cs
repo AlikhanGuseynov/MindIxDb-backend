@@ -10,7 +10,5 @@ public class ProjectMember
 
     public Project Project { get; set; } = default!;
 
-    public ICollection<ProjectMember> ProjectMembers { get; set; } = new List<ProjectMember>();
-
     public User User { get; set; } = default!;
 }

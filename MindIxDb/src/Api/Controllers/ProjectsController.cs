@@ -13,12 +13,19 @@ public class ProjectsController : ControllerBase
     private readonly IAccessGuard _accessGuard;
     private readonly IProjectService _projectService;
     private readonly IUserService _userService;
+    private readonly IHashIdEncoder _hash;
 
-    public ProjectsController(IProjectService projectService, IAccessGuard accessGuard, IUserService userService)
+    public ProjectsController(
+        IProjectService projectService, 
+        IAccessGuard accessGuard, 
+        IUserService userService,
+        IHashIdEncoder hash
+        )
     {
         _projectService = projectService;
         _accessGuard = accessGuard;
         _userService = userService;
+        _hash = hash;
     }
 
     [HttpPost]
@@ -30,11 +37,12 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpGet("{id}")]
-    public async Task<IActionResult> Get(long id)
+    public async Task<IActionResult> Get(string id)
     {
+        var projectId = _hash.Decode(id);
         var userId = _userService.GetCurrentUserId();
-        await _accessGuard.EnsureProjectAccess(id, userId);
-        var project = await _projectService.GetByIdAsync(id);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+        var project = await _projectService.GetByIdAsync(projectId);
         return Ok(project);
     }
 
@@ -57,11 +65,12 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpGet("by-organization/{orgId}")]
-    public async Task<IActionResult> GetByOrganization(long orgId)
+    public async Task<IActionResult> GetByOrganization(string orgId)
     {
         var userId = _userService.GetCurrentUserId();
-        await _accessGuard.EnsureOrganizationAccess(orgId, userId);
-        var list = await _projectService.GetAllByOrganizationAsync(orgId);
+        var id = _hash.Decode(orgId);
+        await _accessGuard.EnsureOrganizationAccess(id, userId);
+        var list = await _projectService.GetAllByOrganizationAsync(id);
         return Ok(list);
     }
 }

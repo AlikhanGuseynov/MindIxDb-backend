@@ -7,13 +7,17 @@ public class OrganizationService : IOrganizationService
     private readonly IAccessGuard _accessGuard;
     private readonly IHashIdEncoder _hashId;
     private readonly IGenericRepository<Organization> _repo;
+    private readonly IGenericRepository<OrganizationMember> _orgMemberRepo;
 
     public OrganizationService(
         IGenericRepository<Organization> repo,
+        IGenericRepository<OrganizationMember> orgMemberRepo,
         IAccessGuard accessGuard,
-        IHashIdEncoder hashId)
+        IHashIdEncoder hashId
+        )
     {
         _repo = repo;
+        _orgMemberRepo = orgMemberRepo;
         _accessGuard = accessGuard;
         _hashId = hashId;
     }
@@ -34,12 +38,25 @@ public class OrganizationService : IOrganizationService
         await _repo.AddAsync(org);
         await _repo.SaveChangesAsync();
 
+        // Добавляем создателя как участника организации
+        var orgMember = new OrganizationMember
+        {
+            OrganizationId = org.Id,
+            UserId = userId,
+            JoinedAt = DateTime.UtcNow,
+            InvitedBy = userId,
+        };
+
+        await _orgMemberRepo.AddAsync(orgMember);
+        await _orgMemberRepo.SaveChangesAsync();
+
         return new OrganizationResDto
         {
             Id = _hashId.Encode(org.Id),
             Name = org.Name
         };
     }
+
 
     public async Task<OrganizationResDto> GetByIdAsync(string hashId)
     {
@@ -56,6 +73,7 @@ public class OrganizationService : IOrganizationService
     public async Task<List<OrganizationResDto>> GetAllForUserAsync(Guid userId)
     {
         var result = await _repo.Query()
+            .Where(o => o.CreatedById == userId)
             .Select(o => new OrganizationResDto
             {
                 Id = _hashId.Encode(o.Id),

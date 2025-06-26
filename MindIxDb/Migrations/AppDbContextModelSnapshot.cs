@@ -123,20 +123,12 @@ namespace MindIxDb.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<long?>("ProjectMemberProjectId")
-                        .HasColumnType("bigint");
-
-                    b.Property<Guid?>("ProjectMemberUserId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Role")
                         .HasColumnType("integer");
 
                     b.HasKey("ProjectId", "UserId");
 
                     b.HasIndex("UserId");
-
-                    b.HasIndex("ProjectMemberProjectId", "ProjectMemberUserId");
 
                     b.ToTable("ProjectMembers");
                 });
@@ -316,10 +308,6 @@ namespace MindIxDb.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("MindIxDb.Domain.Entities.ProjectMember", null)
-                        .WithMany("ProjectMembers")
-                        .HasForeignKey("ProjectMemberProjectId", "ProjectMemberUserId");
-
                     b.Navigation("Project");
 
                     b.Navigation("User");
@@ -387,11 +375,6 @@ namespace MindIxDb.Migrations
             modelBuilder.Entity("Database", b =>
                 {
                     b.Navigation("Tables");
-                });
-
-            modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
-                {
-                    b.Navigation("ProjectMembers");
                 });
 
             modelBuilder.Entity("Organization", b =>

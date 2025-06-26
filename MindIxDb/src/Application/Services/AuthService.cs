@@ -42,7 +42,7 @@
     public async Task<AuthResDto> LoginAsync(LoginReqDto dto)
     {
         var user = await _users.GetByEmailAsync(dto.Email)
-                   ?? throw new CustomException(ErrorCode.UserAlreadyExists);
+                   ?? throw new CustomException(ErrorCode.InvalidCredentials);
 
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             throw new CustomException(ErrorCode.InvalidCredentials);
