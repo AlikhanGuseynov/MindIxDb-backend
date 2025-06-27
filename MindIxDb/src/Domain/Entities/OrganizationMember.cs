@@ -1,3 +1,5 @@
+using MindIxDb.Domain.Enums;
+
 public class OrganizationMember
 {
     public Guid UserId { get; set; }
@@ -10,6 +12,9 @@ public class OrganizationMember
 
     public Guid? InvitedBy { get; set; }
     public User? InvitedByUser { get; set; }
+    
+    public UserRole Role { get; set; } = UserRole.Editor;
+
 
     // [Optional] — если используешь роли
     // public UserRole Role { get; set; } = UserRole.Viewer;

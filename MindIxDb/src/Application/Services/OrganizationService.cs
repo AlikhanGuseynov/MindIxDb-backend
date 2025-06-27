@@ -1,6 +1,7 @@
 ﻿// Application/Services/OrganizationService.cs
 
 using Microsoft.EntityFrameworkCore;
+using MindIxDb.Domain.Enums;
 
 public class OrganizationService : IOrganizationService
 {
@@ -8,18 +9,22 @@ public class OrganizationService : IOrganizationService
     private readonly IHashIdEncoder _hashId;
     private readonly IGenericRepository<OrganizationMember> _orgMemberRepo;
     private readonly IGenericRepository<Organization> _repo;
+    private readonly IUserRepository _users;
+    
 
     public OrganizationService(
         IGenericRepository<Organization> repo,
         IGenericRepository<OrganizationMember> orgMemberRepo,
         IAccessGuard accessGuard,
-        IHashIdEncoder hashId
+        IHashIdEncoder hashId,
+        IUserRepository users
     )
     {
         _repo = repo;
         _orgMemberRepo = orgMemberRepo;
         _accessGuard = accessGuard;
         _hashId = hashId;
+        _users = users;
     }
 
     public async Task<OrganizationResDto> CreateAsync(OrganizationReqDto dto, Guid userId)
@@ -31,6 +36,7 @@ public class OrganizationService : IOrganizationService
         var org = new Organization
         {
             Name = dto.Name,
+            Description = dto.Description,
             CreatedAt = DateTime.UtcNow,
             CreatedById = userId
         };
@@ -38,24 +44,40 @@ public class OrganizationService : IOrganizationService
         await _repo.AddAsync(org);
         await _repo.SaveChangesAsync();
 
-        // Добавляем создателя как участника организации
+        // Добавляем создателя как участника
         var orgMember = new OrganizationMember
         {
             OrganizationId = org.Id,
             UserId = userId,
             JoinedAt = DateTime.UtcNow,
-            InvitedBy = userId
+            InvitedBy = userId,
+            Role = UserRole.Admin
         };
 
         await _orgMemberRepo.AddAsync(orgMember);
         await _orgMemberRepo.SaveChangesAsync();
 
+        var user = await _users.GetByIdAsync(userId);
+
         return new OrganizationResDto
         {
             Id = _hashId.Encode(org.Id),
-            Name = org.Name
+            Name = org.Name,
+            Description = org.Description,
+            Members = new List<OrganizationMemberResDto>
+            {
+                new OrganizationMemberResDto
+                {
+                    UserId = user.Id,
+                    Name = user.Name,
+                    Surname = user.Surname,
+                    AvatarUrl = user.AvatarUrl,
+                    Role = UserRole.Admin.ToString()
+                }
+            }
         };
     }
+
 
 
     public async Task<OrganizationResDto> GetByIdAsync(string hashId)
@@ -72,16 +94,27 @@ public class OrganizationService : IOrganizationService
 
     public async Task<List<OrganizationResDto>> GetAllForUserAsync(Guid userId)
     {
-        var result = await _repo.Query()
-            .Where(o => o.CreatedById == userId)
+        var organizations = await _repo.Query()
+            .Where(o =>
+                o.CreatedById == userId ||
+                o.Members.Any(m => m.UserId == userId)
+            )
             .Select(o => new OrganizationResDto
             {
                 Id = _hashId.Encode(o.Id),
-                Name = o.Name
+                Name = o.Name,
+                Members = o.Members.Select(m => new OrganizationMemberResDto
+                {
+                    UserId = m.User.Id,
+                    Name = m.User.Name,
+                    Surname = m.User.Surname,
+                    AvatarUrl = m.User.AvatarUrl,
+                    Role = m.Role.ToString()
+                }).ToList()
             })
             .ToListAsync();
 
-        return result;
+        return organizations;
     }
 
     public async Task<OrganizationResDto> UpdateAsync(string hashId, OrganizationReqDto dto, Guid userId)
