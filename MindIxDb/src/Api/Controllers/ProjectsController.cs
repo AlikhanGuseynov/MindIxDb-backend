@@ -56,11 +56,12 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(long id)
+    public async Task<IActionResult> Delete(string id)
     {
+        var projectId = _hash.Decode(id);
         var userId = _userService.GetCurrentUserId();
-        await _accessGuard.EnsureProjectOwner(id, userId);
-        await _projectService.DeleteAsync(id);
+        await _accessGuard.EnsureProjectOwner(projectId, userId);
+        await _projectService.DeleteAsync(projectId);
         return NoContent();
     }
 

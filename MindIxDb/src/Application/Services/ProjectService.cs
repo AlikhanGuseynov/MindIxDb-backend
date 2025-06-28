@@ -4,6 +4,7 @@ using MindIxDb.Application.Interfaces;
 using MindIxDb.Domain.Entities;
 using MindIxDb.Domain.Enums;
 using MindIxDb.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
 
 namespace MindIxDb.Application.Services;
 
@@ -53,14 +54,22 @@ public class ProjectService : IProjectService
         await _memberRepository.AddAsync(member);
         await _memberRepository.SaveChangesAsync();
 
-        return _mapper.Map<ProjectResDto>(project);
+        var projectWithMembers = await _projectRepository.Query()
+            .Include(p => p.ProjectMembers)
+            .ThenInclude(pm => pm.User)
+            .FirstOrDefaultAsync(p => p.Id == project.Id);
+        
+        return _mapper.Map<ProjectResDto>(projectWithMembers);
     }
 
     public async Task<ProjectResDto> GetByIdAsync(long id)
     {
-        var project = await _projectRepository.GetByIdAsync(id)
+        var project = await _projectRepository.Query()
+                          .Include(p => p.ProjectMembers)
+                          .ThenInclude(pm => pm.User)
+                          .FirstOrDefaultAsync(p => p.Id == id)
                       ?? throw new CustomException(ErrorCode.ProjectNotFound);
-
+        
         return _mapper.Map<ProjectResDto>(project);
     }
 

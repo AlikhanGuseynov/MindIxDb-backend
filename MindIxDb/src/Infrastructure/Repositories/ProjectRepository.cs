@@ -36,6 +36,8 @@ public class ProjectRepository : IProjectRepository
     {
         return await _context.Projects
             .Where(p => p.OrganizationId == orgId)
+            .Include(p => p.ProjectMembers)
+            .ThenInclude(p => p.User)
             .ToListAsync();
     }
 
@@ -43,5 +45,10 @@ public class ProjectRepository : IProjectRepository
     {
         return await _context.Projects
             .AnyAsync(p => p.OrganizationId == organizationId && p.Name == name);
+    }
+    
+    public IQueryable<Project> Query()
+    {
+        return _context.Projects.AsQueryable();
     }
 }

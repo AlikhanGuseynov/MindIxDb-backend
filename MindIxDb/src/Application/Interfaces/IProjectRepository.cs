@@ -8,4 +8,5 @@ public interface IProjectRepository
     void Remove(Project project);
     Task SaveChangesAsync();
     Task<bool> ExistsByNameInOrganization(string name, long organizationId);
+    IQueryable<Project> Query();
 }

@@ -1,6 +1,6 @@
 public enum DatabaseType
 {
-    PostgreSql = 0,
-    MySql = 1,
-    Mssql = 2
+    PostgreSql = 1,
+    MySql = 2,
+    Mssql = 3
 }
