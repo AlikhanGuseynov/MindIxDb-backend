@@ -78,17 +78,28 @@ public class OrganizationService : IOrganizationService
         };
     }
 
-
-
     public async Task<OrganizationResDto> GetByIdAsync(string hashId)
     {
         var id = _hashId.Decode(hashId);
-        var org = await _repo.GetByIdAsync(id) ?? throw new CustomException(ErrorCode.OrganizationNotFound);
-
+        var org = await _repo.Query()
+                      .Include(o => o.Members)
+                      .ThenInclude(m => m.User)
+                      .FirstOrDefaultAsync(o => o.Id == id)
+                  ?? throw new CustomException(ErrorCode.OrganizationNotFound);
+        
         return new OrganizationResDto
         {
             Id = hashId,
-            Name = org.Name
+            Name = org.Name,
+            Description = org.Description,
+            Members = org.Members.Select(m => new OrganizationMemberResDto
+            {
+                UserId = m.User.Id,
+                Name = m.User.Name,
+                Surname = m.User.Surname,
+                AvatarUrl = m.User.AvatarUrl,
+                Role = m.Role.ToString()
+            }).ToList()
         };
     }
 
@@ -103,6 +114,7 @@ public class OrganizationService : IOrganizationService
             {
                 Id = _hashId.Encode(o.Id),
                 Name = o.Name,
+                Description = o.Description,
                 Members = o.Members.Select(m => new OrganizationMemberResDto
                 {
                     UserId = m.User.Id,
