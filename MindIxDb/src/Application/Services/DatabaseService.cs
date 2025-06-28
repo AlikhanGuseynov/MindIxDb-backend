@@ -104,8 +104,37 @@ public class DatabaseService : IDatabaseService
         await _accessGuard.EnsureProjectAccess(projectId, userId);
         var list = await _repo.Query()
             .Where(x => x.ProjectId == projectId)
+            .Include(x => x.Tables)
+            .ThenInclude(t => t.Columns)
             .ToListAsync();
-        return list.Select(ToDto);
+        return list.Select(db => new DatabaseResDto
+        {
+            Id = _hash.Encode(db.Id),
+            Name = db.Name,
+            Type = db.Type,
+            Host = db.Host,
+            Port = db.Port,
+            Username = db.Username,
+            DatabaseName = db.DatabaseName,
+            Tables = db.Tables.Select(t => new TableSchemaDto
+            {
+                Id = t.Id,
+                Name = t.Name,
+                DisplayName = t.DisplayName,
+                Description = t.Description,
+                Columns = t.Columns.Select(c => new ColumnSchemaDto
+                {
+                    Id = c.Id,
+                    Name = c.Name,
+                    Type = c.Type,
+                    Description = c.Description,
+                    IsPrimaryKey = c.IsPrimaryKey,
+                    IsForeignKey = c.IsForeignKey,
+                    ReferenceTableId = c.ReferenceTableId,
+                    ReferenceColumnId = c.ReferenceColumnId
+                }).ToList()
+            }).ToList()
+        });
     }
 
     public async Task<DatabaseResDto> GetAsync(long projectId, long databaseId, Guid userId)
@@ -181,6 +210,7 @@ public class DatabaseService : IDatabaseService
         }
         catch (Exception ex)
         {
+            Console.WriteLine(ex.Message);
             return false;
         }
     }

@@ -12,6 +12,25 @@ public class PostgresSchemaReader : ISchemaReader
             $"Host={dto.Host};Port={dto.Port};Database={dto.DatabaseName};Username={dto.Username};Password={dto.Password}";
         await using var conn = new NpgsqlConnection(connStr);
         await conn.OpenAsync();
+        
+        // 0. Получаем oid таблиц
+        var tableOidCmd = new NpgsqlCommand(@"
+    SELECT c.relname AS table_name, c.oid AS table_id
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r';
+", conn);
+
+        var oidReader = await tableOidCmd.ExecuteReaderAsync();
+        var tableIdMap = new Dictionary<string, int>();
+
+        while (await oidReader.ReadAsync())
+        {
+            var tableName = oidReader.GetString(0);
+            var tableId = (int)oidReader.GetFieldValue<uint>(1);
+            tableIdMap[tableName] = tableId;
+        }
+        await oidReader.CloseAsync();
 
         // 1. Получаем колонки
         var columnsCmd = new NpgsqlCommand(@"
@@ -39,6 +58,7 @@ public class PostgresSchemaReader : ISchemaReader
                 currentTable = tableName;
                 current = new TableSchemaDto
                 {
+                    Id = tableIdMap.ContainsKey(tableName) ? tableIdMap[tableName] : 0,
                     Name = tableName,
                     Columns = new List<ColumnSchemaDto>()
                 };
