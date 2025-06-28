@@ -92,6 +92,7 @@ public class OrganizationService : IOrganizationService
             Id = hashId,
             Name = org.Name,
             Description = org.Description,
+            CreatedAt = org.CreatedAt,
             Members = org.Members.Select(m => new OrganizationMemberResDto
             {
                 UserId = m.User.Id,
