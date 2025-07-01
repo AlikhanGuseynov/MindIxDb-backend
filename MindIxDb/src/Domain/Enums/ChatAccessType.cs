@@ -1,6 +1,6 @@
 public enum ChatAccessType
 {
-    Private = 0,
-    Shared = 1,
-    Public = 2
+    Private = 1,
+    Shared = 2,
+    Public = 3
 }

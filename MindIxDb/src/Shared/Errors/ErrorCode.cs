@@ -16,5 +16,7 @@
     DatabaseNotFound = 112,
     UnknownDatabaseType = 113,
     DatabaseAlreadyExists = 114,
-    DatabaseNameAlreadyExists = 115
+    DatabaseNameAlreadyExists = 115,
+    ChatNotFound = 116,
+    Forbidden = 117
 }

@@ -7,12 +7,20 @@ using Microsoft.AspNetCore.Mvc;
 public class ChatsController : ControllerBase
 {
     private readonly IChatService _chatService;
+    private readonly IHashIdEncoder _hashId;
+    private readonly IMessageService _messageService;
     private readonly IUserService _userService;
 
-    public ChatsController(IChatService chatService, IUserService userService)
+    public ChatsController(
+        IChatService chatService,
+        IUserService userService,
+        IHashIdEncoder hashId,
+        IMessageService messageService
+    )
     {
         _chatService = chatService;
         _userService = userService;
+        _hashId = hashId;
     }
 
     [HttpPost]
@@ -20,6 +28,15 @@ public class ChatsController : ControllerBase
     {
         var userId = _userService.GetCurrentUserId();
         var result = await _chatService.CreateAsync(userId, dto);
+        return Ok(result);
+    }
+
+    [HttpGet("{chatId}/messages")]
+    public async Task<IActionResult> GetMessages(string chatId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var longId = _hashId.Decode(chatId);
+        var result = await _messageService.GetMessagesByChatIdAsync(longId, userId);
         return Ok(result);
     }
 }
