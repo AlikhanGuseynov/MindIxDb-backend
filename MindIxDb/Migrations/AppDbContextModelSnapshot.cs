@@ -22,6 +22,39 @@ namespace MindIxDb.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Chat", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AccessType")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("Chat");
+                });
+
             modelBuilder.Entity("Column", b =>
                 {
                     b.Property<long>("Id")
@@ -113,6 +146,39 @@ namespace MindIxDb.Migrations
                     b.HasIndex("ProjectId");
 
                     b.ToTable("Database");
+                });
+
+            modelBuilder.Entity("Message", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("SenderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChatId");
+
+                    b.HasIndex("SenderId");
+
+                    b.ToTable("Message");
                 });
 
             modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
@@ -213,6 +279,24 @@ namespace MindIxDb.Migrations
                     b.ToTable("Projects");
                 });
 
+            modelBuilder.Entity("SharedChatAccess", b =>
+                {
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ChatId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SharedChatAccess");
+                });
+
             modelBuilder.Entity("Table", b =>
                 {
                     b.Property<long>("Id")
@@ -274,6 +358,25 @@ namespace MindIxDb.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Chat", b =>
+                {
+                    b.HasOne("User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Owner");
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("Column", b =>
                 {
                     b.HasOne("Table", "Table")
@@ -302,6 +405,23 @@ namespace MindIxDb.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Message", b =>
+                {
+                    b.HasOne("Chat", "Chat")
+                        .WithMany("Messages")
+                        .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId");
+
+                    b.Navigation("Chat");
+
+                    b.Navigation("Sender");
                 });
 
             modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
@@ -371,6 +491,25 @@ namespace MindIxDb.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("SharedChatAccess", b =>
+                {
+                    b.HasOne("Chat", "Chat")
+                        .WithMany("SharedWith")
+                        .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Chat");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Table", b =>
                 {
                     b.HasOne("Database", "Database")
@@ -380,6 +519,13 @@ namespace MindIxDb.Migrations
                         .IsRequired();
 
                     b.Navigation("Database");
+                });
+
+            modelBuilder.Entity("Chat", b =>
+                {
+                    b.Navigation("Messages");
+
+                    b.Navigation("SharedWith");
                 });
 
             modelBuilder.Entity("Database", b =>

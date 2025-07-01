@@ -5,7 +5,7 @@ public class Chat
     public long ProjectId { get; set; }
     public Project Project { get; set; } = null!;
 
-    public long OwnerId { get; set; }
+    public Guid OwnerId { get; set; }
     public User Owner { get; set; } = null!;
 
     public string Name { get; set; } = string.Empty;

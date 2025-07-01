@@ -90,5 +90,38 @@ public class AppDbContext : DbContext
             .HasOne(c => c.Table)
             .WithMany(t => t.Columns)
             .HasForeignKey(c => c.TableId);
+        modelBuilder.Entity<Chat>()
+            .HasOne(c => c.Project)
+            .WithMany()
+            .HasForeignKey(c => c.ProjectId);
+
+        modelBuilder.Entity<Chat>()
+            .HasOne(c => c.Owner)
+            .WithMany()
+            .HasForeignKey(c => c.OwnerId);
+
+        modelBuilder.Entity<SharedChatAccess>()
+            .HasKey(x => new { x.ChatId, x.UserId });
+
+        modelBuilder.Entity<SharedChatAccess>()
+            .HasOne(x => x.Chat)
+            .WithMany(x => x.SharedWith)
+            .HasForeignKey(x => x.ChatId);
+
+        modelBuilder.Entity<SharedChatAccess>()
+            .HasOne(x => x.User)
+            .WithMany()
+            .HasForeignKey(x => x.UserId);
+
+        modelBuilder.Entity<Message>()
+            .HasOne(m => m.Chat)
+            .WithMany(c => c.Messages)
+            .HasForeignKey(m => m.ChatId);
+
+        modelBuilder.Entity<Message>()
+            .HasOne(m => m.Sender)
+            .WithMany()
+            .HasForeignKey(m => m.SenderId);
+
     }
 }
