@@ -240,26 +240,37 @@ public class DatabaseService : IDatabaseService
         // 1. Проверяем доступ
         await _accessGuard.EnsureProjectAccess(projectId, userId);
 
-        // 2. Получаем запись о базе
-        var db = await _repo.GetByIdAsync(databaseId)
+        // 2. Получаем вместе с Tables и Columns
+        var db = await _repo.Query()
+                     .Where(d => d.Id == databaseId)
+                     .Include(d => d.Tables)
+                     .ThenInclude(t => t.Columns)
+                     .FirstOrDefaultAsync()
                  ?? throw new CustomException(ErrorCode.DatabaseNotFound);
 
-        // 3. Формируем DTO для чтения схемы (с расшифровкой пароля)
-        var dto = new CreateDatabaseReqDto
-        {
-            Host         = db.Host,
-            Port         = db.Port,
-            DatabaseName = db.DatabaseName,
-            Username     = db.Username,
-            Password     = Decrypt(db.PasswordEncrypted),
-            Type         = db.Type
-        };
+        // 3. Мапим в DTO
+        var result = db.Tables
+            .Select(t => new TableSchemaDto
+            {
+                Id          = t.Id,
+                Name        = t.Name,
+                DisplayName = t.DisplayName,
+                Description = t.Description,
+                Columns     = t.Columns.Select(c => new ColumnSchemaDto
+                {
+                    Id                = c.Id,
+                    Name              = c.Name,
+                    Type              = c.Type,
+                    Description       = c.Description,
+                    IsPrimaryKey      = c.IsPrimaryKey,
+                    IsForeignKey      = c.IsForeignKey,
+                    ReferenceTableId  = c.ReferenceTableId,
+                    ReferenceColumnId = c.ReferenceColumnId
+                }).ToList()
+            })
+            .ToList();
 
-        // 4. Читаем схему через соответствующий reader
-        var reader = _schemaReaderFactory.GetReader(db.Type);
-        var schema = await reader.ReadSchemaAsync(dto);  // List<TableSchemaDto>
-
-        return schema;
+        return result;
     }
 
 // Простой метод расшифровки (обратный Base64)
