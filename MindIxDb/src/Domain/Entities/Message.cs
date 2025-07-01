@@ -1,6 +1,6 @@
 public class Message
 {
-    public long Id { get; set; }
+    public Guid Id { get; set; }
 
     public long ChatId { get; set; }
     public Chat Chat { get; set; } = null!;

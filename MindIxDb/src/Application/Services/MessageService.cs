@@ -45,7 +45,6 @@ public class MessageService : IMessageService
             .Take(limit)
             .Select(m => new MessageResDto
             {
-                Id = m.Id,
                 SenderId = m.SenderId,
                 Question = m.Question,
                 Answer = m.Answer,
@@ -94,7 +93,6 @@ public class MessageService : IMessageService
 
         return new MessageResDto
         {
-            Id = message.Id,
             SenderId = message.SenderId,
             Question = message.Question,
             Answer = message.Answer,

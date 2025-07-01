@@ -150,7 +150,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("ProjectId");
 
-                    b.ToTable("Database");
+                    b.ToTable("Database", (string)null);
                 });
 
             modelBuilder.Entity("Message", b =>
@@ -183,7 +183,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("SenderId");
 
-                    b.ToTable("Messages");
+                    b.ToTable("Messages", (string)null);
                 });
 
             modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
@@ -201,7 +201,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ProjectMembers");
+                    b.ToTable("ProjectMembers", (string)null);
                 });
 
             modelBuilder.Entity("Organization", b =>
@@ -230,7 +230,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("CreatedById");
 
-                    b.ToTable("Organizations");
+                    b.ToTable("Organizations", (string)null);
                 });
 
             modelBuilder.Entity("OrganizationMember", b =>
@@ -256,7 +256,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("OrganizationMembers");
+                    b.ToTable("OrganizationMembers", (string)null);
                 });
 
             modelBuilder.Entity("Project", b =>
@@ -281,7 +281,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("OrganizationId");
 
-                    b.ToTable("Projects");
+                    b.ToTable("Projects", (string)null);
                 });
 
             modelBuilder.Entity("SharedChatAccess", b =>
@@ -299,7 +299,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("SharedChatAccesses");
+                    b.ToTable("SharedChatAccesses", (string)null);
                 });
 
             modelBuilder.Entity("Table", b =>
@@ -327,7 +327,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("DatabaseId");
 
-                    b.ToTable("Tables");
+                    b.ToTable("Tables", (string)null);
                 });
 
             modelBuilder.Entity("User", b =>
@@ -360,7 +360,7 @@ namespace MindIxDb.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Users");
+                    b.ToTable("Users", (string)null);
                 });
 
             modelBuilder.Entity("Chat", b =>
