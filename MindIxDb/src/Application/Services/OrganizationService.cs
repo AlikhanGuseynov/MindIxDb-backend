@@ -10,7 +10,7 @@ public class OrganizationService : IOrganizationService
     private readonly IGenericRepository<OrganizationMember> _orgMemberRepo;
     private readonly IGenericRepository<Organization> _repo;
     private readonly IUserRepository _users;
-    
+
 
     public OrganizationService(
         IGenericRepository<Organization> repo,
@@ -66,7 +66,7 @@ public class OrganizationService : IOrganizationService
             Description = org.Description,
             Members = new List<OrganizationMemberResDto>
             {
-                new OrganizationMemberResDto
+                new()
                 {
                     UserId = user.Id,
                     Name = user.Name,
@@ -86,7 +86,7 @@ public class OrganizationService : IOrganizationService
                       .ThenInclude(m => m.User)
                       .FirstOrDefaultAsync(o => o.Id == id)
                   ?? throw new CustomException(ErrorCode.OrganizationNotFound);
-        
+
         return new OrganizationResDto
         {
             Id = hashId,

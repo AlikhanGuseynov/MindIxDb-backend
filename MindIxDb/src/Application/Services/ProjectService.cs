@@ -1,10 +1,10 @@
 using AutoMapper;
+using Microsoft.EntityFrameworkCore;
 using MindIxDb.Application.DTOs;
 using MindIxDb.Application.Interfaces;
 using MindIxDb.Domain.Entities;
 using MindIxDb.Domain.Enums;
 using MindIxDb.Infrastructure.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace MindIxDb.Application.Services;
 
@@ -58,7 +58,7 @@ public class ProjectService : IProjectService
             .Include(p => p.ProjectMembers)
             .ThenInclude(pm => pm.User)
             .FirstOrDefaultAsync(p => p.Id == project.Id);
-        
+
         return _mapper.Map<ProjectResDto>(projectWithMembers);
     }
 
@@ -69,7 +69,7 @@ public class ProjectService : IProjectService
                           .ThenInclude(pm => pm.User)
                           .FirstOrDefaultAsync(p => p.Id == id)
                       ?? throw new CustomException(ErrorCode.ProjectNotFound);
-        
+
         return _mapper.Map<ProjectResDto>(project);
     }
 

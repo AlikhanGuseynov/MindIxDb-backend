@@ -215,6 +215,44 @@ public class DatabaseService : IDatabaseService
         }
     }
 
+    public async Task<List<TableSchemaDto>> GetSchemaAsync(long projectId, long databaseId, Guid userId)
+    {
+        // 1. Проверяем доступ
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        // 2. Получаем вместе с Tables и Columns
+        var db = await _repo.Query()
+                     .Where(d => d.Id == databaseId)
+                     .Include(d => d.Tables)
+                     .ThenInclude(t => t.Columns)
+                     .FirstOrDefaultAsync()
+                 ?? throw new CustomException(ErrorCode.DatabaseNotFound);
+
+        // 3. Мапим в DTO
+        var result = db.Tables
+            .Select(t => new TableSchemaDto
+            {
+                Id = t.Id,
+                Name = t.Name,
+                DisplayName = t.DisplayName,
+                Description = t.Description,
+                Columns = t.Columns.Select(c => new ColumnSchemaDto
+                {
+                    Id = c.Id,
+                    Name = c.Name,
+                    Type = c.Type,
+                    Description = c.Description,
+                    IsPrimaryKey = c.IsPrimaryKey,
+                    IsForeignKey = c.IsForeignKey,
+                    ReferenceTableId = c.ReferenceTableId,
+                    ReferenceColumnId = c.ReferenceColumnId
+                }).ToList()
+            })
+            .ToList();
+
+        return result;
+    }
+
     private DatabaseResDto ToDto(Database db)
     {
         return new DatabaseResDto
@@ -234,44 +272,6 @@ public class DatabaseService : IDatabaseService
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(plainText));
         // упрощённо
     }
-    
-    public async Task<List<TableSchemaDto>> GetSchemaAsync(long projectId, long databaseId, Guid userId)
-    {
-        // 1. Проверяем доступ
-        await _accessGuard.EnsureProjectAccess(projectId, userId);
-
-        // 2. Получаем вместе с Tables и Columns
-        var db = await _repo.Query()
-                     .Where(d => d.Id == databaseId)
-                     .Include(d => d.Tables)
-                     .ThenInclude(t => t.Columns)
-                     .FirstOrDefaultAsync()
-                 ?? throw new CustomException(ErrorCode.DatabaseNotFound);
-
-        // 3. Мапим в DTO
-        var result = db.Tables
-            .Select(t => new TableSchemaDto
-            {
-                Id          = t.Id,
-                Name        = t.Name,
-                DisplayName = t.DisplayName,
-                Description = t.Description,
-                Columns     = t.Columns.Select(c => new ColumnSchemaDto
-                {
-                    Id                = c.Id,
-                    Name              = c.Name,
-                    Type              = c.Type,
-                    Description       = c.Description,
-                    IsPrimaryKey      = c.IsPrimaryKey,
-                    IsForeignKey      = c.IsForeignKey,
-                    ReferenceTableId  = c.ReferenceTableId,
-                    ReferenceColumnId = c.ReferenceColumnId
-                }).ToList()
-            })
-            .ToList();
-
-        return result;
-    }
 
 // Простой метод расшифровки (обратный Base64)
     private string Decrypt(string encrypted)
@@ -279,9 +279,4 @@ public class DatabaseService : IDatabaseService
         var bytes = Convert.FromBase64String(encrypted);
         return Encoding.UTF8.GetString(bytes);
     }
-
-    
-    
-    
-    
 }

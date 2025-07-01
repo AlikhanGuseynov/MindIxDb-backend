@@ -1,6 +1,5 @@
 public class ColumnSchemaDto
 {
-    
     public long Id { get; set; } // берётся из pg_class.oid
     public string Name { get; set; }
     public string Type { get; set; }

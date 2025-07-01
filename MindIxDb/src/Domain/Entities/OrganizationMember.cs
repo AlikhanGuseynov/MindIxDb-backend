@@ -12,7 +12,7 @@ public class OrganizationMember
 
     public Guid? InvitedBy { get; set; }
     public User? InvitedByUser { get; set; }
-    
+
     public UserRole Role { get; set; } = UserRole.Editor;
 
 

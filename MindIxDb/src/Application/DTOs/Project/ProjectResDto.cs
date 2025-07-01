@@ -1,4 +1,3 @@
-
 namespace MindIxDb.Application.DTOs;
 
 public class ProjectResDto
@@ -8,5 +7,4 @@ public class ProjectResDto
     public string? Description { get; set; }
     public string OrganizationId { get; set; }
     public List<ProjectMemberResDto> Members { get; set; } = new();
-    
 }

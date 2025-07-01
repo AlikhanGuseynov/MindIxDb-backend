@@ -12,7 +12,7 @@ public class PostgresSchemaReader : ISchemaReader
             $"Host={dto.Host};Port={dto.Port};Database={dto.DatabaseName};Username={dto.Username};Password={dto.Password}";
         await using var conn = new NpgsqlConnection(connStr);
         await conn.OpenAsync();
-        
+
         // 0. Получаем oid таблиц
         var tableOidCmd = new NpgsqlCommand(@"
     SELECT c.relname AS table_name, c.oid AS table_id
@@ -30,6 +30,7 @@ public class PostgresSchemaReader : ISchemaReader
             var tableId = (int)oidReader.GetFieldValue<uint>(1);
             tableIdMap[tableName] = tableId;
         }
+
         await oidReader.CloseAsync();
 
         // 1. Получаем колонки
@@ -123,7 +124,7 @@ public class PostgresSchemaReader : ISchemaReader
             var fromTable = reader.GetString(0);
             var fromColumn = reader.GetString(1);
             var toTableId = (int)reader.GetFieldValue<uint>(2);
-            var toColumnId = reader.GetInt16(3);     // attnum (smallint)
+            var toColumnId = reader.GetInt16(3); // attnum (smallint)
 
             var col = tableMap[fromTable].Columns.FirstOrDefault(c => c.Name == fromColumn);
             if (col != null)

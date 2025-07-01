@@ -46,7 +46,7 @@ public class ProjectRepository : IProjectRepository
         return await _context.Projects
             .AnyAsync(p => p.OrganizationId == organizationId && p.Name == name);
     }
-    
+
     public IQueryable<Project> Query()
     {
         return _context.Projects.AsQueryable();
