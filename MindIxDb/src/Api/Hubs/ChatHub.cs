@@ -36,6 +36,7 @@ public class ChatHub : Hub
 
         var message = new Message
         {
+            Id = Guid.NewGuid(),
             ChatId = chatId,
             SenderId = senderGuid,
             Question = text,
