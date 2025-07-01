@@ -27,6 +27,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITableRepository, TableRepository>();
         services.AddScoped<IColumnRepository, ColumnRepository>();
         services.AddScoped<IDatabaseService, DatabaseService>();
+        services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<IMessageService, MessageService>();
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();

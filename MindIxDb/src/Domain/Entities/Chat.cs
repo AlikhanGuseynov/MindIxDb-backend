@@ -16,4 +16,8 @@ public class Chat
 
     public List<Message> Messages { get; set; } = new();
     public List<SharedChatAccess> SharedWith { get; set; } = new();
+
+
+    public long? DatabaseId { get; set; }
+    public Database? Database { get; set; }
 }

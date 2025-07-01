@@ -16,7 +16,7 @@ public class MessageService : IMessageService
         long chatId, Guid userId, int page = 1, int limit = 20)
     {
         if (page < 1) page = 1;
-        int offset = (page - 1) * limit;
+        var offset = (page - 1) * limit;
 
         var chat = await _db.Chats
                        .AsNoTracking()
@@ -28,7 +28,7 @@ public class MessageService : IMessageService
 
         if (chat.AccessType == ChatAccessType.Shared)
         {
-            bool hasAccess = await _db.SharedChatAccesses
+            var hasAccess = await _db.SharedChatAccesses
                 .AnyAsync(x => x.ChatId == chatId && x.UserId == userId);
 
             if (!hasAccess && chat.OwnerId != userId)

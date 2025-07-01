@@ -13,7 +13,7 @@ public class ChatService : IChatService
         _hashId = hashId;
     }
 
-    public async Task<Chat> CreateAsync(Guid userId, CreateChatReqDto dto)
+    public async Task<string> CreateAsync(Guid userId, CreateChatReqDto dto)
     {
         var projectId = _hashId.Decode(dto.ProjectId);
 
@@ -24,6 +24,7 @@ public class ChatService : IChatService
 
         var now = DateTime.UtcNow;
 
+
         var chat = new Chat
         {
             ProjectId = projectId,
@@ -32,9 +33,16 @@ public class ChatService : IChatService
             AccessType = ChatAccessType.Private,
             CreatedAt = now
         };
+        if (dto.DatabaseId != null)
+        {
+            var databaseId = _hashId.Decode(dto.DatabaseId);
+            chat.DatabaseId = databaseId;
+        }
 
+       
         _db.Chats.Add(chat);
         await _db.SaveChangesAsync();
-        return chat;
+
+        return _hashId.Encode(chat.Id);
     }
 }

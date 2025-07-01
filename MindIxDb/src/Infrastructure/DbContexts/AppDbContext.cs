@@ -97,6 +97,12 @@ public class AppDbContext : DbContext
             .HasForeignKey(c => c.ProjectId);
 
         modelBuilder.Entity<Chat>()
+            .HasOne(c => c.Database)
+            .WithMany()
+            .HasForeignKey(c => c.DatabaseId)
+            .IsRequired(false);
+
+        modelBuilder.Entity<Chat>()
             .HasOne(c => c.Owner)
             .WithMany()
             .HasForeignKey(c => c.OwnerId);

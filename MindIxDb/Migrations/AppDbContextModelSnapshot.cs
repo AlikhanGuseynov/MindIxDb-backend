@@ -36,6 +36,9 @@ namespace MindIxDb.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("DatabaseId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -48,11 +51,13 @@ namespace MindIxDb.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DatabaseId");
+
                     b.HasIndex("OwnerId");
 
                     b.HasIndex("ProjectId");
 
-                    b.ToTable("Chat");
+                    b.ToTable("Chats");
                 });
 
             modelBuilder.Entity("Column", b =>
@@ -178,7 +183,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("SenderId");
 
-                    b.ToTable("Message");
+                    b.ToTable("Messages");
                 });
 
             modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
@@ -294,7 +299,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("SharedChatAccess");
+                    b.ToTable("SharedChatAccesses");
                 });
 
             modelBuilder.Entity("Table", b =>
@@ -360,6 +365,10 @@ namespace MindIxDb.Migrations
 
             modelBuilder.Entity("Chat", b =>
                 {
+                    b.HasOne("Database", "Database")
+                        .WithMany()
+                        .HasForeignKey("DatabaseId");
+
                     b.HasOne("User", "Owner")
                         .WithMany()
                         .HasForeignKey("OwnerId")
@@ -371,6 +380,8 @@ namespace MindIxDb.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Database");
 
                     b.Navigation("Owner");
 
