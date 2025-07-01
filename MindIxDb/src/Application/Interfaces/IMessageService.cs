@@ -1,4 +1,6 @@
+using MindixDb.Application.DTOs.Common;
+
 public interface IMessageService
 {
-    Task<List<MessageResDto>> GetMessagesByChatIdAsync(long chatId, Guid userId);
+    Task<PagedResult<MessageResDto>> GetMessagesByChatIdAsync(long chatId, Guid userId, int offset = 0, int limit = 20);
 }

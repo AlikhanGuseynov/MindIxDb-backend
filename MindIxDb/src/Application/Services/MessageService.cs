@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MindixDb.Application.DTOs.Common;
 using mindixdb.Infrastructure.DbContexts;
 
 public class MessageService : IMessageService
@@ -10,7 +11,8 @@ public class MessageService : IMessageService
         _db = db;
     }
 
-    public async Task<List<MessageResDto>> GetMessagesByChatIdAsync(long chatId, Guid userId)
+    public async Task<PagedResult<MessageResDto>> GetMessagesByChatIdAsync(
+        long chatId, Guid userId, int offset = 0, int limit = 20)
     {
         var chat = await _db.Chats
                        .AsNoTracking()
@@ -31,10 +33,16 @@ public class MessageService : IMessageService
                 throw new CustomException(ErrorCode.Forbidden);
         }
 
-        return await _db.Messages
+        var total = await _db.Messages
+            .AsNoTracking()
+            .CountAsync(m => m.ChatId == chatId);
+
+        var messages = await _db.Messages
             .AsNoTracking()
             .Where(m => m.ChatId == chatId)
-            .OrderBy(m => m.CreatedAt)
+            .OrderByDescending(m => m.CreatedAt)
+            .Skip(offset)
+            .Take(limit)
             .Select(m => new MessageResDto
             {
                 Id = m.Id,
@@ -44,5 +52,14 @@ public class MessageService : IMessageService
                 CreatedAt = m.CreatedAt
             })
             .ToListAsync();
+
+        return new PagedResult<MessageResDto>
+        {
+            Items = messages,
+            Total = total,
+            Offset = offset,
+            Limit = limit
+        };
     }
+
 }
