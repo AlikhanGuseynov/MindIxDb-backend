@@ -38,6 +38,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]))
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/chat"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 builder.Services.AddControllers();
 
@@ -57,8 +70,9 @@ app.UseSwaggerUI(c =>
     c.RoutePrefix = "";
 });
 app.UseCors("FrontendPolicy");
-app.MapControllers();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
 app.Run();
