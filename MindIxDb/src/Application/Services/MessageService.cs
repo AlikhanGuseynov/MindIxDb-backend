@@ -13,35 +13,34 @@ public class MessageService : IMessageService
     }
 
     public async Task<PagedResult<MessageResDto>> GetMessagesByChatIdAsync(
-        long chatId, Guid userId, int offset = 0, int limit = 20)
+        long chatId, Guid userId, int page = 1, int limit = 20)
     {
+        if (page < 1) page = 1;
+        int offset = (page - 1) * limit;
+
         var chat = await _db.Chats
                        .AsNoTracking()
                        .FirstOrDefaultAsync(c => c.Id == chatId)
                    ?? throw new CustomException(ErrorCode.ChatNotFound);
 
-        var isOwner = chat.OwnerId == userId;
-
-        if (chat.AccessType == ChatAccessType.Private && !isOwner)
+        if (chat.AccessType == ChatAccessType.Private && chat.OwnerId != userId)
             throw new CustomException(ErrorCode.Forbidden);
 
-        if (chat.AccessType == ChatAccessType.Shared && !isOwner)
+        if (chat.AccessType == ChatAccessType.Shared)
         {
-            var hasAccess = await _db.SharedChatAccesses
+            bool hasAccess = await _db.SharedChatAccesses
                 .AnyAsync(x => x.ChatId == chatId && x.UserId == userId);
 
-            if (!hasAccess)
+            if (!hasAccess && chat.OwnerId != userId)
                 throw new CustomException(ErrorCode.Forbidden);
         }
 
-        var total = await _db.Messages
-            .AsNoTracking()
-            .CountAsync(m => m.ChatId == chatId);
+        var total = await _db.Messages.CountAsync(m => m.ChatId == chatId);
 
         var messages = await _db.Messages
             .AsNoTracking()
             .Where(m => m.ChatId == chatId)
-            .OrderByDescending(m => m.CreatedAt)
+            .OrderBy(m => m.CreatedAt)
             .Skip(offset)
             .Take(limit)
             .Select(m => new MessageResDto
@@ -58,10 +57,11 @@ public class MessageService : IMessageService
         {
             Items = messages,
             Total = total,
-            Offset = offset,
+            Page = offset,
             Limit = limit
         };
     }
+
 
     public async Task<MessageResDto> CreateMessageAsync(long chatId, Guid userId, CreateMessageReqDto dto)
     {

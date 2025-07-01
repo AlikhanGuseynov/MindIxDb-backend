@@ -34,11 +34,11 @@ public class ChatsController : ControllerBase
     }
 
     [HttpGet("{chatId}/messages")]
-    public async Task<IActionResult> GetMessages(string chatId, [FromQuery] int offset = 0, [FromQuery] int limit = 20)
+    public async Task<IActionResult> GetMessages(string chatId, [FromQuery] int page = 1, [FromQuery] int limit = 20)
     {
         var userId = _userService.GetCurrentUserId();
         var longId = _hashId.Decode(chatId);
-        var result = await _messageService.GetMessagesByChatIdAsync(longId, userId, offset, limit);
+        var result = await _messageService.GetMessagesByChatIdAsync(longId, userId, page, limit);
         return Ok(result);
     }
 
