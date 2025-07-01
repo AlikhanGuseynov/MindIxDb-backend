@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using API.Extensions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -37,7 +38,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]))
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"])),
+            NameClaimType = ClaimTypes.NameIdentifier // 👈 вот это добавь
         };
         options.Events = new JwtBearerEvents
         {

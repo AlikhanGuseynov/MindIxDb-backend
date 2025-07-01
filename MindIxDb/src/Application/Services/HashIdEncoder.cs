@@ -11,6 +11,10 @@ public class HashIdEncoder : IHashIdEncoder
 
     public long Decode(string hashId)
     {
-        return _hashids.DecodeLong(hashId).FirstOrDefault();
+        var decoded = _hashids.DecodeLong(hashId);
+        if (decoded == null || decoded.Length == 0)
+            throw new ArgumentException("Invalid hash ID");
+
+        return decoded[0];
     }
 }

@@ -30,7 +30,7 @@ public class ChatsController : ControllerBase
     {
         var userId = _userService.GetCurrentUserId();
         var result = await _chatService.CreateAsync(userId, dto);
-        return Ok(result);
+        return Ok(new { chatId = result });
     }
 
     [HttpGet("{chatId}/messages")]
