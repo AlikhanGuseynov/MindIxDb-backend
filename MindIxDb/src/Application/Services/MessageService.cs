@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MindixDb.Application.DTOs;
 using MindixDb.Application.DTOs.Common;
 using mindixdb.Infrastructure.DbContexts;
 
@@ -62,4 +63,42 @@ public class MessageService : IMessageService
         };
     }
 
+    public async Task<MessageResDto> CreateMessageAsync(long chatId, Guid userId, CreateMessageReqDto dto)
+    {
+        var chat = await _db.Chats.FirstOrDefaultAsync(c => c.Id == chatId)
+                   ?? throw new CustomException(ErrorCode.ChatNotFound);
+
+        if (chat.AccessType == ChatAccessType.Private && chat.OwnerId != userId)
+            throw new CustomException(ErrorCode.Forbidden);
+
+        if (chat.AccessType == ChatAccessType.Shared)
+        {
+            var hasAccess = await _db.SharedChatAccesses
+                .AnyAsync(x => x.ChatId == chatId && x.UserId == userId);
+
+            if (!hasAccess && chat.OwnerId != userId)
+                throw new CustomException(ErrorCode.Forbidden);
+        }
+
+        var message = new Message
+        {
+            ChatId = chatId,
+            SenderId = userId,
+            Question = dto.Question,
+            Answer = "Ответ будет позже...", // временная заглушка
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.Messages.Add(message);
+        await _db.SaveChangesAsync();
+
+        return new MessageResDto
+        {
+            Id = message.Id,
+            SenderId = message.SenderId,
+            Question = message.Question,
+            Answer = message.Answer,
+            CreatedAt = message.CreatedAt
+        };
+    }
 }

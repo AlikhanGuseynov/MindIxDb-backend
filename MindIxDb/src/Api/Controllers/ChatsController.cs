@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MindixDb.Application.DTOs;
 
 [ApiController]
 [Route("api/chat")]
@@ -21,6 +22,7 @@ public class ChatsController : ControllerBase
         _chatService = chatService;
         _userService = userService;
         _hashId = hashId;
+        _messageService = messageService;
     }
 
     [HttpPost]
@@ -38,5 +40,14 @@ public class ChatsController : ControllerBase
         var longId = _hashId.Decode(chatId);
         var result = await _messageService.GetMessagesByChatIdAsync(longId, userId, offset, limit);
         return Ok(result);
+    }
+
+    [HttpPost("{chatId}/messages")]
+    public async Task<IActionResult> CreateMessage(string chatId, [FromBody] CreateMessageReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var decodedChatId = _hashId.Decode(chatId);
+        var message = await _messageService.CreateMessageAsync(decodedChatId, userId, dto);
+        return Ok(message);
     }
 }
