@@ -68,13 +68,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         
         try
         {
-            var providerName = _config["System:Ai:Provider"] ?? "openai";
-            var model = _config["System:Ai:Model"] ?? "gpt-3.5-turbo";
-            var ai = _aiFactory.GetProvider(new AiProviderRequest
-            {
-                Provider = providerName,
-                Model = model
-            });
+            var ai = _aiFactory.GetProvider(AiModel.Gpt35Turbo);
             var replyText = await ai.GenerateAnswerAsync(userMessage.Question!);
             botMessage.Answer = replyText;
             botMessage.Status = MessageStatus.Success;

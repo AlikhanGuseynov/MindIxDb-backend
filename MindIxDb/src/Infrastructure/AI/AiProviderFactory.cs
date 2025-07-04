@@ -1,5 +1,3 @@
-using mindixdb.Infrastructure.AI;
-
 public class AiProviderFactory
 {
     private readonly IServiceProvider _sp;
@@ -9,14 +7,9 @@ public class AiProviderFactory
         _sp = sp;
     }
 
-    public IAiProvider GetProvider(AiProviderRequest request)
+    public IAiProvider GetProvider(AiModel model)
     {
-        return request.Provider.ToLower() switch
-        {
-            "openai" => ActivatorUtilities.CreateInstance<OpenAiProvider>(_sp, request.Model),
-            "deepseek" => ActivatorUtilities.CreateInstance<DeepSeekProvider>(_sp, request.Model),
-            "gemini" => ActivatorUtilities.CreateInstance<GeminiProvider>(_sp, request.Model),
-            _ => throw new Exception($"AI-провайдер не найден: {request.Provider}")
-        };
+        var (providerType, modelName) = model.GetProviderInfo();
+        return (IAiProvider)ActivatorUtilities.CreateInstance(_sp, providerType, modelName);
     }
 }
