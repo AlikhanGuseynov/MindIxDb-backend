@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using mindixdb.Infrastructure.DbContexts;
 
 [Authorize]
@@ -38,4 +39,5 @@ public class ChatHub : Hub
         var userId = Guid.Parse(Context.UserIdentifier!);
         await _processor.HandleUserMessageAsync(chatId, userId, text);
     }
+
 }

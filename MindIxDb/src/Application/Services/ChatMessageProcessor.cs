@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using mindixdb.Infrastructure.DbContexts;
 
 public class ChatMessageProcessor : IChatMessageProcessor
@@ -20,7 +21,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await SendToClientsAsync(chatId, userMessage);
 
         var botMessage = await GenerateBotReplyAsync(userMessage);
-        await SendToClientsAsync(chatId, botMessage);
+        await UpdateMessage(botMessage);
 
         return userMessage;
     }
@@ -57,7 +58,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _db.Messages.Add(botMessage);
         await _db.SaveChangesAsync(); // фиксируем начальное состояние
         await SendToClientsAsync(botMessage.ChatId, botMessage); // (опционально — показать "бот думает")
-
+        
         try
         {
             // пока имитируем ответ
@@ -80,7 +81,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
     {
         var dto = new
         {
-            messageId = message.Id,
+            id = message.Id,
             chatId = message.ChatId,
             senderId = message.SenderId,
             question = message.Question,
@@ -92,4 +93,42 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         return _hub.Clients.Group("chat_" + chatId).SendAsync("newMessage", dto);
     }
+    
+    public async Task UpdateMessage(Message dto)
+    {
+        var chatId = await _db.Messages
+            .Where(m => m.Id == dto.Id)
+            .Select(m => m.ChatId)
+            .FirstOrDefaultAsync();
+
+        if (chatId == 0)
+            return;
+
+        await _hub.Clients
+            .Group("chat_" + chatId)
+            .SendAsync("updateMessage", dto);
+    }
+    public async Task UpdateStatus(Guid messageId, string status, string? detail = null)
+    {
+        var chatId = await _db.Messages
+            .Where(m => m.Id == messageId)
+            .Select(m => m.ChatId)
+            .FirstOrDefaultAsync();
+
+        if (chatId == 0)
+            return;
+
+        var dto = new UpdateStatusDto
+        {
+            MessageId = messageId,
+            Status = status,
+            Detail = detail,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        await _hub.Clients
+            .Group("chat_" + chatId)
+            .SendAsync("updateStatus", dto);
+    }
+
 }
