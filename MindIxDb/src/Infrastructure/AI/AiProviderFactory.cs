@@ -9,14 +9,14 @@ public class AiProviderFactory
         _sp = sp;
     }
 
-    public IAiProvider GetProvider(string providerName)
+    public IAiProvider GetProvider(AiProviderRequest request)
     {
-        return providerName.ToLower() switch
+        return request.Provider.ToLower() switch
         {
-            "openai" => _sp.GetRequiredService<OpenAiProvider>(),
-            "gemini" => _sp.GetRequiredService<GeminiProvider>(),
-            "deepseek" => _sp.GetRequiredService<DeepSeekProvider>(),
-            _ => throw new Exception($"AI-провайдер не найден: {providerName}")
+            "openai" => ActivatorUtilities.CreateInstance<OpenAiProvider>(_sp, request.Model),
+            "deepseek" => ActivatorUtilities.CreateInstance<DeepSeekProvider>(_sp, request.Model),
+            "gemini" => ActivatorUtilities.CreateInstance<GeminiProvider>(_sp, request.Model),
+            _ => throw new Exception($"AI-провайдер не найден: {request.Provider}")
         };
     }
 }

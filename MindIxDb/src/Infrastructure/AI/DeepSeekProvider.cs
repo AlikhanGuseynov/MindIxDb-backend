@@ -8,20 +8,22 @@ public class DeepSeekProvider : IAiProvider
 {
     private readonly HttpClient _http;
     private readonly string _apiKey;
+    private readonly string _model;
 
-    public DeepSeekProvider(IConfiguration config, IHttpClientFactory factory)
+    public DeepSeekProvider(string model, IConfiguration config, IHttpClientFactory factory)
     {
+        _model = model;
         _http = factory.CreateClient();
         _apiKey = config["DeepSeek:ApiKey"] ?? throw new Exception("DeepSeek API key not configured");
     }
 
-    public async Task<string> GenerateAnswerAsync(string prompt, string model, CancellationToken cancellationToken = default)
+    public async Task<string> GenerateAnswerAsync(string prompt, CancellationToken cancellationToken = default)
     {
         var endpoint = "https://api.deepseek.com/chat/completions";
 
         var body = new
         {
-            model = model,
+            model = _model,
             messages = new[]
             {
                 new { role = "user", content = prompt }

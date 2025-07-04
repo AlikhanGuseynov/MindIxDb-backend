@@ -8,16 +8,18 @@ public class GeminiProvider : IAiProvider
 {
     private readonly HttpClient _http;
     private readonly string _apiKey;
+    private readonly string _model;
 
-    public GeminiProvider(IConfiguration config, IHttpClientFactory factory)
+    public GeminiProvider(string model, IConfiguration config, IHttpClientFactory factory)
     {
+        _model = model;
         _http = factory.CreateClient();
         _apiKey = config["Gemini:ApiKey"] ?? throw new Exception("Gemini API key not configured");
     }
 
-    public async Task<string> GenerateAnswerAsync(string prompt, string model, CancellationToken cancellationToken = default)
+    public async Task<string> GenerateAnswerAsync(string prompt, CancellationToken cancellationToken = default)
     {
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_apiKey}";
+        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent?key={_apiKey}";
 
         var body = new
         {

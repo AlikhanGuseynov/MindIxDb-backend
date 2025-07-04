@@ -1,4 +1,4 @@
 public interface IAiProvider
 {
-    Task<string> GenerateAnswerAsync(string prompt, string model, CancellationToken cancellationToken = default);
+    Task<string> GenerateAnswerAsync(string prompt, CancellationToken cancellationToken = default);
 }
