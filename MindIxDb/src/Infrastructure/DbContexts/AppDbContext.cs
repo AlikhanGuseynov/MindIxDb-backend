@@ -129,7 +129,7 @@ public class AppDbContext : DbContext
             .HasOne(m => m.Sender)
             .WithMany()
             .HasForeignKey(m => m.SenderId);
-        
+
         modelBuilder.Entity<Message>(b =>
         {
             b.HasKey(x => x.Id);

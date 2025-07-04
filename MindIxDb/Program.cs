@@ -61,7 +61,7 @@ builder.Services.AddControllers(options => { options.Filters.Add<ModelValidation
 builder.Services.AddSignalR();
 
 var app = builder.Build();
-
+await BotUserSeeder.EnsureBotUserExistsAsync(app.Services);
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseSwagger();
 app.UseSwaggerUI(c =>

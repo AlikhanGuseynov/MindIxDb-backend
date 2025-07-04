@@ -39,7 +39,7 @@ public class ChatService : IChatService
             chat.DatabaseId = databaseId;
         }
 
-       
+
         _db.Chats.Add(chat);
         await _db.SaveChangesAsync();
 

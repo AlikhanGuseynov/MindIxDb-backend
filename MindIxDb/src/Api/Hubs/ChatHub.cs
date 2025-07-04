@@ -6,15 +6,19 @@ using mindixdb.Infrastructure.DbContexts;
 public class ChatHub : Hub
 {
     private const string ChatGroupPrefix = "chat_";
-    private readonly IHashIdEncoder _hashId;
     private readonly AppDbContext _db;
+    private readonly IHashIdEncoder _hashId;
+    private readonly IChatMessageProcessor _processor;
+
     public ChatHub(
         AppDbContext db,
-        IHashIdEncoder hashId
-        )
+        IHashIdEncoder hashId,
+        IChatMessageProcessor processor
+    )
     {
         _hashId = hashId;
         _db = db;
+        _processor = processor;
     }
 
     public async Task JoinChatGroup(string hashChatId)
@@ -31,30 +35,7 @@ public class ChatHub : Hub
     public async Task SendMessage(string hashChatId, string text)
     {
         var chatId = _hashId.Decode(hashChatId);
-        var userId = Context.UserIdentifier;
-        var senderGuid = Guid.Parse(userId!);
-
-        var message = new Message
-        {
-            Id = Guid.NewGuid(),
-            ChatId = chatId,
-            SenderId = senderGuid,
-            Question = text,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        _db.Messages.Add(message);
-        await _db.SaveChangesAsync();
-
-        var dto = new
-        {
-            messageId = message.Id,
-            chatId,
-            senderId = senderGuid,
-            question = text,
-            createdAt = message.CreatedAt
-        };
-
-        await Clients.Group(ChatGroupPrefix + chatId).SendAsync("newMessage", dto);
+        var userId = Guid.Parse(Context.UserIdentifier!);
+        await _processor.HandleUserMessageAsync(chatId, userId, text);
     }
 }
