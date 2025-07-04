@@ -26,8 +26,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Folder Include="src\Infrastructure\Services\"/>
-        <Folder Include="src\Persistence\"/>
         <Folder Include="src\Shared\"/>
     </ItemGroup>
 
