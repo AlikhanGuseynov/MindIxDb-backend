@@ -150,16 +150,13 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("ProjectId");
 
-                    b.ToTable("Database", (string)null);
+                    b.ToTable("Database");
                 });
 
             modelBuilder.Entity("Message", b =>
                 {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Answer")
                         .HasColumnType("text");
@@ -170,12 +167,17 @@ namespace MindIxDb.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("text");
+
                     b.Property<string>("Question")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<Guid?>("SenderId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -183,7 +185,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("SenderId");
 
-                    b.ToTable("Messages", (string)null);
+                    b.ToTable("Messages");
                 });
 
             modelBuilder.Entity("MindIxDb.Domain.Entities.ProjectMember", b =>
@@ -201,7 +203,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ProjectMembers", (string)null);
+                    b.ToTable("ProjectMembers");
                 });
 
             modelBuilder.Entity("Organization", b =>
@@ -230,7 +232,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("CreatedById");
 
-                    b.ToTable("Organizations", (string)null);
+                    b.ToTable("Organizations");
                 });
 
             modelBuilder.Entity("OrganizationMember", b =>
@@ -256,7 +258,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("OrganizationMembers", (string)null);
+                    b.ToTable("OrganizationMembers");
                 });
 
             modelBuilder.Entity("Project", b =>
@@ -281,7 +283,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("OrganizationId");
 
-                    b.ToTable("Projects", (string)null);
+                    b.ToTable("Projects");
                 });
 
             modelBuilder.Entity("SharedChatAccess", b =>
@@ -299,7 +301,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("SharedChatAccesses", (string)null);
+                    b.ToTable("SharedChatAccesses");
                 });
 
             modelBuilder.Entity("Table", b =>
@@ -327,7 +329,7 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("DatabaseId");
 
-                    b.ToTable("Tables", (string)null);
+                    b.ToTable("Tables");
                 });
 
             modelBuilder.Entity("User", b =>
@@ -360,7 +362,7 @@ namespace MindIxDb.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Users", (string)null);
+                    b.ToTable("Users");
                 });
 
             modelBuilder.Entity("Chat", b =>

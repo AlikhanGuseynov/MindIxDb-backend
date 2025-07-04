@@ -40,7 +40,7 @@ public class MessageService : IMessageService
         var messages = await _db.Messages
             .AsNoTracking()
             .Where(m => m.ChatId == chatId)
-            .OrderBy(m => m.CreatedAt)
+            .OrderByDescending(m => m.CreatedAt)
             .Skip(offset)
             .Take(limit)
             .Select(m => new MessageResDto
@@ -49,7 +49,9 @@ public class MessageService : IMessageService
                 SenderId = m.SenderId,
                 Question = m.Question,
                 Answer = m.Answer,
-                CreatedAt = m.CreatedAt
+                CreatedAt = m.CreatedAt,
+                Status = m.Status,
+                ErrorMessage = m.ErrorMessage,
             })
             .ToListAsync();
 

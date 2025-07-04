@@ -33,7 +33,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
             ChatId = chatId,
             SenderId = senderId,
             Question = text,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow, 
+            Status = MessageStatus.Success
         };
 
         _db.Messages.Add(message);
@@ -43,19 +44,37 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     private async Task<Message> GenerateBotReplyAsync(Message userMessage)
     {
-        var reply = new Message
+        var botMessage = new Message
         {
             Id = Guid.NewGuid(),
             ChatId = userMessage.ChatId,
-            SenderId = _botUserId, // Бот
-            Answer = $"Принято! Вы спросили: «{userMessage.Question}»",
-            CreatedAt = DateTime.UtcNow
+            SenderId = _botUserId,
+            Question = null,
+            CreatedAt = DateTime.UtcNow,
+            Status = MessageStatus.Answering
         };
 
-        _db.Messages.Add(reply);
+        _db.Messages.Add(botMessage);
+        await _db.SaveChangesAsync(); // фиксируем начальное состояние
+        await SendToClientsAsync(botMessage.ChatId, botMessage); // (опционально — показать "бот думает")
+
+        try
+        {
+            // пока имитируем ответ
+            var replyText = $"Принято! Вы спросили: «{userMessage.Question}»";
+            botMessage.Answer = replyText;
+            botMessage.Status = MessageStatus.Success;
+        }
+        catch (Exception ex)
+        {
+            botMessage.Status = MessageStatus.Failed;
+            botMessage.ErrorMessage = ex.Message;
+        }
+
         await _db.SaveChangesAsync();
-        return reply;
+        return botMessage;
     }
+
 
     private Task SendToClientsAsync(long chatId, Message message)
     {
@@ -66,6 +85,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
             senderId = message.SenderId,
             question = message.Question,
             answer = message.Answer,
+            status = message.Status.ToString(),
+            error = message.ErrorMessage,
             createdAt = message.CreatedAt
         };
 

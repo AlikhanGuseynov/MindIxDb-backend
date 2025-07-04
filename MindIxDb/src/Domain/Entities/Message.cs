@@ -8,8 +8,10 @@ public class Message
     public Guid? SenderId { get; set; }
     public User? Sender { get; set; }
 
-    public string Question { get; set; } = string.Empty;
+    public string? Question { get; set; }
     public string? Answer { get; set; }
+    public MessageStatus Status { get; set; }  // 👈 новое поле
+    public string? ErrorMessage { get; set; }  // 👈 опционально
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
