@@ -96,16 +96,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
     
     public async Task UpdateMessage(Message dto)
     {
-        var chatId = await _db.Messages
-            .Where(m => m.Id == dto.Id)
-            .Select(m => m.ChatId)
-            .FirstOrDefaultAsync();
+        var message = await _db.Messages
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.Id == dto.Id);
 
-        if (chatId == 0)
+        if (message == null)
             return;
 
         await _hub.Clients
-            .Group("chat_" + chatId)
+            .Group("chat_" + message.ChatId)
             .SendAsync("updateMessage", dto);
     }
     public async Task UpdateStatus(Guid messageId, string status, string? detail = null)
