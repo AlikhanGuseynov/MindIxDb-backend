@@ -1,6 +1,7 @@
 ﻿using MindIxDb.Application.Interfaces;
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Services;
+using mindixdb.Infrastructure.AI;
 using MindIxDb.Infrastructure.Repositories;
 using MindIxDb.Infrastructure.SqlEngines;
 
@@ -35,7 +36,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
         services.AddAutoMapper(typeof(ProjectMappingProfile));
         services.AddHttpContextAccessor();
-
+        services.AddScoped<OpenAiProvider>();
+        services.AddScoped<DeepSeekProvider>();
+        services.AddScoped<GeminiProvider>();
+        services.AddScoped<AiProviderFactory>();
         return services;
     }
 }
