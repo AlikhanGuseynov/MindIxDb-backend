@@ -36,9 +36,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
         services.AddAutoMapper(typeof(ProjectMappingProfile));
         services.AddHttpContextAccessor();
-        services.AddScoped<OpenAiProvider>();
-        services.AddScoped<DeepSeekProvider>();
-        services.AddScoped<GeminiProvider>();
         services.AddScoped<AiProviderFactory>();
         return services;
     }
