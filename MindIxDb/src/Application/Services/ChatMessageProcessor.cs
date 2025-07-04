@@ -7,11 +7,18 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly AppDbContext _db;
     private readonly IHubContext<ChatHub> _hub;
     private readonly Guid _botUserId;
-    
-    public ChatMessageProcessor(AppDbContext db, IHubContext<ChatHub> hub,  IConfiguration config)
+    private readonly AiProviderFactory _aiFactory;
+    private readonly IConfiguration _config;
+    public ChatMessageProcessor(
+        AppDbContext db,
+        IHubContext<ChatHub> hub,
+        AiProviderFactory aiFactory,
+        IConfiguration config)
     {
         _db = db;
         _hub = hub;
+        _aiFactory = aiFactory;
+        _config = config;
         _botUserId = Guid.Parse(config["System:BotUserId"]!);
     }
 
@@ -61,8 +68,14 @@ public class ChatMessageProcessor : IChatMessageProcessor
         
         try
         {
-            // пока имитируем ответ
-            var replyText = $"Принято! Вы спросили: «{userMessage.Question}»";
+            var providerName = _config["System:Ai:Provider"] ?? "openai";
+            var model = _config["System:Ai:Model"] ?? "gpt-3.5-turbo";
+            var ai = _aiFactory.GetProvider(new AiProviderRequest
+            {
+                Provider = providerName,
+                Model = model
+            });
+            var replyText = await ai.GenerateAnswerAsync(userMessage.Question!);
             botMessage.Answer = replyText;
             botMessage.Status = MessageStatus.Success;
         }
