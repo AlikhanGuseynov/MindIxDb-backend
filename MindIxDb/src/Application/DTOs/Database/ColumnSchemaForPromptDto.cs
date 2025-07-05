@@ -7,6 +7,6 @@ public class ColumnSchemaForPromptDto
     public bool IsPrimaryKey { get; set; }
     public bool IsForeignKey { get; set; }
 
-    public int? ReferenceTableId { get; set; } // table_users
-    public int? ReferenceColumnId { get; set; } // col_users_id
+    public string? ReferenceTableName { get; set; }
+    public string? ReferenceColumnName { get; set; }
 }

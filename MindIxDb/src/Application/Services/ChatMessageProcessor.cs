@@ -75,7 +75,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
             var intro = _promptBuilder.BuildIntro();
             var description = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
-            var instructions = _promptBuilder.BuildInstructions();
+            var instructions = _promptBuilder.BuildInstructions(userMessage.Question);
             var prompt = $"{intro}\n\n{description}\n\n{instructions}";
             var replyText = await ai.GenerateAnswerAsync(prompt);
             botMessage.Answer = replyText;

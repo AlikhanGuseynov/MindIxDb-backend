@@ -26,7 +26,9 @@ public class PromptBuilder : IPromptBuilder
             foreach (var col in table.Columns)
             {
                 var pk = col.IsPrimaryKey ? " [PK]" : "";
-                var fk = col.IsForeignKey ? $" [FK → {col.ReferenceTableId}.{col.ReferenceColumnId}]" : "";
+                var fk = col.IsForeignKey && !string.IsNullOrEmpty(col.ReferenceTableName) && !string.IsNullOrEmpty(col.ReferenceColumnName)
+                    ? $" [FK → {col.ReferenceTableName}.{col.ReferenceColumnName}]"
+                    : "";
                 sb.AppendLine($" - {col.Name} ({col.Type}){pk}{fk}");
             }
         }
@@ -41,16 +43,22 @@ public class PromptBuilder : IPromptBuilder
         return BuildSchemaDescriptionFromTable(schema);
     }
 
-    public string BuildInstructions()
+    public string BuildInstructions(string userQuestion)
     {
-        return """
-               Твоя задача:
-               1. Понимать, что хочет пользователь.
-               2. Генерировать SQL-запрос, основанный на схеме.
-               3. Использовать только таблицы и поля из схемы.
-               4. Не выдумывать таблицы, которых нет.
-               5. Писать запросы под PostgreSQL (если не указано иное).
-               """;
+        return $"""
+                Пользователь задал вопрос:
+                "{userQuestion}"
+
+                Твоя задача — сгенерировать корректный SQL-запрос на PostgreSQL, чтобы ответить на этот вопрос.
+
+                Правила:
+                1. Используй только таблицы и поля из схемы.
+                2. Не выдумывай сущности, которых нет.
+                3. Запрос должен быть валидным SQL под PostgreSQL.
+                4. Если нужно — добавь фильтрацию, сортировку, группировку и агрегации.
+                5. Верни только SQL-запрос, без пояснений.
+                """;
     }
+
 
 }

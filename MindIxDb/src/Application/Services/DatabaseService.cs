@@ -274,19 +274,26 @@ public class DatabaseService : IDatabaseService
                 Name = t.Name,
                 DisplayName = t.DisplayName,
                 Description = t.Description,
-                Columns = t.Columns.Select(c => new ColumnSchemaForPromptDto()
+                Columns = t.Columns.Select(c =>
                 {
-                    Id = c.Id,
-                    Name = c.Name,
-                    Type = c.Type,
-                    Description = c.Description,
-                    IsPrimaryKey = c.IsPrimaryKey,
-                    IsForeignKey = c.IsForeignKey,
-                    ReferenceTableId = c.ReferenceTableId,
-                    ReferenceColumnId = c.ReferenceColumnId
+                    var refTable = db.Tables.FirstOrDefault(rt => rt.Id == c.ReferenceTableId);
+                    var refColumn = refTable?.Columns.FirstOrDefault(rc => rc.Id == c.ReferenceColumnId);
+
+                    return new ColumnSchemaForPromptDto
+                    {
+                        Id = c.Id,
+                        Name = c.Name,
+                        Type = c.Type,
+                        Description = c.Description,
+                        IsPrimaryKey = c.IsPrimaryKey,
+                        IsForeignKey = c.IsForeignKey,
+                        ReferenceTableName = refTable?.Name,
+                        ReferenceColumnName = refColumn?.Name
+                    };
                 }).ToList()
             })
             .ToList();
+
 
         return result;
     }
