@@ -22,19 +22,23 @@ public class PromptBuilder : IPromptBuilder
 
         foreach (var table in schema)
         {
-            sb.AppendLine($"\nТаблица `{table.Name}`:");
-            foreach (var col in table.Columns)
+            sb.Append($"\nТаблица `{table.Name}`: ");
+
+            var columnDescriptions = table.Columns.Select(col =>
             {
                 var pk = col.IsPrimaryKey ? " [PK]" : "";
                 var fk = col.IsForeignKey && !string.IsNullOrEmpty(col.ReferenceTableName) && !string.IsNullOrEmpty(col.ReferenceColumnName)
                     ? $" [FK → {col.ReferenceTableName}.{col.ReferenceColumnName}]"
                     : "";
-                sb.AppendLine($" - {col.Name} ({col.Type}){pk}{fk}");
-            }
+                return $"{col.Name} ({col.Type}){pk}{fk}";
+            });
+
+            sb.AppendLine(string.Join(", ", columnDescriptions));
         }
 
         return sb.ToString();
     }
+
     
     public async Task<string> BuildSchemaDescription(long projectId, long databaseId, Guid userId)
     {
