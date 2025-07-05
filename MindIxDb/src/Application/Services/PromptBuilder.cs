@@ -18,26 +18,30 @@ public class PromptBuilder : IPromptBuilder
     public string BuildSchemaDescriptionFromTable(List<TableSchemaForPromptDto> schema)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Вот структура подключённой базы данных:");
+        sb.AppendLine("Схема базы:");
 
         foreach (var table in schema)
         {
-            sb.Append($"\nТаблица `{table.Name}`: ");
+            var columns = table.Columns
+                .OrderByDescending(c => c.IsPrimaryKey)
+                .ThenByDescending(c => c.IsForeignKey)
+                .ThenBy(c => c.Name)
+                .Select(col =>
+                {
+                    var attributes = new List<string>();
+                    if (col.IsPrimaryKey) attributes.Add("PK");
+                    if (col.IsForeignKey) attributes.Add("FK");
+                    if (!string.IsNullOrWhiteSpace(col.Type)) attributes.Add(col.Type);
 
-            var columnDescriptions = table.Columns.Select(col =>
-            {
-                var pk = col.IsPrimaryKey ? " [PK]" : "";
-                var fk = col.IsForeignKey && !string.IsNullOrEmpty(col.ReferenceTableName) && !string.IsNullOrEmpty(col.ReferenceColumnName)
-                    ? $" [FK → {col.ReferenceTableName}.{col.ReferenceColumnName}]"
-                    : "";
-                return $"{col.Name} ({col.Type}){pk}{fk}";
-            });
+                    return $"{col.Name} [{string.Join(", ", attributes)}]";
+                });
 
-            sb.AppendLine(string.Join(", ", columnDescriptions));
+            sb.AppendLine($"{table.Name}: {string.Join(", ", columns)}");
         }
 
         return sb.ToString();
     }
+
 
     
     public async Task<string> BuildSchemaDescription(long projectId, long databaseId, Guid userId)
