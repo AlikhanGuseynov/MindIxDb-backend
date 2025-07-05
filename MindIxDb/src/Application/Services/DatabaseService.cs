@@ -252,6 +252,45 @@ public class DatabaseService : IDatabaseService
 
         return result;
     }
+    
+    public async Task<List<TableSchemaForPromptDto>> GetSchemaForPromptAsync(long projectId, long databaseId, Guid userId)
+    {
+        // 1. Проверяем доступ
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        // 2. Получаем вместе с Tables и Columns
+        var db = await _repo.Query()
+                     .Where(d => d.Id == databaseId)
+                     .Include(d => d.Tables)
+                     .ThenInclude(t => t.Columns)
+                     .FirstOrDefaultAsync()
+                 ?? throw new CustomException(ErrorCode.DatabaseNotFound);
+
+        // 3. Мапим в DTO
+        var result = db.Tables
+            .Select(t => new TableSchemaForPromptDto()
+            {
+                Id = t.Id,
+                Name = t.Name,
+                DisplayName = t.DisplayName,
+                Description = t.Description,
+                Columns = t.Columns.Select(c => new ColumnSchemaForPromptDto()
+                {
+                    Id = c.Id,
+                    Name = c.Name,
+                    Type = c.Type,
+                    Description = c.Description,
+                    IsPrimaryKey = c.IsPrimaryKey,
+                    IsForeignKey = c.IsForeignKey,
+                    ReferenceTableId = c.ReferenceTableId,
+                    ReferenceColumnId = c.ReferenceColumnId
+                }).ToList()
+            })
+            .ToList();
+
+        return result;
+    }
+
 
     private DatabaseResDto ToDto(Database db)
     {

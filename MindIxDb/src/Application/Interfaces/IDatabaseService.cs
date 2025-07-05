@@ -7,4 +7,5 @@ public interface IDatabaseService
     Task DeleteAsync(long projectId, long databaseId, Guid userId);
     Task<bool> TestConnectionAsync(CreateDatabaseReqDto dto);
     Task<List<TableSchemaDto>> GetSchemaAsync(long projectId, long databaseId, Guid userId);
+    Task<List<TableSchemaForPromptDto>> GetSchemaForPromptAsync(long projectId, long databaseId, Guid userId);
 }
