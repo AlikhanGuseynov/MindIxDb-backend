@@ -5,8 +5,8 @@ public class Message
     public long ChatId { get; set; }
     public Chat Chat { get; set; } = null!;
 
-    public Guid? SenderId { get; set; }
-    public User? Sender { get; set; }
+    public Guid SenderId { get; set; }
+    public User Sender { get; set; }
 
     public string? Question { get; set; }
     public string? Answer { get; set; }

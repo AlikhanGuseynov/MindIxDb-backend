@@ -8,16 +8,19 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly IHubContext<ChatHub> _hub;
     private readonly Guid _botUserId;
     private readonly AiProviderFactory _aiFactory;
+    private readonly IPromptBuilder _promptBuilder;
     private readonly IConfiguration _config;
     public ChatMessageProcessor(
         AppDbContext db,
         IHubContext<ChatHub> hub,
         AiProviderFactory aiFactory,
+        IPromptBuilder promptBuilder,
         IConfiguration config)
     {
         _db = db;
         _hub = hub;
         _aiFactory = aiFactory;
+        _promptBuilder = promptBuilder;
         _config = config;
         _botUserId = Guid.Parse(config["System:BotUserId"]!);
     }
@@ -69,7 +72,12 @@ public class ChatMessageProcessor : IChatMessageProcessor
         try
         {
             var ai = _aiFactory.GetProvider(AiModel.Gpt35Turbo);
-            var replyText = await ai.GenerateAnswerAsync(userMessage.Question!);
+            var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
+            var intro = _promptBuilder.BuildIntro();
+            var description = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
+            var instructions = _promptBuilder.BuildInstructions();
+            var prompt = $"{intro}\n\n{description}\n\n{instructions}";
+            var replyText = await ai.GenerateAnswerAsync(prompt);
             botMessage.Answer = replyText;
             botMessage.Status = MessageStatus.Success;
         }
@@ -135,6 +143,19 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _hub.Clients
             .Group("chat_" + chatId)
             .SendAsync("updateStatus", dto);
+    }
+    
+    private async Task<(long ProjectId, long DatabaseId)> GetChatContextAsync(long chatId)
+    {
+        var chat = await _db.Chats
+                       .AsNoTracking()
+                       .FirstOrDefaultAsync(c => c.Id == chatId)
+                   ?? throw new Exception("Чат не найден");
+
+        if (chat.DatabaseId == null)
+            throw new Exception("У чата не указана база данных");
+
+        return (chat.ProjectId, chat.DatabaseId.Value);
     }
 
 }

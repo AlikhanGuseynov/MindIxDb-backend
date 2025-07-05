@@ -37,6 +37,8 @@ public static class ServiceCollectionExtensions
         services.AddAutoMapper(typeof(ProjectMappingProfile));
         services.AddHttpContextAccessor();
         services.AddScoped<AiProviderFactory>();
+        services.AddScoped<IPromptBuilder, PromptBuilder>();
+
         return services;
     }
 }
