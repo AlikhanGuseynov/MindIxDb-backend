@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -83,7 +84,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var prompt = $"{intro}\n\n{description}\n\n{instructions}";
             var rawReply = await ai.GenerateAnswerAsync(prompt);
             var json = JsonDocument.Parse(rawReply).RootElement;
- 
+            botMessage.AiAnswer = rawReply;
+
             if (json.TryGetProperty("query", out var queryProp) &&
                 json.TryGetProperty("explanation", out var explanationProp))
             {
