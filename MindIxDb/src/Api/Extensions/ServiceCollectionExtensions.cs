@@ -3,6 +3,7 @@ using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Services;
 using mindixdb.Infrastructure.AI;
 using MindIxDb.Infrastructure.Repositories;
+using mindixdb.Infrastructure.SqlEngines;
 using MindIxDb.Infrastructure.SqlEngines;
 
 namespace MindIxDb.Api.Extensions;
@@ -38,6 +39,12 @@ public static class ServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
+        
+        services.AddTransient<ISqlExecutor, SqlExecutor>();
+        services.AddSingleton<IConnectionStringBuilderFactory, ConnectionStringBuilderFactory>();
+        services.AddSingleton<IPasswordEncryptor, PasswordEncryptor>();
+        services.AddTransient<PostgresConnectionStringBuilder>(); 
+        services.AddTransient<PostgresQueryEngine>();      
 
         return services;
     }

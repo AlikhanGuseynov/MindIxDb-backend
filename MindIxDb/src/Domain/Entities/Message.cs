@@ -14,6 +14,7 @@ public class Message
     
     public string? Explanation { get; set; }
     public string? AiAnswer { get; set; }
+    public string? TableData { get; set; }
     public MessageStatus Status { get; set; }  // 👈 новое поле
     public string? ErrorMessage { get; set; }  // 👈 опционально
 

@@ -11,12 +11,14 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly AiProviderFactory _aiFactory;
     private readonly IPromptBuilder _promptBuilder;
     private readonly IConfiguration _config;
+    private readonly ISqlExecutor _sqlExecutor;
     public ChatMessageProcessor(
         AppDbContext db,
         IHubContext<ChatHub> hub,
         AiProviderFactory aiFactory,
         IPromptBuilder promptBuilder,
-        IConfiguration config)
+        IConfiguration config,
+        ISqlExecutor sqlExecutor)
     {
         _db = db;
         _hub = hub;
@@ -24,6 +26,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _promptBuilder = promptBuilder;
         _config = config;
         _botUserId = Guid.Parse(config["System:BotUserId"]!);
+        _sqlExecutor = sqlExecutor;
     }
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
@@ -80,13 +83,14 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var prompt = $"{intro}\n\n{description}\n\n{instructions}";
             var rawReply = await ai.GenerateAnswerAsync(prompt);
             var json = JsonDocument.Parse(rawReply).RootElement;
-            botMessage.AiAnswer = rawReply;
-
+ 
             if (json.TryGetProperty("query", out var queryProp) &&
                 json.TryGetProperty("explanation", out var explanationProp))
             {
                 botMessage.Query = queryProp.GetString();
                 botMessage.Explanation = explanationProp.GetString();
+                var result = await _sqlExecutor.ExecuteAsync(databaseId, botMessage.Query!);
+                botMessage.TableData = result;
             }
             else if (json.TryGetProperty("answer", out var answerProp))
             {

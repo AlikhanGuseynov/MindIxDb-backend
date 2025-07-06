@@ -150,13 +150,16 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("ProjectId");
 
-                    b.ToTable("Database");
+                    b.ToTable("Databases");
                 });
 
             modelBuilder.Entity("Message", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AiAnswer")
+                        .HasColumnType("text");
 
                     b.Property<string>("Answer")
                         .HasColumnType("text");
@@ -184,6 +187,9 @@ namespace MindIxDb.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TableData")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 

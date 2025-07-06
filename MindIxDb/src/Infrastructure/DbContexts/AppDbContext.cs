@@ -22,9 +22,10 @@ public class AppDbContext : DbContext
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
+    
+    public DbSet<Database> Databases => Set<Database>();
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
-    // public DbSet<Database> Databases => Set<Database>();
     // public DbSet<Table> Tables => Set<Table>();
     // public DbSet<Column> Columns => Set<Column>();
     // public DbSet<ProjectSettings> ProjectSettings => Set<ProjectSettings>();
