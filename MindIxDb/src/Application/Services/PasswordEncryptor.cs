@@ -1,8 +1,10 @@
+using System.Text;
+
 public class PasswordEncryptor : IPasswordEncryptor
 {
     public string Decrypt(string encrypted)
     {
-        // В реальности: AES, RSA, или сторонняя библиотека
-        return encrypted; // ⚠️ временно — как будто не шифруем
+        var bytes = Convert.FromBase64String(encrypted);
+        return Encoding.UTF8.GetString(bytes);
     }
 }
