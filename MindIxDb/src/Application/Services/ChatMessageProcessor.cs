@@ -83,16 +83,21 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var instructions = _promptBuilder.BuildInstructions(userMessage.Question);
             var prompt = $"{intro}\n\n{description}\n\n{instructions}";
             var rawReply = await ai.GenerateAnswerAsync(prompt);
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.Write(rawReply);
             var json = JsonDocument.Parse(rawReply).RootElement;
             botMessage.AiAnswer = rawReply;
 
-            if (json.TryGetProperty("query", out var queryProp) &&
-                json.TryGetProperty("explanation", out var explanationProp))
+            if (json.TryGetProperty("query", out var queryProp))
             {
                 botMessage.Query = queryProp.GetString();
-                botMessage.Explanation = explanationProp.GetString();
                 var result = await _sqlExecutor.ExecuteAsync(databaseId, botMessage.Query!);
                 botMessage.TableData = result;
+            }
+
+            if (json.TryGetProperty("explanation", out var explanationProp))
+            {
+                botMessage.Explanation = explanationProp.GetString();
             }
             else if (json.TryGetProperty("answer", out var answerProp))
             {
