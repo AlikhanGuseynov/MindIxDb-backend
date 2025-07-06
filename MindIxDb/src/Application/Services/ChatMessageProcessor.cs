@@ -71,7 +71,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         
         try
         {
-            var ai = _aiFactory.GetProvider(AiModel.Gpt35Turbo);
+            var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
             var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
             var intro = _promptBuilder.BuildIntro();
             var description = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
