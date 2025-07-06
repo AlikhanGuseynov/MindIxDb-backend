@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using mindixdb.Infrastructure.DbContexts;
@@ -77,8 +78,26 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var description = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
             var instructions = _promptBuilder.BuildInstructions(userMessage.Question);
             var prompt = $"{intro}\n\n{description}\n\n{instructions}";
-            var replyText = await ai.GenerateAnswerAsync(prompt);
-            botMessage.Answer = replyText;
+            var rawReply = await ai.GenerateAnswerAsync(prompt);
+            var json = JsonDocument.Parse(rawReply).RootElement;
+            botMessage.AiAnswer = rawReply;
+
+            if (json.TryGetProperty("query", out var queryProp) &&
+                json.TryGetProperty("explanation", out var explanationProp))
+            {
+                botMessage.Query = queryProp.GetString();
+                botMessage.Explanation = explanationProp.GetString();
+            }
+            else if (json.TryGetProperty("answer", out var answerProp))
+            {
+                botMessage.Answer = answerProp.GetString();
+            }
+            else
+            {
+                botMessage.Status = MessageStatus.Failed;
+                botMessage.ErrorMessage = "AI вернул неожиданный формат.";
+                return botMessage;
+            }
             botMessage.Status = MessageStatus.Success;
         }
         catch (Exception ex)

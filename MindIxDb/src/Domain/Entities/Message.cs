@@ -10,6 +10,10 @@ public class Message
 
     public string? Question { get; set; }
     public string? Answer { get; set; }
+    public string? Query { get; set; }
+    
+    public string? Explanation { get; set; }
+    public string? AiAnswer { get; set; }
     public MessageStatus Status { get; set; }  // 👈 новое поле
     public string? ErrorMessage { get; set; }  // 👈 опционально
 

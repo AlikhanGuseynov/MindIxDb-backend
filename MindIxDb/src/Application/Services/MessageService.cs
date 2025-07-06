@@ -49,6 +49,8 @@ public class MessageService : IMessageService
                 SenderId = m.SenderId,
                 Question = m.Question,
                 Answer = m.Answer,
+                Query = m.Query,
+                Explanation = m.Explanation,
                 CreatedAt = m.CreatedAt,
                 Status = m.Status,
                 ErrorMessage = m.ErrorMessage,
