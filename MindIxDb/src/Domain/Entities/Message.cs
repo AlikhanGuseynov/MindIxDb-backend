@@ -1,3 +1,5 @@
+using MindixDb.Domain.Entities;
+
 public class Message
 {
     public Guid Id { get; set; }
@@ -11,12 +13,14 @@ public class Message
     public string? Question { get; set; }
     public string? Answer { get; set; }
     public string? Query { get; set; }
-    
+
     public string? Explanation { get; set; }
     public string? AiAnswer { get; set; }
     public string? TableData { get; set; }
-    public MessageStatus Status { get; set; }  // 👈 новое поле
-    public string? ErrorMessage { get; set; }  // 👈 опционально
+    public MessageStatus Status { get; set; } // 👈 новое поле
+    public string? ErrorMessage { get; set; } // 👈 опционально
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public ICollection<MessageStep> Steps { get; set; } = new List<MessageStep>();
 }

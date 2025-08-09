@@ -5,9 +5,9 @@ namespace mindixdb.Infrastructure.SqlEngines;
 
 public class SqlExecutor : ISqlExecutor
 {
+    private readonly IConnectionStringBuilderFactory _builderFactory;
     private readonly AppDbContext _db;
     private readonly IPasswordEncryptor _encryptor;
-    private readonly IConnectionStringBuilderFactory _builderFactory;
 
     public SqlExecutor(AppDbContext db, IPasswordEncryptor encryptor, IConnectionStringBuilderFactory builderFactory)
     {

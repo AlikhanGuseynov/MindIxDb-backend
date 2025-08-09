@@ -7,15 +7,21 @@ public class ConnectionStringBuilderFactory : IConnectionStringBuilderFactory
         _provider = provider;
     }
 
-    public IConnectionStringBuilder GetBuilder(DatabaseType type) => type switch
+    public IConnectionStringBuilder GetBuilder(DatabaseType type)
     {
-        DatabaseType.PostgreSql => _provider.GetRequiredService<PostgresConnectionStringBuilder>(),
-        _ => throw new NotSupportedException("Тип СУБД не поддерживается")
-    };
+        return type switch
+        {
+            DatabaseType.PostgreSql => _provider.GetRequiredService<PostgresConnectionStringBuilder>(),
+            _ => throw new NotSupportedException("Тип СУБД не поддерживается")
+        };
+    }
 
-    public IQueryEngine GetEngine(DatabaseType type) => type switch
+    public IQueryEngine GetEngine(DatabaseType type)
     {
-        DatabaseType.PostgreSql => _provider.GetRequiredService<PostgresQueryEngine>(),
-        _ => throw new NotSupportedException("Тип СУБД не поддерживается")
-    };
+        return type switch
+        {
+            DatabaseType.PostgreSql => _provider.GetRequiredService<PostgresQueryEngine>(),
+            _ => throw new NotSupportedException("Тип СУБД не поддерживается")
+        };
+    }
 }

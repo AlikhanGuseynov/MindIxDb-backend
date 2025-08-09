@@ -4,8 +4,8 @@ using System.Text.Json;
 
 public class OpenAiProvider : IAiProvider
 {
-    private readonly HttpClient _http;
     private readonly string _apiKey;
+    private readonly HttpClient _http;
     private readonly string _model;
 
     public OpenAiProvider(string model, IConfiguration config, IHttpClientFactory factory)

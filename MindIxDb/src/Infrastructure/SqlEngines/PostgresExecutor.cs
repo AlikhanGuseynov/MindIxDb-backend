@@ -18,9 +18,9 @@ public class PostgresExecutor : ISqlExecutor
     {
         // 1. Получаем подключение к внешней базе из базы проекта
         var database = await _db.Databases
-            .AsNoTracking()
-            .FirstOrDefaultAsync(d => d.Id == databaseId)
-            ?? throw new Exception("База данных не найдена");
+                           .AsNoTracking()
+                           .FirstOrDefaultAsync(d => d.Id == databaseId)
+                       ?? throw new Exception("База данных не найдена");
 
         var password = Decrypt(database.PasswordEncrypted);
         var connectionString = BuildConnectionString(database, password);
@@ -58,25 +58,22 @@ public class PostgresExecutor : ISqlExecutor
         foreach (DataRow row in table.Rows)
         {
             var dict = new Dictionary<string, object>();
-            foreach (DataColumn col in table.Columns)
-            {
-                dict[col.ColumnName] = row[col] is DBNull ? null : row[col];
-            }
+            foreach (DataColumn col in table.Columns) dict[col.ColumnName] = row[col] is DBNull ? null : row[col];
             result.Add(dict);
         }
 
         return result;
     }
-    
+
     private string BuildConnectionString(Database db, string decryptedPassword)
     {
-        return $"Host={db.Host};Port={db.Port};Username={db.Username};Password={decryptedPassword};Database={db.DatabaseName};Pooling=true;SSL Mode=Disable;";
+        return
+            $"Host={db.Host};Port={db.Port};Username={db.Username};Password={decryptedPassword};Database={db.DatabaseName};Pooling=true;SSL Mode=Disable;";
     }
-    
+
     private string Decrypt(string encrypted)
     {
         var bytes = Convert.FromBase64String(encrypted);
         return Encoding.UTF8.GetString(bytes);
     }
-
 }

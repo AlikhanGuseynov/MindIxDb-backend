@@ -218,6 +218,53 @@ namespace MindIxDb.Migrations
                     b.ToTable("ProjectMembers");
                 });
 
+            modelBuilder.Entity("MindixDb.Domain.Entities.MessageStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ArgsJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OutputJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("StepId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId", "StepId")
+                        .IsUnique();
+
+                    b.ToTable("MessageSteps");
+                });
+
             modelBuilder.Entity("Organization", b =>
                 {
                     b.Property<long>("Id")
@@ -470,6 +517,17 @@ namespace MindIxDb.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MindixDb.Domain.Entities.MessageStep", b =>
+                {
+                    b.HasOne("Message", "Message")
+                        .WithMany("Steps")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("Organization", b =>
                 {
                     b.HasOne("User", "CreatedBy")
@@ -558,6 +616,11 @@ namespace MindIxDb.Migrations
             modelBuilder.Entity("Database", b =>
                 {
                     b.Navigation("Tables");
+                });
+
+            modelBuilder.Entity("Message", b =>
+                {
+                    b.Navigation("Steps");
                 });
 
             modelBuilder.Entity("Organization", b =>

@@ -55,7 +55,7 @@ public class MessageService : IMessageService
                 CreatedAt = m.CreatedAt,
                 TableData = m.TableData,
                 Status = m.Status,
-                ErrorMessage = m.ErrorMessage,
+                ErrorMessage = m.ErrorMessage
             })
             .ToListAsync();
 

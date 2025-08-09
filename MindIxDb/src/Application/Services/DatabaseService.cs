@@ -252,8 +252,9 @@ public class DatabaseService : IDatabaseService
 
         return result;
     }
-    
-    public async Task<List<TableSchemaForPromptDto>> GetSchemaForPromptAsync(long projectId, long databaseId, Guid userId)
+
+    public async Task<List<TableSchemaForPromptDto>> GetSchemaForPromptAsync(long projectId, long databaseId,
+        Guid userId)
     {
         // 1. Проверяем доступ
         await _accessGuard.EnsureProjectAccess(projectId, userId);
@@ -268,7 +269,7 @@ public class DatabaseService : IDatabaseService
 
         // 3. Мапим в DTO
         var result = db.Tables
-            .Select(t => new TableSchemaForPromptDto()
+            .Select(t => new TableSchemaForPromptDto
             {
                 Id = t.Id,
                 Name = t.Name,

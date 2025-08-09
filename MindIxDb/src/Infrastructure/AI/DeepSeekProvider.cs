@@ -6,8 +6,8 @@ namespace mindixdb.Infrastructure.AI;
 
 public class DeepSeekProvider : IAiProvider
 {
-    private readonly HttpClient _http;
     private readonly string _apiKey;
+    private readonly HttpClient _http;
     private readonly string _model;
 
     public DeepSeekProvider(string model, IConfiguration config, IHttpClientFactory factory)

@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using MindixDb.Domain.Entities;
 using MindIxDb.Domain.Entities;
 
 namespace mindixdb.Infrastructure.DbContexts;
@@ -22,8 +23,9 @@ public class AppDbContext : DbContext
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
-    
+
     public DbSet<Database> Databases => Set<Database>();
+    public DbSet<MessageStep> MessageSteps { get; set; } = default!;
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -135,6 +137,19 @@ public class AppDbContext : DbContext
         {
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<MessageStep>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.MessageId, x.StepId }).IsUnique();
+            e.Property(x => x.StepId).HasMaxLength(64);
+            e.Property(x => x.Type).HasMaxLength(64);
+            e.Property(x => x.Status).HasMaxLength(32);
+            e.HasOne(x => x.Message)
+                .WithMany(m => m.Steps)
+                .HasForeignKey(x => x.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -9,12 +9,13 @@ public class PromptBuilder : IPromptBuilder
     {
         _databaseService = databaseService;
     }
-    
+
     public string BuildIntro()
     {
-        return "Ты — эксперт по базам данных и бизнес аналитик со стажем 10 лет, специализируешься на генерации корректных SQL-запросов по запросу пользователя.";
+        return
+            "Ты — эксперт по базам данных и бизнес аналитик со стажем 10 лет, специализируешься на генерации корректных SQL-запросов по запросу пользователя.";
     }
-    
+
     public string BuildSchemaDescriptionFromTable(List<TableSchemaForPromptDto> schema)
     {
         var sb = new StringBuilder();
@@ -43,15 +44,15 @@ public class PromptBuilder : IPromptBuilder
     }
 
 
-    
     public async Task<string> BuildSchemaDescription(long projectId, long databaseId, Guid userId)
     {
-        List<TableSchemaForPromptDto> schema = await _databaseService.GetSchemaForPromptAsync(projectId, databaseId, userId);
-        
+        List<TableSchemaForPromptDto> schema =
+            await _databaseService.GetSchemaForPromptAsync(projectId, databaseId, userId);
+
         return BuildSchemaDescriptionFromTable(schema);
     }
 
-    public string BuildInstructions(string userQuestion)    
+    public string BuildInstructions(string userQuestion)
     {
         return $$$"""
                   Пользователь задал вопрос:
@@ -76,5 +77,49 @@ public class PromptBuilder : IPromptBuilder
                   """;
     }
 
+    public string BuildOrchestrationPrompt(string userQuestion, string intro, string schema, string rules)
+    {
+        return $@"
+        {intro}
+        
+        -- PROJECT SCHEMA --
+        {schema}
 
+        -- RULES --
+        {rules}
+
+        СФОРМИРУЙ СТРОГИЙ JSON БЕЗ ТЕКСТА ВНЕ JSON ПО СХЕМЕ.
+Схема — это список шагов (actions), которые нужно выполнить, чтобы ответить на вопрос пользователя. Каждый шаг описывает тип действия и аргументы для него.
+Используй схему, чтобы:
+Разбить задачу пользователя на последовательность шагов.
+Выбрать правильные типы шагов:
+ExecuteSql — если нужно получить данные из базы.
+Explain — чтобы объяснить результат SQL.
+Summarize — чтобы сделать итоговое резюме из нескольких шагов.
+Answer — чтобы дать простой текстовый ответ без SQL.
+Передавать в args всё, что нужно для выполнения шага.
+Если шаг зависит от результата предыдущего, передавай sourceStepId или use.
+
+        {{
+          ""version"": ""1.0"",
+          ""steps"": [
+            {{ ""id"": ""s1"", ""type"": ""ExecuteSql"", ""args"": {{ ""sql"": ""SELECT ..."", ""rowLimit"": 200 }} }},
+            {{ ""id"": ""s2"", ""type"": ""Explain"", ""args"": {{ ""sourceStepId"": ""s1"" }} }},
+            {{ ""id"": ""s1"", ""type"": ""Answer"", ""args"": {{ ""question"": ""..."" }} }},
+            {{ ""id"": ""s3"", ""type"": ""Summarize"", ""args"": {{ ""use"": [""s1"", ""s2""] }} }}
+          ]
+        }}
+
+           ТРЕБОВАНИЯ:
+           - Только SELECT, никаких DML/DDL.
+           - Всегда добавляй LIMIT.
+           - Если не хватает данных, предложи самый безопасный запрос‑заготовку.
+           - Ответь СТРОГИМ JSON.
+           - Важно верннуть строго корректный JSON без Markdown-разметки (не используй ```json или другие блоки кода). Все строки должны быть в двойных кавычках, спецсимволы должны быть экранированы, особенно переводы строк внутри SQL.
+
+           
+           ВОПРОС ПОЛЬЗОВАТЕЛЯ:
+           {userQuestion}
+           ";
+    }
 }
