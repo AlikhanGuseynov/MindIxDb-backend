@@ -1,3 +1,5 @@
+using MindixDb.Application.DTOs;
+
 public class MessageResDto
 {
     public Guid Id { get; set; }
@@ -11,4 +13,5 @@ public class MessageResDto
     public DateTime CreatedAt { get; set; }
     public MessageStatus Status { get; set; }
     public string? ErrorMessage { get; set; }
+    public List<MessagePartResDto> Parts { get; set; } = new();
 }

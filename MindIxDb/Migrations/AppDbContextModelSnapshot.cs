@@ -218,6 +218,38 @@ namespace MindIxDb.Migrations
                     b.ToTable("ProjectMembers");
                 });
 
+            modelBuilder.Entity("MindixDb.Domain.Entities.MessagePart", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId", "Order")
+                        .IsUnique();
+
+                    b.ToTable("MessageParts");
+                });
+
             modelBuilder.Entity("MindixDb.Domain.Entities.MessageStep", b =>
                 {
                     b.Property<Guid>("Id")
@@ -517,6 +549,17 @@ namespace MindIxDb.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MindixDb.Domain.Entities.MessagePart", b =>
+                {
+                    b.HasOne("Message", "Message")
+                        .WithMany("Parts")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("MindixDb.Domain.Entities.MessageStep", b =>
                 {
                     b.HasOne("Message", "Message")
@@ -620,6 +663,8 @@ namespace MindIxDb.Migrations
 
             modelBuilder.Entity("Message", b =>
                 {
+                    b.Navigation("Parts");
+
                     b.Navigation("Steps");
                 });
 

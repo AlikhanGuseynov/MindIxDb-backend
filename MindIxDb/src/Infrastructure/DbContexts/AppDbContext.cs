@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Database> Databases => Set<Database>();
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
+    public DbSet<MessagePart> MessageParts { get; set; } = default!;
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -151,5 +152,22 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.MessageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+        
+        modelBuilder.Entity<MessagePart>(e =>
+        {
+            e.HasKey(x => x.Id);
+
+            // Один и тот же Order не должен повторяться внутри одного Message
+            e.HasIndex(x => new { x.MessageId, x.Order }).IsUnique();
+
+            e.Property(x => x.Type).HasMaxLength(32).IsRequired();
+            e.Property(x => x.PayloadJson).IsRequired();
+
+            e.HasOne(x => x.Message)
+                .WithMany(m => m.Parts)
+                .HasForeignKey(x => x.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
     }
 }

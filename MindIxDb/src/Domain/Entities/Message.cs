@@ -23,4 +23,7 @@ public class Message
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<MessageStep> Steps { get; set; } = new List<MessageStep>();
+    
+    public ICollection<MessagePart> Parts { get; set; } = new List<MessagePart>();
+
 }

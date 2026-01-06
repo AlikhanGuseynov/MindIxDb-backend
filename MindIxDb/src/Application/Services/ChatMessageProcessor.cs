@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using MindIxDb.Application.Orchestration;
 using MindixDb.Domain.Entities;
 using mindixdb.Infrastructure.DbContexts;
-using MindixDb.Application.DTOs; // ✅ DTO для шагов
+using MindixDb.Application.DTOs;
 
 public class ChatMessageProcessor : IChatMessageProcessor
 {
@@ -92,6 +92,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var prompt = _promptBuilder.BuildOrchestrationPrompt(userMessage.Question!, intro, schema, rules);
 
             var raw = await ai.GenerateAnswerAsync(prompt);
+            botMessage.AiAnswer = raw;
+
             var doc = JsonDocument.Parse(raw);
             var stepsEl = doc.RootElement.GetProperty("steps");
 
@@ -114,12 +116,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
             {
                 await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
 
-                var handler = _handlers.FirstOrDefault(h => 
+                var handler = _handlers.FirstOrDefault(h =>
                         string.Equals(h.Type, step.Type, StringComparison.OrdinalIgnoreCase))
                     ?? throw new Exception($"No handler for type {step.Type}");
 
-                var started = DateTime.UtcNow;
-                var persisted = await PersistStepStartAsync(botMessage.Id, step, started);
+                var persisted = await PersistStepStartAsync(botMessage.Id, step, DateTime.UtcNow);
 
                 try
                 {
@@ -128,49 +129,42 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                     await PersistStepFinishAsync(persisted, "Success", result, null);
 
-                    // отправляем DTO вместо EF сущности
-                    await _hub.Clients.Group("chat_" + botMessage.ChatId)
-                        .SendAsync("stepCompleted", new MessageResDto
-                        {
-                            Id = persisted.Id,
-                            SenderId = botMessage.SenderId,
-                            Question = botMessage.Question ?? string.Empty,
-                            Answer = botMessage.Answer,
-                            AiAnswer = botMessage.AiAnswer,
-                            Query = botMessage.Query,
-                            Explanation = botMessage.Explanation,
-                            TableData = botMessage.TableData,
-                            CreatedAt = botMessage.CreatedAt,
-                            Status = botMessage.Status,
-                            ErrorMessage = botMessage.ErrorMessage
-                        });
+                    // 1) Отправка блока ответа (Text/Table/Chart) в UI
+                    await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question);
 
-                    if (step.Type == "ExecuteSql")
-                    {
-                        await _hub.Clients.Group("chat_" + botMessage.ChatId).SendAsync("tablePreview", new
+                    // 2) Опционально оставить stepCompleted как “debug/progress”
+                    //    Важно: лучше отправлять отдельный dto для Step, но оставим как есть.
+                    await _hub.Clients.Group("chat_" + botMessage.ChatId)
+                        .SendAsync("stepCompleted", new
                         {
                             messageId = botMessage.Id,
                             stepId = step.Id,
-                            result = result.Data
+                            type = step.Type,
+                            status = "Success"
                         });
-                    }
                 }
                 catch (Exception ex)
                 {
                     await PersistStepFinishAsync(persisted, "Failed", null, ex.Message);
+
+                    // Ошибку тоже можно показать как отдельный Part
+                    await AddAndEmitPartAsync(
+                        botMessage,
+                        type: "Error",
+                        payloadJson: JsonSerializer.Serialize(new { stepId = step.Id, message = ex.Message })
+                    );
+
                     throw;
                 }
             }
 
-            botMessage.AiAnswer = raw;
-            botMessage.Answer = ctx.Results.Values
-                .FirstOrDefault(r => r.Type == "Summarize")?.Text ?? "Готово.";
-
-            var exec = ctx.Results.Values.FirstOrDefault(r => r.Type == "ExecuteSql");
-            if (exec?.Data is not null)
-                botMessage.TableData = JsonSerializer.Serialize(exec.Data);
-
+            // Финальный статус сообщения (контейнера)
             botMessage.Status = MessageStatus.Success;
+
+            // Для совместимости можно заполнить Answer (например, последним текстовым блоком)
+            botMessage.Answer = ctx.Results.Values.LastOrDefault(r => r.Type == "Summarize")?.Text
+                               ?? ctx.Results.Values.LastOrDefault(r => r.Text != null)?.Text
+                               ?? "Готово.";
         }
         catch (Exception ex)
         {
@@ -181,6 +175,136 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _db.SaveChangesAsync();
         await UpdateMessage(botMessage);
         return botMessage;
+    }
+
+    /// <summary>
+    /// Превращает StepResult в MessagePart и пушит в UI.
+    /// </summary>
+    private async Task EmitResultAsMessagePartAsync(Message botMessage, Step step, StepResult result, string? userQuestion)
+    {
+        // 1) ExecuteSql -> Table
+        if (string.Equals(result.Type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
+        {
+            // ExecuteSqlHandler возвращает Data как string (JSON): { columns, rows, rowCount, truncated }
+            if (result.Data is string tableJson)
+            {
+                var title = BuildTableTitle(userQuestion, step.Id);
+
+                var payloadJson = BuildTablePayloadJson(step.Id, title, tableJson);
+                await AddAndEmitPartAsync(botMessage, "Table", payloadJson);
+                return;
+            }
+
+            // если вдруг Data не строка (на будущее)
+            var fallbackPayload = JsonSerializer.Serialize(new
+            {
+                stepId = step.Id,
+                title = BuildTableTitle(userQuestion, step.Id),
+                table = result.Data
+            });
+
+            await AddAndEmitPartAsync(botMessage, "Table", fallbackPayload);
+            return;
+        }
+
+        // 2) Любой текстовый результат -> Text
+        if (!string.IsNullOrWhiteSpace(result.Text))
+        {
+            var payloadJson = JsonSerializer.Serialize(new
+            {
+                stepId = step.Id,
+                text = result.Text
+            });
+
+            await AddAndEmitPartAsync(botMessage, "Text", payloadJson);
+            return;
+        }
+
+        // 3) Заглушка под графики (когда появится handler BuildChart)
+        if (string.Equals(result.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+        {
+            var payloadJson = JsonSerializer.Serialize(new
+            {
+                stepId = step.Id,
+                chart = result.Data
+            });
+
+            await AddAndEmitPartAsync(botMessage, "Chart", payloadJson);
+            return;
+        }
+
+        // 4) Ничего не отправляем, если результат пустой
+    }
+
+    private static string BuildTableTitle(string? userQuestion, string stepId)
+    {
+        // Минимально безопасно: не пытаться умничать без парсинга.
+        // Можно улучшить позже (например, извлечь год из SQL или args).
+        return $"Result ({stepId})";
+    }
+
+    /// <summary>
+    /// Встраивает tableJson как RAW JSON, без двойной сериализации.
+    /// payload: { stepId, title, table: <RAW JSON> }
+    /// </summary>
+    private static string BuildTablePayloadJson(string stepId, string title, string tableJson)
+    {
+        using var tableDoc = JsonDocument.Parse(tableJson);
+
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteString("stepId", stepId);
+            w.WriteString("title", title);
+
+            w.WritePropertyName("table");
+            tableDoc.RootElement.WriteTo(w); // RAW JSON вставка
+
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private async Task AddAndEmitPartAsync(Message botMessage, string type, string payloadJson)
+    {
+        var order = await GetNextPartOrderAsync(botMessage.Id);
+
+        var part = new MessagePart
+        {
+            Id = Guid.NewGuid(),
+            MessageId = botMessage.Id,
+            Order = order,
+            Type = type,
+            PayloadJson = payloadJson,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.MessageParts.Add(part);
+        await _db.SaveChangesAsync();
+
+        var dto = new MessagePartResDto
+        {
+            Id = part.Id,
+            MessageId = part.MessageId,
+            Order = part.Order,
+            Type = part.Type,
+            PayloadJson = part.PayloadJson,
+            CreatedAt = part.CreatedAt
+        };
+
+        await _hub.Clients.Group("chat_" + botMessage.ChatId)
+            .SendAsync("messagePartAdded", dto);
+    }
+
+    private async Task<int> GetNextPartOrderAsync(Guid messageId)
+    {
+        var last = await _db.MessageParts
+            .Where(p => p.MessageId == messageId)
+            .MaxAsync(p => (int?)p.Order);
+
+        return (last ?? 0) + 1;
     }
 
     private async Task<MessageStep> PersistStepStartAsync(Guid messageId, Step step, DateTime startedAt)
@@ -235,30 +359,53 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     public async Task UpdateMessage(Message dto)
     {
-        var chatId = await _db.Messages
-            .Where(m => m.Id == dto.Id)
-            .Select(m => m.ChatId)
-            .FirstOrDefaultAsync();
+        // 1) Загружаем сообщение из БД вместе с parts
+        var msg = await _db.Messages
+            .AsNoTracking()
+            .Include(m => m.Parts) // 👈 важно
+            .FirstOrDefaultAsync(m => m.Id == dto.Id);
 
+        if (msg is null) return;
+
+        var chatId = msg.ChatId;
         if (chatId == 0) return;
 
+        // 2) Маппим parts в DTO (сортировка по Order)
         var res = new MessageResDto
         {
-            Id = dto.Id,
-            SenderId = dto.SenderId,
-            Question = dto.Question ?? string.Empty,
-            Answer = dto.Answer,
-            AiAnswer = dto.AiAnswer,
-            Query = dto.Query,
-            Explanation = dto.Explanation,
-            TableData = dto.TableData,
-            CreatedAt = dto.CreatedAt,
-            Status = dto.Status,
-            ErrorMessage = dto.ErrorMessage
+            Id = msg.Id,
+            SenderId = msg.SenderId,
+            Question = msg.Question ?? string.Empty,
+            Answer = msg.Answer,
+            AiAnswer = msg.AiAnswer,
+            Query = msg.Query,
+            Explanation = msg.Explanation,
+
+            // TableData больше не используем (оставлено для совместимости)
+            TableData = null,
+
+            CreatedAt = msg.CreatedAt,
+            Status = msg.Status,
+            ErrorMessage = msg.ErrorMessage,
+
+            Parts = msg.Parts
+                .OrderBy(p => p.Order)
+                .Select(p => new MessagePartResDto
+                {
+                    Id = p.Id,
+                    MessageId = p.MessageId,
+                    Order = p.Order,
+                    Type = p.Type,            // если у тебя enum/строка — оставь как есть
+                    PayloadJson = p.PayloadJson,
+                    CreatedAt = p.CreatedAt
+                })
+                .ToList()
         };
 
-        await _hub.Clients.Group("chat_" + chatId).SendAsync("updateMessage", res); // ✅ плоский DTO
+        await _hub.Clients.Group("chat_" + chatId)
+            .SendAsync("updateMessage", res);
     }
+
 
     public async Task UpdateStatus(Guid messageId, string status, string? detail = null)
     {
@@ -267,8 +414,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             .Select(m => m.ChatId)
             .FirstOrDefaultAsync();
 
-        if (chatId == 0)
-            return;
+        if (chatId == 0) return;
 
         var dto = new UpdateStatusDto
         {
