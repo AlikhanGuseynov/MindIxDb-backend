@@ -45,7 +45,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
         var botMessage = await GenerateBotReplyAsync(userMessage);
         await UpdateMessage(botMessage);
 
-        return userMessage;
+        // ВАЖНО: возвращаем botMessage, чтобы клиент знал messageId контейнера ответа
+        return botMessage;
     }
 
     private async Task<Message> SaveUserMessageAsync(long chatId, Guid senderId, string text)
@@ -102,6 +103,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 ProjectId = projectId,
                 DatabaseId = databaseId,
                 UserId = userMessage.SenderId
+                // Убедись, что внутри OrchestrationContext Results инициализирован (new Dictionary<...>())
             };
 
             var steps = stepsEl.EnumerateArray()
@@ -120,7 +122,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         string.Equals(h.Type, step.Type, StringComparison.OrdinalIgnoreCase))
                     ?? throw new Exception($"No handler for type {step.Type}");
 
-                var persisted = await PersistStepStartAsync(botMessage.Id, step, DateTime.UtcNow);
+                // ВАЖНО: передаем chatId напрямую, не ходим в БД за ним по messageId
+                var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
 
                 try
                 {
@@ -132,8 +135,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     // 1) Отправка блока ответа (Text/Table/Chart) в UI
                     await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question);
 
-                    // 2) Опционально оставить stepCompleted как “debug/progress”
-                    //    Важно: лучше отправлять отдельный dto для Step, но оставим как есть.
+                    // 2) Опциональный прогресс-сигнал
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
                         {
@@ -147,9 +149,10 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 {
                     await PersistStepFinishAsync(persisted, "Failed", null, ex.Message);
 
-                    // Ошибку тоже можно показать как отдельный Part
+                    // Ошибку тоже показываем как отдельный Part
                     await AddAndEmitPartAsync(
-                        botMessage,
+                        botMessage.ChatId,
+                        botMessage.Id,
                         type: "Error",
                         payloadJson: JsonSerializer.Serialize(new { stepId = step.Id, message = ex.Message })
                     );
@@ -158,13 +161,12 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 }
             }
 
-            // Финальный статус сообщения (контейнера)
             botMessage.Status = MessageStatus.Success;
 
-            // Для совместимости можно заполнить Answer (например, последним текстовым блоком)
-            botMessage.Answer = ctx.Results.Values.LastOrDefault(r => r.Type == "Summarize")?.Text
-                               ?? ctx.Results.Values.LastOrDefault(r => r.Text != null)?.Text
-                               ?? "Готово.";
+            botMessage.Answer =
+                ctx.Results.Values.LastOrDefault(r => string.Equals(r.Type, "Summarize", StringComparison.OrdinalIgnoreCase))?.Text
+                ?? ctx.Results.Values.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Text))?.Text
+                ?? "Готово.";
         }
         catch (Exception ex)
         {
@@ -189,13 +191,13 @@ public class ChatMessageProcessor : IChatMessageProcessor
             if (result.Data is string tableJson)
             {
                 var title = BuildTableTitle(userQuestion, step.Id);
-
                 var payloadJson = BuildTablePayloadJson(step.Id, title, tableJson);
-                await AddAndEmitPartAsync(botMessage, "Table", payloadJson);
+
+                await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Table", payloadJson);
                 return;
             }
 
-            // если вдруг Data не строка (на будущее)
+            // fallback если Data не строка
             var fallbackPayload = JsonSerializer.Serialize(new
             {
                 stepId = step.Id,
@@ -203,7 +205,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 table = result.Data
             });
 
-            await AddAndEmitPartAsync(botMessage, "Table", fallbackPayload);
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Table", fallbackPayload);
             return;
         }
 
@@ -216,11 +218,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 text = result.Text
             });
 
-            await AddAndEmitPartAsync(botMessage, "Text", payloadJson);
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text", payloadJson);
             return;
         }
 
-        // 3) Заглушка под графики (когда появится handler BuildChart)
+        // 3) Заглушка под графики
         if (string.Equals(result.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
         {
             var payloadJson = JsonSerializer.Serialize(new
@@ -229,17 +231,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 chart = result.Data
             });
 
-            await AddAndEmitPartAsync(botMessage, "Chart", payloadJson);
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Chart", payloadJson);
             return;
         }
 
-        // 4) Ничего не отправляем, если результат пустой
+        // 4) Пусто -> ничего не отправляем
     }
 
     private static string BuildTableTitle(string? userQuestion, string stepId)
     {
-        // Минимально безопасно: не пытаться умничать без парсинга.
-        // Можно улучшить позже (например, извлечь год из SQL или args).
         return $"Result ({stepId})";
     }
 
@@ -259,7 +259,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             w.WriteString("title", title);
 
             w.WritePropertyName("table");
-            tableDoc.RootElement.WriteTo(w); // RAW JSON вставка
+            tableDoc.RootElement.WriteTo(w);
 
             w.WriteEndObject();
         }
@@ -267,14 +267,14 @@ public class ChatMessageProcessor : IChatMessageProcessor
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private async Task AddAndEmitPartAsync(Message botMessage, string type, string payloadJson)
+    private async Task AddAndEmitPartAsync(long chatId, Guid messageId, string type, string payloadJson)
     {
-        var order = await GetNextPartOrderAsync(botMessage.Id);
+        var order = await GetNextPartOrderAsync(messageId);
 
         var part = new MessagePart
         {
             Id = Guid.NewGuid(),
-            MessageId = botMessage.Id,
+            MessageId = messageId,
             Order = order,
             Type = type,
             PayloadJson = payloadJson,
@@ -294,7 +294,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             CreatedAt = part.CreatedAt
         };
 
-        await _hub.Clients.Group("chat_" + botMessage.ChatId)
+        await _hub.Clients.Group("chat_" + chatId)
             .SendAsync("messagePartAdded", dto);
     }
 
@@ -307,7 +307,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         return (last ?? 0) + 1;
     }
 
-    private async Task<MessageStep> PersistStepStartAsync(Guid messageId, Step step, DateTime startedAt)
+    private async Task<MessageStep> PersistStepStartAsync(long chatId, Guid messageId, Step step, DateTime startedAt)
     {
         var ms = new MessageStep
         {
@@ -323,7 +323,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _db.MessageSteps.Add(ms);
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.Group("chat_" + await GetChatIdByMessageId(messageId))
+        await _hub.Clients.Group("chat_" + chatId)
             .SendAsync("stepStarted", ms.ToDto());
 
         return ms;
@@ -359,10 +359,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     public async Task UpdateMessage(Message dto)
     {
-        // 1) Загружаем сообщение из БД вместе с parts
         var msg = await _db.Messages
             .AsNoTracking()
-            .Include(m => m.Parts) // 👈 важно
+            .Include(m => m.Parts)
             .FirstOrDefaultAsync(m => m.Id == dto.Id);
 
         if (msg is null) return;
@@ -370,7 +369,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
         var chatId = msg.ChatId;
         if (chatId == 0) return;
 
-        // 2) Маппим parts в DTO (сортировка по Order)
         var res = new MessageResDto
         {
             Id = msg.Id,
@@ -380,14 +378,10 @@ public class ChatMessageProcessor : IChatMessageProcessor
             AiAnswer = msg.AiAnswer,
             Query = msg.Query,
             Explanation = msg.Explanation,
-
-            // TableData больше не используем (оставлено для совместимости)
             TableData = null,
-
             CreatedAt = msg.CreatedAt,
             Status = msg.Status,
             ErrorMessage = msg.ErrorMessage,
-
             Parts = msg.Parts
                 .OrderBy(p => p.Order)
                 .Select(p => new MessagePartResDto
@@ -395,7 +389,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     Id = p.Id,
                     MessageId = p.MessageId,
                     Order = p.Order,
-                    Type = p.Type,            // если у тебя enum/строка — оставь как есть
+                    Type = p.Type,
                     PayloadJson = p.PayloadJson,
                     CreatedAt = p.CreatedAt
                 })
@@ -405,7 +399,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _hub.Clients.Group("chat_" + chatId)
             .SendAsync("updateMessage", res);
     }
-
 
     public async Task UpdateStatus(Guid messageId, string status, string? detail = null)
     {
@@ -426,14 +419,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         await _hub.Clients.Group("chat_" + chatId)
             .SendAsync("updateStatus", dto);
-    }
-
-    private async Task<long> GetChatIdByMessageId(Guid messageId)
-    {
-        return await _db.Messages
-            .Where(m => m.Id == messageId)
-            .Select(m => m.ChatId)
-            .FirstAsync();
     }
 
     private async Task<(long ProjectId, long DatabaseId)> GetChatContextAsync(long chatId)
