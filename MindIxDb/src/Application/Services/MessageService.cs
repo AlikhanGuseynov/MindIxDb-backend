@@ -48,7 +48,7 @@ public class MessageService : IMessageService
             {
                 Id = m.Id,
                 SenderId = m.SenderId,
-                Question = m.Question,
+                Question = m.Question ?? string.Empty,
                 Answer = m.Answer,
                 AiAnswer = m.AiAnswer,
                 Query = m.Query,
@@ -76,7 +76,7 @@ public class MessageService : IMessageService
         {
             Items = messages,
             Total = total,
-            Page = offset,
+            Page = page,
             Limit = limit
         };
     }
