@@ -5,7 +5,6 @@ tools:
   - filesystem
   - shell
 
-# D"D¯D_DñDøD¯¥OD«¥<Dæ D¨¥?DøDýD,D¯Dø D¨D_DýDæD'DæD«D,¥? DøD3DæD«¥,Dø (DøD«DøD¯D_D3 system prompt D'D¯¥? CLI)
 rules:
   - Always preserve the existing Clean Architecture layering: Api -> Application -> Domain -> Infrastructure -> Persistence -> Shared.
   - Never introduce direct references from Domain to Application/Infrastructure/Persistence/Api.
@@ -19,7 +18,6 @@ rules:
   - Prefer deterministic, safe code: no reflection hacks, no dynamic SQL execution without validation.
   - When generating SQL-related code, enforce read-only by default and validate to block destructive statements.
 
-# DsD_D«¥,DæD§¥?¥, D¨¥?D_DæD§¥,Dø (D¨D_D¬D_D3DøDæ¥, Codex D_¥?D,DæD«¥,D,¥?D_DýDø¥,¥O¥?¥?)
 context:
   project:
     root_structure: |
@@ -382,7 +380,6 @@ context:
     - Interfaces prefixed with I* under Application/Interfaces.
     - PascalCase file/class naming throughout.
 
-# DY¥?DæD'D¨D_¥Ø¥,DæD«D,¥? D¨D_ D§Dø¥ØDæ¥?¥,Dý¥Ÿ D§D_D'Dø
 coding:
   dotnet:
     target_framework: net8.0
@@ -399,7 +396,6 @@ coding:
       - Use AsNoTracking for read-only queries.
       - Keep DbContext usage inside Infrastructure/Persistence, not Domain.
 
-# D~D«¥?¥,¥?¥ŸD§¥+D,D, D¨D_ ¥?DøDñD_¥,Dæ ¥? D§D_D¬DøD«D'DøD¬D, (shell)
 shell:
   allowed_commands:
     - dotnet build
@@ -411,7 +407,6 @@ shell:
     - Run dotnet build and dotnet test after non-trivial changes.
     - Never run dotnet ef database update unless explicitly requested.
 
-# DzD3¥?DøD«D,¥ØDæD«D,¥? D¨D_ ¥,DøD1D¯DøD¬/D_D¨Dæ¥?Dø¥+D,¥?D¬
 safety:
   filesystem:
     deny:
