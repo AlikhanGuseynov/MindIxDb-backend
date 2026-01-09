@@ -3,9 +3,13 @@ using MindIxDb.Application.Orchestration;
 public sealed class AnswerHandler : IActionHandler
 {
     private readonly AiProviderFactory _ai;
-    public string Type => "Answer";
 
-    public AnswerHandler(AiProviderFactory ai) => _ai = ai;
+    public AnswerHandler(AiProviderFactory ai)
+    {
+        _ai = ai;
+    }
+
+    public string Type => "Answer";
 
     public async Task<StepResult> HandleAsync(Step step, OrchestrationContext ctx, CancellationToken ct)
     {
@@ -20,6 +24,6 @@ public sealed class AnswerHandler : IActionHandler
         var provider = _ai.GetProvider(AiModel.Gpt41Mini);
         var text = await provider.GenerateAnswerAsync(question);
 
-        return new StepResult(step.Id, Type, Text: text);
+        return new StepResult(step.Id, Type, text);
     }
 }

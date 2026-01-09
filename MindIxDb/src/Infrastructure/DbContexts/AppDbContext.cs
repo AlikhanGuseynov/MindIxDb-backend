@@ -153,7 +153,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.MessageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
-        
+
         modelBuilder.Entity<MessagePart>(e =>
         {
             e.HasKey(x => x.Id);
@@ -169,7 +169,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.MessageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
-        
+
         modelBuilder.Entity<TableResult>(b =>
         {
             b.ToTable("table_results");
@@ -184,8 +184,5 @@ public class AppDbContext : DbContext
             b.HasIndex(x => x.MessageId);
             b.HasIndex(x => x.ProjectId);
         });
-
-
-
     }
 }

@@ -1,5 +1,3 @@
-using System;
-
 namespace MindixDb.Domain.Entities;
 
 public class TableResult

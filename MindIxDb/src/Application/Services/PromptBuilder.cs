@@ -46,7 +46,7 @@ public class PromptBuilder : IPromptBuilder
 
     public async Task<string> BuildSchemaDescription(long projectId, long databaseId, Guid userId)
     {
-        List<TableSchemaForPromptDto> schema =
+        var schema =
             await _databaseService.GetSchemaForPromptAsync(projectId, databaseId, userId);
 
         return BuildSchemaDescriptionFromTable(schema);

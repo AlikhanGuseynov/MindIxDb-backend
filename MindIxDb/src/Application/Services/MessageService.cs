@@ -40,7 +40,7 @@ public class MessageService : IMessageService
         var messages = await _db.Messages
             .AsNoTracking()
             .Where(m => m.ChatId == chatId)
-            .Include(m => m.Parts)       
+            .Include(m => m.Parts)
             .OrderByDescending(m => m.CreatedAt)
             .Skip(offset)
             .Take(limit)
@@ -64,11 +64,11 @@ public class MessageService : IMessageService
                         Id = p.Id,
                         MessageId = p.MessageId,
                         Order = p.Order,
-                        Type = p.Type,               // string/enum — как у тебя в DTO
+                        Type = p.Type, // string/enum — как у тебя в DTO
                         PayloadJson = p.PayloadJson,
                         CreatedAt = p.CreatedAt
                     })
-                    .ToList(),
+                    .ToList()
             })
             .ToListAsync();
 
