@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<Database> Databases => Set<Database>();
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
     public DbSet<MessagePart> MessageParts { get; set; } = default!;
+    public DbSet<TableResult> TableResults => Set<TableResult>();
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -168,6 +169,23 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.MessageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+        
+        modelBuilder.Entity<TableResult>(b =>
+        {
+            b.ToTable("table_results");
+
+            b.HasKey(x => x.Id);
+
+            b.Property(x => x.StepId).IsRequired();
+            b.Property(x => x.ColumnsJson).IsRequired();
+            b.Property(x => x.RowsJson).IsRequired();
+
+            b.HasIndex(x => x.ChatId);
+            b.HasIndex(x => x.MessageId);
+            b.HasIndex(x => x.ProjectId);
+        });
+
+
 
     }
 }

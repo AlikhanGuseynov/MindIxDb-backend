@@ -9,6 +9,8 @@ using MindixDb.Application.DTOs;
 
 public class ChatMessageProcessor : IChatMessageProcessor
 {
+    private const int TablePreviewLimit = 30;
+
     private readonly AiProviderFactory _aiFactory;
     private readonly Guid _botUserId;
     private readonly IConfiguration _config;
@@ -45,7 +47,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         var botMessage = await GenerateBotReplyAsync(userMessage);
         await UpdateMessage(botMessage);
 
-        // ВАЖНО: возвращаем botMessage, чтобы клиент знал messageId контейнера ответа
+        // возвращаем botMessage, чтобы клиент знал messageId контейнера ответа
         return botMessage;
     }
 
@@ -103,7 +105,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 ProjectId = projectId,
                 DatabaseId = databaseId,
                 UserId = userMessage.SenderId
-                // Убедись, что внутри OrchestrationContext Results инициализирован (new Dictionary<...>())
             };
 
             var steps = stepsEl.EnumerateArray()
@@ -122,7 +123,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         string.Equals(h.Type, step.Type, StringComparison.OrdinalIgnoreCase))
                     ?? throw new Exception($"No handler for type {step.Type}");
 
-                // ВАЖНО: передаем chatId напрямую, не ходим в БД за ним по messageId
                 var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
 
                 try
@@ -132,10 +132,16 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                     await PersistStepFinishAsync(persisted, "Success", result, null);
 
-                    // 1) Отправка блока ответа (Text/Table/Chart) в UI
-                    await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question);
+                    // Отправка блока ответа (Text/Table/Chart) в UI
+                    await EmitResultAsMessagePartAsync(
+                        botMessage: botMessage,
+                        step: step,
+                        result: result,
+                        userQuestion: userMessage.Question,
+                        projectId: projectId,
+                        databaseId: databaseId
+                    );
 
-                    // 2) Опциональный прогресс-сигнал
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
                         {
@@ -149,7 +155,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 {
                     await PersistStepFinishAsync(persisted, "Failed", null, ex.Message);
 
-                    // Ошибку тоже показываем как отдельный Part
                     await AddAndEmitPartAsync(
                         botMessage.ChatId,
                         botMessage.Id,
@@ -181,17 +186,32 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     /// <summary>
     /// Превращает StepResult в MessagePart и пушит в UI.
+    /// Формат Table payload: { stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }
     /// </summary>
-    private async Task EmitResultAsMessagePartAsync(Message botMessage, Step step, StepResult result, string? userQuestion)
+    private async Task EmitResultAsMessagePartAsync(
+        Message botMessage,
+        Step step,
+        StepResult result,
+        string? userQuestion,
+        long projectId,
+        long databaseId)
     {
-        // 1) ExecuteSql -> Table
+        // 1) ExecuteSql -> Table (tableRef + preview)
         if (string.Equals(result.Type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
         {
-            // ExecuteSqlHandler возвращает Data как string (JSON): { columns, rows, rowCount, truncated }
             if (result.Data is string tableJson)
             {
                 var title = BuildTableTitle(userQuestion, step.Id);
-                var payloadJson = BuildTablePayloadJson(step.Id, title, tableJson);
+
+                var payloadJson = await BuildAndPersistTableRefPayloadAsync(
+                    botMessage: botMessage,
+                    step: step,
+                    title: title,
+                    tableJson: tableJson,
+                    projectId: projectId,
+                    databaseId: databaseId,
+                    previewLimit: TablePreviewLimit
+                );
 
                 await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Table", payloadJson);
                 return;
@@ -202,7 +222,16 @@ public class ChatMessageProcessor : IChatMessageProcessor
             {
                 stepId = step.Id,
                 title = BuildTableTitle(userQuestion, step.Id),
-                table = result.Data
+                tableRef = new
+                {
+                    resultId = (Guid?)null,
+                    preview = Array.Empty<object[]>(),
+                    previewLimit = TablePreviewLimit,
+                    rowCount = 0,
+                    truncated = true
+                },
+                columns = Array.Empty<object>(),
+                raw = result.Data
             });
 
             await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Table", fallbackPayload);
@@ -244,27 +273,92 @@ public class ChatMessageProcessor : IChatMessageProcessor
     }
 
     /// <summary>
-    /// Встраивает tableJson как RAW JSON, без двойной сериализации.
-    /// payload: { stepId, title, table: <RAW JSON> }
+    /// 1) Парсит tableJson: { columns, rows, rowCount, truncated }
+    /// 2) Создаёт preview (первые N строк)
+    /// 3) Сохраняет TableResult (для resultId)
+    /// 4) Возвращает payloadJson для MessagePart типа Table:
+    ///    { stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }
     /// </summary>
-    private static string BuildTablePayloadJson(string stepId, string title, string tableJson)
+    private async Task<string> BuildAndPersistTableRefPayloadAsync(
+        Message botMessage,
+        Step step,
+        string title,
+        string tableJson,
+        long projectId,
+        long databaseId,
+        int previewLimit)
     {
         using var tableDoc = JsonDocument.Parse(tableJson);
+        var root = tableDoc.RootElement;
 
-        using var stream = new MemoryStream();
-        using (var w = new Utf8JsonWriter(stream))
+        if (!root.TryGetProperty("columns", out var columnsEl))
+            throw new Exception("ExecuteSql result missing 'columns'");
+
+        if (!root.TryGetProperty("rows", out var rowsEl))
+            throw new Exception("ExecuteSql result missing 'rows'");
+
+        var rowCount =
+            root.TryGetProperty("rowCount", out var rcEl) && rcEl.ValueKind == JsonValueKind.Number
+                ? rcEl.GetInt32()
+                : rowsEl.ValueKind == JsonValueKind.Array
+                    ? rowsEl.GetArrayLength()
+                    : 0;
+
+        var truncated =
+            root.TryGetProperty("truncated", out var trEl) && trEl.ValueKind == JsonValueKind.True
+            || (trEl.ValueKind == JsonValueKind.False ? false : false);
+
+        // preview: List<object?[]>
+        var preview = new List<object?[]>(capacity: previewLimit);
+
+        if (rowsEl.ValueKind == JsonValueKind.Array)
         {
-            w.WriteStartObject();
-            w.WriteString("stepId", stepId);
-            w.WriteString("title", title);
-
-            w.WritePropertyName("table");
-            tableDoc.RootElement.WriteTo(w);
-
-            w.WriteEndObject();
+            foreach (var row in rowsEl.EnumerateArray().Take(previewLimit))
+            {
+                // row is JSON array -> object?[]
+                var arr = JsonSerializer.Deserialize<object?[]>(row.GetRawText()) ?? Array.Empty<object?>();
+                preview.Add(arr);
+            }
         }
 
-        return Encoding.UTF8.GetString(stream.ToArray());
+        // Persist result for resultId
+        // IMPORTANT: TableResult entity should exist in your domain + DbSet in AppDbContext
+        var tableResult = new TableResult
+        {
+            Id = Guid.NewGuid(),
+            MessageId = botMessage.Id,
+            ChatId = botMessage.ChatId,
+            ProjectId = projectId,
+            DatabaseId = databaseId,
+            StepId = step.Id,
+            ColumnsJson = columnsEl.GetRawText(),
+            RowsJson = rowsEl.GetRawText(), // NOTE: can be huge; later you can switch to paging/cache strategy
+            RowCount = rowCount,
+            Truncated = truncated,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(7)
+        };
+
+        _db.Set<TableResult>().Add(tableResult);
+        await _db.SaveChangesAsync();
+
+        // Build payload (no double serialization of preview)
+        var payload = new
+        {
+            stepId = step.Id,
+            title,
+            columns = JsonSerializer.Deserialize<object>(columnsEl.GetRawText()),
+            tableRef = new
+            {
+                resultId = tableResult.Id,
+                preview,
+                previewLimit,
+                rowCount,
+                truncated
+            }
+        };
+
+        return JsonSerializer.Serialize(payload);
     }
 
     private async Task AddAndEmitPartAsync(long chatId, Guid messageId, string type, string payloadJson)
