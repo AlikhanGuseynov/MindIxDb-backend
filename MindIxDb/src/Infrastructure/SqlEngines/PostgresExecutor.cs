@@ -38,7 +38,7 @@ public class PostgresExecutor : ISqlExecutor
             table.Load(reader);
 
             // 3. Преобразуем в JSON
-            return JsonSerializer.Serialize(ToSimpleResult(table));
+            return JsonSerializer.Serialize(ToTableResult(table));
         }
         catch (Exception ex)
         {
@@ -52,17 +52,28 @@ public class PostgresExecutor : ISqlExecutor
     }
 
     // Упрощённый формат: List<Dictionary<string, object>>
-    private static List<Dictionary<string, object>> ToSimpleResult(DataTable table)
+    private static object ToTableResult(DataTable table)
     {
-        var result = new List<Dictionary<string, object>>();
+        var columns = new List<object>(table.Columns.Count);
+        foreach (DataColumn col in table.Columns)
+            columns.Add(new { name = col.ColumnName, type = col.DataType.Name });
+
+        var rows = new List<object?[]>(table.Rows.Count);
         foreach (DataRow row in table.Rows)
         {
-            var dict = new Dictionary<string, object>();
-            foreach (DataColumn col in table.Columns) dict[col.ColumnName] = row[col] is DBNull ? null : row[col];
-            result.Add(dict);
+            var values = new object?[table.Columns.Count];
+            for (var i = 0; i < table.Columns.Count; i++)
+                values[i] = row[i] is DBNull ? null : row[i];
+            rows.Add(values);
         }
 
-        return result;
+        return new
+        {
+            columns,
+            rows,
+            rowCount = table.Rows.Count,
+            truncated = false
+        };
     }
 
     private string BuildConnectionString(Database db, string decryptedPassword)

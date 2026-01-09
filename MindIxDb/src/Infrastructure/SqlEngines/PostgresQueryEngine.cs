@@ -15,20 +15,30 @@ public class PostgresQueryEngine : IQueryEngine
         var table = new DataTable();
         table.Load(reader);
 
-        return JsonSerializer.Serialize(ToList(table));
+        return JsonSerializer.Serialize(ToTableResult(table));
     }
 
-    private static List<Dictionary<string, object>> ToList(DataTable table)
+    private static object ToTableResult(DataTable table)
     {
-        var result = new List<Dictionary<string, object>>();
+        var columns = new List<object>(table.Columns.Count);
+        foreach (DataColumn col in table.Columns)
+            columns.Add(new { name = col.ColumnName, type = col.DataType.Name });
+
+        var rows = new List<object?[]>(table.Rows.Count);
         foreach (DataRow row in table.Rows)
         {
-            var dict = new Dictionary<string, object>();
-            foreach (DataColumn col in table.Columns)
-                dict[col.ColumnName] = row[col] is DBNull ? null : row[col];
-            result.Add(dict);
+            var values = new object?[table.Columns.Count];
+            for (var i = 0; i < table.Columns.Count; i++)
+                values[i] = row[i] is DBNull ? null : row[i];
+            rows.Add(values);
         }
 
-        return result;
+        return new
+        {
+            columns,
+            rows,
+            rowCount = table.Rows.Count,
+            truncated = false
+        };
     }
 }
