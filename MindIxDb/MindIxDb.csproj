@@ -29,4 +29,8 @@
         <Folder Include="src\Shared\"/>
     </ItemGroup>
 
+    <ItemGroup>
+      <None Include=".codex\agent.yaml" />
+    </ItemGroup>
+
 </Project>
