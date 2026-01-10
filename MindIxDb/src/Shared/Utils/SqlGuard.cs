@@ -4,7 +4,7 @@ namespace MindIxDb.Shared.Utils;
 
 public static class SqlGuard
 {
-    private static readonly Regex SelectOnly = new(@"^\s*SELECT\b", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    private static readonly Regex SelectOnly = new(@"^\s*(SELECT|WITH)\b", RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
     private static readonly Regex Forbidden = new(@"\b(UPDATE|DELETE|INSERT|ALTER|DROP|TRUNCATE|MERGE|COPY)\b",
         RegexOptions.IgnoreCase);
