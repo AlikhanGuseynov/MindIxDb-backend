@@ -50,6 +50,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IActionHandler, ExplainHandler>();
         services.AddScoped<IActionHandler, SummarizeHandler>();
         services.AddScoped<IActionHandler, AnswerHandler>();
+        services.AddScoped<IActionHandler, BuildChartHandler>();
 
         return services;
     }

@@ -238,7 +238,35 @@ public class ChatMessageProcessor : IChatMessageProcessor
             return;
         }
 
-        // 2) Любой текстовый результат -> Text
+        // 2) BuildChart -> Chart (spec object)
+        if (string.Equals(result.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+        {
+            if (result.Data is null)
+                throw new Exception("BuildChart result data is required");
+            if (result.Data is string)
+                throw new Exception("BuildChart result data must be an object, not a JSON string");
+
+            var payloadJson = JsonSerializer.Serialize(new
+            {
+                stepId = step.Id,
+                title = BuildChartTitle(userQuestion, step.Id),
+                spec = result.Data
+            });
+
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Chart", payloadJson);
+            if (!string.IsNullOrWhiteSpace(result.Text))
+            {
+                var textPayload = JsonSerializer.Serialize(new
+                {
+                    stepId = step.Id,
+                    text = result.Text
+                });
+
+                await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text", textPayload);
+            }
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(result.Text))
         {
             var payloadJson = JsonSerializer.Serialize(new
@@ -251,24 +279,17 @@ public class ChatMessageProcessor : IChatMessageProcessor
             return;
         }
 
-        // 3) Заглушка под графики
-        if (string.Equals(result.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
-        {
-            var payloadJson = JsonSerializer.Serialize(new
-            {
-                stepId = step.Id,
-                chart = result.Data
-            });
-
-            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Chart", payloadJson);
-        }
-
         // 4) Пусто -> ничего не отправляем
     }
 
     private static string BuildTableTitle(string? userQuestion, string stepId)
     {
         return $"Result ({stepId})";
+    }
+
+    private static string BuildChartTitle(string? userQuestion, string stepId)
+    {
+        return $"Chart ({stepId})";
     }
 
     /// <summary>
