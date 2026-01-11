@@ -23,6 +23,12 @@ public class AuthController : ControllerBase
         return Ok(await _auth.LoginAsync(dto));
     }
 
+    [HttpPost("refresh-token")]
+    public async Task<IActionResult> RefreshToken(RefreshTokenReqDto dto)
+    {
+        return Ok(await _auth.RefreshTokenAsync(dto));
+    }
+
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordReqDto dto)
     {

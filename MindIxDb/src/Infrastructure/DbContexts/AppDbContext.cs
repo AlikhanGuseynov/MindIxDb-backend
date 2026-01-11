@@ -23,6 +23,7 @@ public class AppDbContext : DbContext
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<Database> Databases => Set<Database>();
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
@@ -166,6 +167,16 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Message)
                 .WithMany(m => m.Parts)
                 .HasForeignKey(x => x.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RefreshToken>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Token).IsUnique();
+            e.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
