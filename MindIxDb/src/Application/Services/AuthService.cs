@@ -2,11 +2,16 @@
 {
     private readonly ITokenService _tokenService;
     private readonly IUserRepository _users;
+    private readonly IRefreshTokenRepository _refreshTokens;
 
-    public AuthService(IUserRepository users, ITokenService tokenService)
+    public AuthService(
+        IUserRepository users,
+        ITokenService tokenService,
+        IRefreshTokenRepository refreshTokens)
     {
         _users = users;
         _tokenService = tokenService;
+        _refreshTokens = refreshTokens;
     }
 
     public async Task<AuthResDto> RegisterAsync(RegisterReqDto dto)
@@ -31,12 +36,7 @@
 
         Console.WriteLine("4");
 
-        return new AuthResDto
-        {
-            Email = user.Email,
-            Name = user.Name,
-            Token = _tokenService.GenerateJwt(user)
-        };
+        return await BuildAuthResponseAsync(user);
     }
 
     public async Task<AuthResDto> LoginAsync(LoginReqDto dto)
@@ -47,12 +47,22 @@
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             throw new CustomException(ErrorCode.InvalidCredentials);
 
-        return new AuthResDto
-        {
-            Email = user.Email,
-            Name = user.Name,
-            Token = _tokenService.GenerateJwt(user)
-        };
+        return await BuildAuthResponseAsync(user);
+    }
+
+    public async Task<AuthResDto> RefreshTokenAsync(RefreshTokenReqDto dto)
+    {
+        var storedToken = await _refreshTokens.GetByTokenAsync(dto.RefreshToken);
+        if (storedToken == null || storedToken.RevokedAt != null || storedToken.ExpiresAt <= DateTime.UtcNow)
+            throw new CustomException(ErrorCode.InvalidCredentials);
+
+        storedToken.RevokedAt = DateTime.UtcNow;
+        await _refreshTokens.UpdateAsync(storedToken);
+
+        var user = await _users.GetByIdAsync(storedToken.UserId)
+                   ?? throw new CustomException(ErrorCode.UserNotFound);
+
+        return await BuildAuthResponseAsync(user, revokeExisting: false);
     }
 
     public async Task RequestPasswordResetAsync(ForgotPasswordReqDto dto)
@@ -71,5 +81,32 @@
         if (user == null) return; // не палим наличие email
 
         // можно отправить token + email через email-сервис
+    }
+
+    private async Task<AuthResDto> BuildAuthResponseAsync(User user, bool revokeExisting = true)
+    {
+        if (revokeExisting)
+        {
+            await _refreshTokens.RevokeByUserAsync(user.Id);
+        }
+
+        var refreshToken = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Token = _tokenService.GenerateRefreshToken(),
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(30)
+        };
+
+        await _refreshTokens.CreateAsync(refreshToken);
+
+        return new AuthResDto
+        {
+            Email = user.Email,
+            Name = user.Name,
+            Token = _tokenService.GenerateJwt(user),
+            RefreshToken = refreshToken.Token
+        };
     }
 }
