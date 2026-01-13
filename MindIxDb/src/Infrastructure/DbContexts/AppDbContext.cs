@@ -29,6 +29,9 @@ public class AppDbContext : DbContext
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
     public DbSet<MessagePart> MessageParts { get; set; } = default!;
     public DbSet<TableResult> TableResults => Set<TableResult>();
+    public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
+    public DbSet<SavedScriptShare> SavedScriptShares => Set<SavedScriptShare>();
+    public DbSet<SavedScriptResult> SavedScriptResults => Set<SavedScriptResult>();
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -194,6 +197,69 @@ public class AppDbContext : DbContext
             b.HasIndex(x => x.ChatId);
             b.HasIndex(x => x.MessageId);
             b.HasIndex(x => x.ProjectId);
+        });
+
+        modelBuilder.Entity<SavedScript>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            b.Property(x => x.Description).HasMaxLength(1000);
+            b.Property(x => x.SqlText).IsRequired();
+            b.Property(x => x.Tags).HasColumnType("text");
+
+            b.HasIndex(x => new { x.OwnerUserId, x.ProjectId });
+            b.HasIndex(x => x.Name);
+            b.HasIndex(x => x.Description);
+            b.HasIndex(x => new { x.ProjectId, x.Visibility });
+
+            b.HasOne(x => x.OwnerUser)
+                .WithMany()
+                .HasForeignKey(x => x.OwnerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            b.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasOne(x => x.Database)
+                .WithMany()
+                .HasForeignKey(x => x.DatabaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SavedScriptShare>(b =>
+        {
+            b.HasKey(x => new { x.SavedScriptId, x.UserId });
+            b.HasIndex(x => x.UserId);
+
+            b.HasOne(x => x.SavedScript)
+                .WithMany(x => x.SharedUsers)
+                .HasForeignKey(x => x.SavedScriptId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SavedScriptResult>(b =>
+        {
+            b.ToTable("saved_script_results");
+
+            b.HasKey(x => x.Id);
+            b.Property(x => x.ColumnsJson).IsRequired();
+            b.Property(x => x.RowsJson).IsRequired();
+
+            b.HasIndex(x => x.SavedScriptId);
+            b.HasIndex(x => x.ProjectId);
+            b.HasIndex(x => x.DatabaseId);
+
+            b.HasOne(x => x.SavedScript)
+                .WithMany(x => x.Results)
+                .HasForeignKey(x => x.SavedScriptId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

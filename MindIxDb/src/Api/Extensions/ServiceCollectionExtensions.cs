@@ -33,6 +33,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IMessageService, MessageService>();
         services.AddScoped<IChatMessageProcessor, ChatMessageProcessor>();
+        services.AddScoped<IScriptService, ScriptService>();
+        services.AddScoped<IScriptRepository, ScriptRepository>();
+        services.AddScoped<SqlExecutorFactory>();
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
@@ -42,6 +45,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPromptBuilder, PromptBuilder>();
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
+        services.AddScoped<PostgresExecutor>();
         services.AddSingleton<IConnectionStringBuilderFactory, ConnectionStringBuilderFactory>();
         services.AddSingleton<IPasswordEncryptor, PasswordEncryptor>();
         services.AddTransient<PostgresConnectionStringBuilder>();
