@@ -18,16 +18,23 @@ MindIxDb/
    │  │  ├─ OrganizationsController.cs # Org CRUD/membership
    │  │  └─ AuthController.cs       # Auth endpoints
    │  ├─ Hubs/ChatHub.cs            # SignalR entrypoint for chat messages
+   │  ├─ Middlewares/               # API middleware + filters
+   │  │  ├─ ExceptionHandlingMiddleware.cs
+   │  │  └─ ModelValidationFilter.cs
    │  └─ Extensions/
    │     ├─ ServiceCollectionExtensions.cs # DI wiring for handlers/providers
-   │     └─ AiModelExtensions.cs    # Model→provider mapping
+   │     ├─ AiModelExtensions.cs    # Model→provider mapping
+   │     └─ SwaggerServiceExtensions.cs # Swagger setup
    ├─ Application/
    │  ├─ Orchestration/StepModels.cs # Step/Result/Context/IActionHandler contracts
    │  ├─ Actions/                   # Step executors
    │  │  ├─ ExecuteSqlHandler.cs
    │  │  ├─ ExplainHandler.cs
    │  │  ├─ SummarizeHandler.cs
-   │  │  └─ AnswerHandler.cs
+   │  │  ├─ AnswerHandler.cs
+   │  │  └─ BuildChartHandler.cs
+   │  ├─ DTOs/                      # API/handler request/response DTOs
+   │  ├─ Mappings/                  # AutoMapper profiles
    │  ├─ Services/
    │  │  ├─ ChatMessageProcessor.cs # Main orchestration loop
    │  │  ├─ PromptBuilder.cs        # Prompt for orchestration JSON plan
@@ -35,19 +42,31 @@ MindIxDb/
    │  │  ├─ MessageService.cs       # Paging and creation via REST
    │  │  └─ DatabaseService.cs      # DB metadata/schema fetch for prompts
    │  └─ Interfaces/IPromptBuilder.cs
+   ├─ Domain/                       # Entities/enums/value objects
    ├─ Infrastructure/
    │  ├─ AI/
    │  │  ├─ AiProviderFactory.cs
+   │  │  ├─ AiProviderRequest.cs
+   │  │  ├─ IAiProvider.cs
    │  │  ├─ OpenAiProvider.cs
    │  │  ├─ DeepSeekProvider.cs
    │  │  └─ GeminiProvider.cs
+   │  ├─ DbContexts/                # EF Core contexts
+   │  ├─ Repositories/              # Data access repositories
+   │  ├─ Seed/                      # Database seeders (bot user, etc.)
    │  └─ SqlEngines/
    │     ├─ SqlExecutor.cs          # Resolves db and executes queries
    │     ├─ SqlExecutorFactory.cs
    │     ├─ PostgresExecutor.cs
    │     ├─ PostgresQueryEngine.cs
+   │     ├─ PostgresSchemaReader.cs
+   │     ├─ SchemaReaderFactory.cs
+   │     ├─ PostgresConnectionStringBuilder.cs
    │     └─ ConnectionStringBuilderFactory.cs
-   └─ Shared/Utils/SqlGuard.cs      # Safety gate for SELECT+LIMIT
+   └─ Shared/
+      ├─ Errors/                    # Shared error constants
+      ├─ Exceptions/                # Shared exception types
+      └─ Utils/SqlGuard.cs          # Safety gate for SELECT+LIMIT
 ```
 
 ## System At A Glance
