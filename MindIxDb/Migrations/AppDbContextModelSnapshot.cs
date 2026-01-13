@@ -448,6 +448,134 @@ namespace MindIxDb.Migrations
                     b.ToTable("SharedChatAccesses");
                 });
 
+            modelBuilder.Entity("SavedScript", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("LastExecutedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SqlText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Tags")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatabaseId");
+
+                    b.HasIndex("Description");
+
+                    b.HasIndex("Name");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("OwnerUserId", "ProjectId");
+
+                    b.HasIndex("ProjectId", "Visibility");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("SavedScripts");
+                });
+
+            modelBuilder.Entity("SavedScriptResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ColumnsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RowCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RowsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SavedScriptId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Truncated")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatabaseId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("SavedScriptId");
+
+                    b.ToTable("saved_script_results", (string)null);
+                });
+
+            modelBuilder.Entity("SavedScriptShare", b =>
+                {
+                    b.Property<long>("SavedScriptId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AccessLevel")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SavedScriptId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SavedScriptShares");
+                });
+
             modelBuilder.Entity("Table", b =>
                 {
                     b.Property<long>("Id")
@@ -672,6 +800,63 @@ namespace MindIxDb.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("SavedScript", b =>
+                {
+                    b.HasOne("Database", "Database")
+                        .WithMany()
+                        .HasForeignKey("DatabaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "OwnerUser")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Database");
+
+                    b.Navigation("OwnerUser");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("SavedScriptResult", b =>
+                {
+                    b.HasOne("SavedScript", "SavedScript")
+                        .WithMany("Results")
+                        .HasForeignKey("SavedScriptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SavedScript");
+                });
+
+            modelBuilder.Entity("SavedScriptShare", b =>
+                {
+                    b.HasOne("SavedScript", "SavedScript")
+                        .WithMany("SharedUsers")
+                        .HasForeignKey("SavedScriptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SavedScript");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SharedChatAccess", b =>
                 {
                     b.HasOne("Chat", "Chat")
@@ -729,6 +914,13 @@ namespace MindIxDb.Migrations
             modelBuilder.Entity("Project", b =>
                 {
                     b.Navigation("ProjectMembers");
+                });
+
+            modelBuilder.Entity("SavedScript", b =>
+                {
+                    b.Navigation("Results");
+
+                    b.Navigation("SharedUsers");
                 });
 
             modelBuilder.Entity("Table", b =>
