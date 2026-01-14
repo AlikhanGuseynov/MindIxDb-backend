@@ -184,6 +184,17 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<User>(b =>
+        {
+            b.Property(x => x.UpdatedAt).IsRequired();
+            b.Property(x => x.Timezone).HasMaxLength(64);
+            b.Property(x => x.Language).HasMaxLength(64);
+            b.Property(x => x.UiTheme).HasMaxLength(64);
+            b.Property(x => x.JobTitle).HasMaxLength(100);
+            b.Property(x => x.Company).HasMaxLength(100);
+            b.Property(x => x.Bio).HasMaxLength(500);
+        });
+
         modelBuilder.Entity<TableResult>(b =>
         {
             b.ToTable("table_results");

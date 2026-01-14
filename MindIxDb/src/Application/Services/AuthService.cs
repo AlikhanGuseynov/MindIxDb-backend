@@ -28,7 +28,8 @@
             Name = dto.Name,
             Surname = dto.Surname,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
         };
         Console.WriteLine("3");
 

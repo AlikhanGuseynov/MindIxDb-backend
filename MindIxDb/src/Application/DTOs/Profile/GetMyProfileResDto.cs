@@ -1,0 +1,16 @@
+public class GetMyProfileResDto
+{
+    public Guid Id { get; set; }
+    public string Email { get; set; } = null!;
+    public string Name { get; set; } = null!;
+    public string Surname { get; set; } = null!;
+    public string? AvatarUrl { get; set; }
+    public string? Timezone { get; set; }
+    public string? Language { get; set; }
+    public string? UiTheme { get; set; }
+    public string? JobTitle { get; set; }
+    public string? Company { get; set; }
+    public string? Bio { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}

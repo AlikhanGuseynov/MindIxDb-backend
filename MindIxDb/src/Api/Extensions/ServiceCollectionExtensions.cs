@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<ISchemaReaderFactory, SchemaReaderFactory>();
         services.AddScoped<PostgresSchemaReader>();
         services.AddScoped<ITableRepository, TableRepository>();

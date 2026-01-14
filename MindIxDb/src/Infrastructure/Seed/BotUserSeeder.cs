@@ -22,7 +22,8 @@ public static class BotUserSeeder
                 PasswordHash = "",
                 AvatarUrl = null,
                 Surname = "Bot",
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
             });
 
             await db.SaveChangesAsync();
