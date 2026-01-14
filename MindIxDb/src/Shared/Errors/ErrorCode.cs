@@ -18,5 +18,7 @@
     DatabaseAlreadyExists = 114,
     DatabaseNameAlreadyExists = 115,
     ChatNotFound = 116,
-    Forbidden = 117
+    Forbidden = 117,
+    SavedScriptNotFound = 118,
+    InvalidSql = 119
 }

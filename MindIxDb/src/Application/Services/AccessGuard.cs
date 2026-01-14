@@ -50,4 +50,46 @@ public class AccessGuard : IAccessGuard
         if (!exists)
             throw new CustomException(ErrorCode.DoseNotHaveAccessToOrganizations);
     }
+
+    public Task<bool> CanViewScript(Guid userId, SavedScript script)
+    {
+        if (script.OwnerUserId == userId)
+            return Task.FromResult(true);
+
+        return script.Visibility switch
+        {
+            SavedScriptVisibility.Private => Task.FromResult(false),
+            SavedScriptVisibility.Project => _context.ProjectMembers
+                .AnyAsync(pm => pm.ProjectId == script.ProjectId && pm.UserId == userId),
+            SavedScriptVisibility.SharedUsers => _context.SavedScriptShares
+                .AnyAsync(s => s.SavedScriptId == script.Id
+                               && s.UserId == userId
+                               && (s.AccessLevel == SavedScriptAccessLevel.View
+                                   || s.AccessLevel == SavedScriptAccessLevel.Execute)),
+            _ => Task.FromResult(false)
+        };
+    }
+
+    public Task<bool> CanExecuteScript(Guid userId, SavedScript script)
+    {
+        if (script.OwnerUserId == userId)
+            return Task.FromResult(true);
+
+        return script.Visibility switch
+        {
+            SavedScriptVisibility.Private => Task.FromResult(false),
+            SavedScriptVisibility.Project => _context.ProjectMembers
+                .AnyAsync(pm => pm.ProjectId == script.ProjectId && pm.UserId == userId),
+            SavedScriptVisibility.SharedUsers => _context.SavedScriptShares
+                .AnyAsync(s => s.SavedScriptId == script.Id
+                               && s.UserId == userId
+                               && s.AccessLevel == SavedScriptAccessLevel.Execute),
+            _ => Task.FromResult(false)
+        };
+    }
+
+    public Task<bool> CanEditScript(Guid userId, SavedScript script)
+    {
+        return Task.FromResult(script.OwnerUserId == userId);
+    }
 }
