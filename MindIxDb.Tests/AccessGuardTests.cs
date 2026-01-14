@@ -1,3 +1,5 @@
+using MindIxDb.Domain.Entities;
+using MindIxDb.Domain.Enums;
 using mindixdb.Infrastructure.DbContexts;
 using Xunit;
 
