@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using mindixdb.Infrastructure.DbContexts;
 
 public class ProfileService : IProfileService
@@ -22,11 +23,13 @@ public class ProfileService : IProfileService
 
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
+    private readonly string? _baseUrl;
 
-    public ProfileService(AppDbContext db, IWebHostEnvironment env)
+    public ProfileService(AppDbContext db, IWebHostEnvironment env, IConfiguration configuration)
     {
         _db = db;
         _env = env;
+        _baseUrl = configuration["System:BaseUrl"]?.TrimEnd('/');
     }
 
     public async Task<GetMyProfileResDto> GetMyProfileAsync(Guid userId)
@@ -86,7 +89,7 @@ public class ProfileService : IProfileService
 
         await _db.SaveChangesAsync();
 
-        return new UploadMyAvatarResDto { AvatarUrl = relativeUrl };
+        return new UploadMyAvatarResDto { AvatarUrl = ToAbsoluteUrl(relativeUrl) ?? relativeUrl };
     }
 
     public async Task DeleteAvatarAsync(Guid userId)
@@ -194,7 +197,7 @@ public class ProfileService : IProfileService
             File.Delete(fullPath);
     }
 
-    private static GetMyProfileResDto MapToGetProfile(User user)
+    private GetMyProfileResDto MapToGetProfile(User user)
     {
         return new GetMyProfileResDto
         {
@@ -202,7 +205,7 @@ public class ProfileService : IProfileService
             Email = user.Email,
             Name = user.Name,
             Surname = user.Surname,
-            AvatarUrl = user.AvatarUrl,
+            AvatarUrl = ToAbsoluteUrl(user.AvatarUrl),
             Timezone = user.Timezone,
             Language = user.Language,
             UiTheme = user.UiTheme,
@@ -214,7 +217,7 @@ public class ProfileService : IProfileService
         };
     }
 
-    private static UpdateMyProfileResDto MapToUpdateProfile(User user)
+    private UpdateMyProfileResDto MapToUpdateProfile(User user)
     {
         return new UpdateMyProfileResDto
         {
@@ -222,7 +225,7 @@ public class ProfileService : IProfileService
             Email = user.Email,
             Name = user.Name,
             Surname = user.Surname,
-            AvatarUrl = user.AvatarUrl,
+            AvatarUrl = ToAbsoluteUrl(user.AvatarUrl),
             Timezone = user.Timezone,
             Language = user.Language,
             UiTheme = user.UiTheme,
@@ -232,5 +235,20 @@ public class ProfileService : IProfileService
             CreatedAt = user.CreatedAt,
             UpdatedAt = user.UpdatedAt
         };
+    }
+
+    private string? ToAbsoluteUrl(string? avatarUrl)
+    {
+        if (string.IsNullOrWhiteSpace(avatarUrl))
+            return null;
+
+        if (Uri.TryCreate(avatarUrl, UriKind.Absolute, out var absolute))
+            return absolute.ToString();
+
+        if (string.IsNullOrWhiteSpace(_baseUrl))
+            return avatarUrl;
+
+        var relative = avatarUrl.StartsWith("/") ? avatarUrl : "/" + avatarUrl;
+        return _baseUrl + relative;
     }
 }
