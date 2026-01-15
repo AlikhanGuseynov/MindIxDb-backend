@@ -35,4 +35,11 @@ public class AuthController : ControllerBase
         await _auth.RequestPasswordResetAsync(dto);
         return Ok();
     }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(UpdatePasswordReqDto dto)
+    {
+        await _auth.ResetPasswordAsync(dto);
+        return Ok();
+    }
 }

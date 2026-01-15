@@ -1,4 +1,4 @@
-﻿public class AuthService : IAuthService
+public class AuthService : IAuthService
 {
     private readonly ITokenService _tokenService;
     private readonly IUserRepository _users;
@@ -68,20 +68,28 @@
 
     public async Task RequestPasswordResetAsync(ForgotPasswordReqDto dto)
     {
-        // TODO: реализовать: найти пользователя и отправить ссылку на email
+        // TODO: ???????????: ????? ???????????? ? ????????? ?????? ?? email
         var user = await _users.GetByEmailAsync(dto.Email);
-        if (user == null) return; // не палим наличие email
+        if (user == null) return; // ?? ????? ??????? email
 
-        // можно отправить token + email через email-сервис
+        // ????? ????????? token + email ????? email-??????
     }
 
     public async Task ResetPasswordAsync(UpdatePasswordReqDto dto)
     {
-        // TODO: реализовать: найти пользователя и отправить ссылку на email
-        var user = await _users.GetByEmailAsync(dto.Email);
-        if (user == null) return; // не палим наличие email
+        var user = await _users.GetByEmailAsync(dto.Email)
+                   ?? throw new CustomException(ErrorCode.UserNotFound);
 
-        // можно отправить token + email через email-сервис
+        if (!BCrypt.Net.BCrypt.Verify(dto.OldPassword, user.PasswordHash))
+            throw new CustomException(ErrorCode.InvalidCredentials);
+
+        if (BCrypt.Net.BCrypt.Verify(dto.NewPassword, user.PasswordHash))
+            throw new CustomException(ErrorCode.CustomText, "New password must differ from old password.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.UpdatedAt = DateTime.UtcNow;
+
+        await _users.UpdateAsync(user);
     }
 
     private async Task<AuthResDto> BuildAuthResponseAsync(User user, bool revokeExisting = true)
@@ -111,3 +119,4 @@
         };
     }
 }
+
