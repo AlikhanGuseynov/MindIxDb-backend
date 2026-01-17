@@ -47,11 +47,12 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(long id, [FromBody] CreateProjectReqDto dto)
+    public async Task<IActionResult> Update(string id, [FromBody] CreateProjectReqDto dto)
     {
+        var projectId = _hash.Decode(id);
         var userId = _userService.GetCurrentUserId();
-        await _accessGuard.EnsureProjectAccess(id, userId);
-        await _projectService.UpdateAsync(id, dto);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+        await _projectService.UpdateAsync(projectId, dto);
         return NoContent();
     }
 
