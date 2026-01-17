@@ -6,5 +6,5 @@ public interface IScriptService
     Task<RunSavedScriptResDto> RunAsync(long projectId, long scriptId, RunSavedScriptReqDto dto, Guid userId);
     Task<SearchSavedScriptsResDto> SearchAutocompleteAsync(long projectId, SearchSavedScriptsReqDto dto, Guid userId);
     Task<ShareSavedScriptResDto> ShareAsync(long projectId, long scriptId, ShareSavedScriptReqDto dto, Guid userId);
-    Task<GetScriptsOverviewResDto> GetOverviewAsync(Guid userId, GetScriptsOverviewReqDto dto);
+    Task<List<ScriptOverviewItemResDto>> GetOverviewAsync(Guid userId, GetScriptsOverviewReqDto dto);
 }

@@ -221,7 +221,7 @@ public class ScriptService : IScriptService
         };
     }
 
-    public async Task<GetScriptsOverviewResDto> GetOverviewAsync(Guid userId, GetScriptsOverviewReqDto dto)
+    public async Task<List<ScriptOverviewItemResDto>> GetOverviewAsync(Guid userId, GetScriptsOverviewReqDto dto)
     {
         var limitPerGroup = dto.LimitPerProject <= 0
             ? DefaultOverviewLimit
@@ -243,89 +243,33 @@ public class ScriptService : IScriptService
         var projects = await projectQuery.ToListAsync();
 
         if (projects.Count == 0)
-        {
-            return new GetScriptsOverviewResDto
-            {
-                Projects = new List<ProjectScriptsGroupResDto>(),
-                TotalCounts = new OverviewCountsResDto { Projects = 0, Scripts = 0 }
-            };
-        }
+            return new List<ScriptOverviewItemResDto>();
 
         var projectIds = projects.Select(p => p.Id).ToList();
+        var projectNames = projects.ToDictionary(p => p.Id, p => p.Name);
         var accessibleScripts = await _repo.GetAccessibleScriptsForUserAsync(userId, projectIds, dto.Query);
 
-        var projectGroups = new List<ProjectScriptsGroupResDto>();
-
-        foreach (var project in projects)
-        {
-            var scriptsForProject = accessibleScripts
-                .Where(s => s.Script.ProjectId == project.Id)
-                .ToList();
-
-            var createdByMe = scriptsForProject
-                .Where(s => s.Script.OwnerUserId == userId)
-                .OrderByDescending(s => s.Script.UpdatedAt)
-                .ToList();
-
-            var sharedWithMe = scriptsForProject
-                .Where(s => s.Script.Visibility == SavedScriptVisibility.SharedUsers
-                            && s.IsSharedWithUser
-                            && s.Script.OwnerUserId != userId)
-                .OrderByDescending(s => s.Script.UpdatedAt)
-                .ToList();
-
-            var projectWide = scriptsForProject
-                .Where(s => s.Script.Visibility == SavedScriptVisibility.Project)
-                .OrderByDescending(s => s.Script.UpdatedAt)
-                .ToList();
-
-            var counts = new ScriptGroupCountsResDto
-            {
-                CreatedByMe = createdByMe.Count,
-                SharedWithMe = sharedWithMe.Count,
-                ProjectWide = projectWide.Count
-            };
-
-            // limitPerGroup ограничивает списки внутри каждого раздела (CreatedByMe/SharedWithMe/ProjectWide)
-            var group = new ProjectScriptsGroupResDto
-            {
-                Project = new ProjectSummaryResDto
+        var items = accessibleScripts
+            .Select(row => row.Script)
+            .GroupBy(script => script.ProjectId)
+            .SelectMany(group => group
+                .OrderByDescending(script => script.UpdatedAt)
+                .Take(limitPerGroup)
+                .Select(script => new ScriptOverviewItemResDto
                 {
-                    Id = _hash.Encode(project.Id),
-                    Name = project.Name
-                },
-                Personal = new ProjectPersonalScriptsResDto
-                {
-                    CreatedByMe = createdByMe
-                        .Take(limitPerGroup)
-                        .Select(item => ToSummaryDto(item.Script))
-                        .ToList(),
-                    SharedWithMe = sharedWithMe
-                        .Take(limitPerGroup)
-                        .Select(item => ToSummaryDto(item.Script))
-                        .ToList()
-                },
-                ProjectWide = projectWide
-                    .Take(limitPerGroup)
-                    .Select(item => ToSummaryDto(item.Script))
-                    .ToList(),
-                Counts = counts
-            };
+                    Id = _hash.Encode(script.Id),
+                    ProjectId = _hash.Encode(script.ProjectId),
+                    Name = script.Name,
+                    Description = script.Description,
+                    Visibility = script.Visibility,
+                    UpdatedAt = script.UpdatedAt,
+                    LastExecutedAt = script.LastExecutedAt,
+                    ProjectName = projectNames.TryGetValue(script.ProjectId, out var name) ? name : string.Empty
+                }))
+            .OrderByDescending(item => item.UpdatedAt)
+            .ToList();
 
-            projectGroups.Add(group);
-        }
-
-        var totalCounts = new OverviewCountsResDto
-        {
-            Projects = projectGroups.Count,
-            Scripts = projectGroups.Sum(group => group.Counts.CreatedByMe + group.Counts.SharedWithMe + group.Counts.ProjectWide)
-        };
-
-        return new GetScriptsOverviewResDto
-        {
-            Projects = projectGroups,
-            TotalCounts = totalCounts
-        };
+        return items;
     }
 
     private CreateSavedScriptResDto ToCreateDto(SavedScript script)
@@ -359,19 +303,6 @@ public class ScriptService : IScriptService
             Visibility = script.Visibility,
             Tags = DeserializeTags(script.Tags),
             CreatedAt = script.CreatedAt,
-            UpdatedAt = script.UpdatedAt,
-            LastExecutedAt = script.LastExecutedAt
-        };
-    }
-
-    private ScriptSummaryResDto ToSummaryDto(SavedScript script)
-    {
-        return new ScriptSummaryResDto
-        {
-            Id = _hash.Encode(script.Id),
-            Name = script.Name,
-            Description = script.Description,
-            Visibility = script.Visibility,
             UpdatedAt = script.UpdatedAt,
             LastExecutedAt = script.LastExecutedAt
         };

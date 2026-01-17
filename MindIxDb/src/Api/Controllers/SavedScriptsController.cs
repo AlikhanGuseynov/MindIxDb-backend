@@ -94,7 +94,7 @@ public class SavedScriptsController : ControllerBase
     }
 
     [HttpGet("/api/scripts/overview")]
-    public async Task<ActionResult<GetScriptsOverviewResDto>> Overview(
+    public async Task<ActionResult<List<ScriptOverviewItemResDto>>> Overview(
         [FromQuery] string? query,
         [FromQuery] string? projectId,
         [FromQuery] int limitPerProject = 50)
