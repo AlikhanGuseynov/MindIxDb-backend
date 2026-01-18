@@ -98,7 +98,7 @@ public class DatabaseService : IDatabaseService
 
         await _repo.SaveChangesAsync();
 
-        return ToDto(db); // ToDto должен мапить и таблицы
+        return ToDto(db, schema.Count);
     }
 
 
@@ -110,37 +110,21 @@ public class DatabaseService : IDatabaseService
             .CountAsync();
         var list = await _repo.Query()
             .Where(x => x.ProjectId == projectId)
-            .Include(x => x.Tables)
-            .ThenInclude(t => t.Columns)
             .ToListAsync();
+        var dbIds = list.Select(db => db.Id).ToList();
+        var tableCounts = await _tableRepo.Query()
+            .Where(t => dbIds.Contains(t.DatabaseId))
+            .GroupBy(t => t.DatabaseId)
+            .Select(g => new { DatabaseId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.DatabaseId, x => x.Count);
         return list.Select(db => new DatabaseResDto
         {
             Id = _hash.Encode(db.Id),
             Name = db.Name,
             Type = db.Type,
-            Host = db.Host,
-            Port = db.Port,
-            Username = db.Username,
-            DatabaseName = db.DatabaseName,
             SavedScriptsCount = savedScriptsCount,
-            Tables = db.Tables.Select(t => new TableSchemaDto
-            {
-                Id = t.Id,
-                Name = t.Name,
-                DisplayName = t.DisplayName,
-                Description = t.Description,
-                Columns = t.Columns.Select(c => new ColumnSchemaDto
-                {
-                    Id = c.Id,
-                    Name = c.Name,
-                    Type = c.Type,
-                    Description = c.Description,
-                    IsPrimaryKey = c.IsPrimaryKey,
-                    IsForeignKey = c.IsForeignKey,
-                    ReferenceTableId = c.ReferenceTableId,
-                    ReferenceColumnId = c.ReferenceColumnId
-                }).ToList()
-            }).ToList()
+            SchemaUpdatedAt = db.CreatedAt,
+            TablesCount = tableCounts.GetValueOrDefault(db.Id)
         });
     }
 
@@ -148,7 +132,8 @@ public class DatabaseService : IDatabaseService
     {
         await _accessGuard.EnsureProjectAccess(projectId, userId);
         var db = await _repo.GetByIdAsync(databaseId) ?? throw new CustomException(ErrorCode.DatabaseNotFound);
-        return ToDto(db);
+        var tablesCount = await _tableRepo.Query().CountAsync(t => t.DatabaseId == databaseId);
+        return ToDto(db, tablesCount);
     }
 
     public async Task UpdateAsync(long projectId, long databaseId, UpdateDatabaseReqDto dto, Guid userId)
@@ -307,17 +292,15 @@ public class DatabaseService : IDatabaseService
     }
 
 
-    private DatabaseResDto ToDto(Database db)
+    private DatabaseResDto ToDto(Database db, int tablesCount)
     {
         return new DatabaseResDto
         {
             Id = _hash.Encode(db.Id),
             Name = db.Name,
             Type = db.Type,
-            Host = db.Host,
-            Port = db.Port,
-            Username = db.Username,
-            DatabaseName = db.DatabaseName
+            SchemaUpdatedAt = db.CreatedAt,
+            TablesCount = tablesCount
         };
     }
 
