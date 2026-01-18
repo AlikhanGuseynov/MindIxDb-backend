@@ -10,10 +10,12 @@ public class DatabaseService : IDatabaseService
     private readonly IHashIdEncoder _hash;
     private readonly IGenericRepository<Database> _repo;
     private readonly ISchemaReaderFactory _schemaReaderFactory;
+    private readonly IGenericRepository<SavedScript> _scriptRepo;
     private readonly ITableRepository _tableRepo;
 
     public DatabaseService(
         IGenericRepository<Database> repo,
+        IGenericRepository<SavedScript> scriptRepo,
         IAccessGuard accessGuard,
         IHashIdEncoder hash,
         ISchemaReaderFactory schema,
@@ -21,6 +23,7 @@ public class DatabaseService : IDatabaseService
     )
     {
         _repo = repo;
+        _scriptRepo = scriptRepo;
         _accessGuard = accessGuard;
         _hash = hash;
         _schemaReaderFactory = schema;
@@ -102,6 +105,9 @@ public class DatabaseService : IDatabaseService
     public async Task<IEnumerable<DatabaseResDto>> GetAllAsync(long projectId, Guid userId)
     {
         await _accessGuard.EnsureProjectAccess(projectId, userId);
+        var savedScriptsCount = await _scriptRepo.Query()
+            .Where(s => s.ProjectId == projectId)
+            .CountAsync();
         var list = await _repo.Query()
             .Where(x => x.ProjectId == projectId)
             .Include(x => x.Tables)
@@ -116,6 +122,7 @@ public class DatabaseService : IDatabaseService
             Port = db.Port,
             Username = db.Username,
             DatabaseName = db.DatabaseName,
+            SavedScriptsCount = savedScriptsCount,
             Tables = db.Tables.Select(t => new TableSchemaDto
             {
                 Id = t.Id,
