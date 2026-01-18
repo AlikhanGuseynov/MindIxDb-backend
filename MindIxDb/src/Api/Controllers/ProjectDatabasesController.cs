@@ -113,17 +113,75 @@ public class ProjectDatabasesController : ControllerBase
         return Ok(state);
     }
 
-    [HttpPost("{databaseId}/schema/draft/changes")]
-    public async Task<ActionResult<SchemaChangeResDto>> AddDraftChange(
+    [HttpPatch("{databaseId}/schema/draft/tables/{tableId}")]
+    public async Task<ActionResult<SchemaChangeResDto>> UpdateDraftTable(
         string projectId,
         string databaseId,
-        AddSchemaChangeReqDto dto)
+        long tableId,
+        UpdateDraftTableReqDto dto)
     {
         var userId = _userService.GetCurrentUserId();
         var pid = _hash.Decode(projectId);
         var did = _hash.Decode(databaseId);
 
-        var result = await _schemaRevisionService.AddDraftChangeAsync(pid, did, userId, dto);
+        var result = await _schemaRevisionService.UpdateDraftTableAsync(pid, did, userId, tableId, dto);
+        if (result == null)
+        {
+            return NoContent();
+        }
+
+        return Ok(result);
+    }
+
+    [HttpPatch("{databaseId}/schema/draft/tables/{tableId}/columns/{columnId}")]
+    public async Task<ActionResult<SchemaChangeResDto>> UpdateDraftColumn(
+        string projectId,
+        string databaseId,
+        long tableId,
+        long columnId,
+        UpdateDraftColumnReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var result = await _schemaRevisionService.UpdateDraftColumnAsync(pid, did, userId, tableId, columnId, dto);
+        if (result == null)
+        {
+            return NoContent();
+        }
+
+        return Ok(result);
+    }
+
+    [HttpPost("{databaseId}/schema/draft/tables/{tableId}/columns/{columnId}/reference")]
+    public async Task<ActionResult<SchemaChangeResDto>> AddDraftColumnReference(
+        string projectId,
+        string databaseId,
+        long tableId,
+        long columnId,
+        AddColumnReferenceReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var result = await _schemaRevisionService.AddDraftColumnReferenceAsync(pid, did, userId, tableId, columnId, dto);
+        return Ok(result);
+    }
+
+    [HttpDelete("{databaseId}/schema/draft/tables/{tableId}/columns/{columnId}/reference")]
+    public async Task<ActionResult<SchemaChangeResDto>> RemoveDraftColumnReference(
+        string projectId,
+        string databaseId,
+        long tableId,
+        long columnId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var result = await _schemaRevisionService.RemoveDraftColumnReferenceAsync(pid, did, userId, tableId, columnId);
         return Ok(result);
     }
 

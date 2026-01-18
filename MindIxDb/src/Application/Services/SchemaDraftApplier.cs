@@ -19,6 +19,7 @@ public static class SchemaDraftApplier
                 {
                     Id = c.Id,
                     Name = c.Name,
+                    DisplayName = c.DisplayName,
                     Type = c.Type,
                     Description = c.Description,
                     IsPrimaryKey = c.IsPrimaryKey,
@@ -48,6 +49,10 @@ public static class SchemaDraftApplier
                 {
                     table.Description = DeserializeValue<string?>(change.NewValueJson);
                 }
+                else if (change.Property == SchemaChangeProperty.DisplayName)
+                {
+                    table.DisplayName = DeserializeValue<string?>(change.NewValueJson);
+                }
 
                 continue;
             }
@@ -67,6 +72,9 @@ public static class SchemaDraftApplier
             {
                 case SchemaChangeProperty.Description:
                     column.Description = DeserializeValue<string?>(change.NewValueJson);
+                    break;
+                case SchemaChangeProperty.DisplayName:
+                    column.DisplayName = DeserializeValue<string?>(change.NewValueJson);
                     break;
                 case SchemaChangeProperty.Reference:
                     var reference = DeserializeValue<ReferenceChangeDto>(change.NewValueJson);

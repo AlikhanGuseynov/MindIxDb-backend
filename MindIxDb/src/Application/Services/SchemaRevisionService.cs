@@ -250,46 +250,187 @@ public class SchemaRevisionService : ISchemaRevisionService
         return ToPromptSchema(forkSchema);
     }
 
-    public async Task<SchemaChangeResDto> AddDraftChangeAsync(
+    public async Task<SchemaChangeResDto?> UpdateDraftTableAsync(
         long projectId,
         long databaseId,
         Guid userId,
-        AddSchemaChangeReqDto req)
+        long tableId,
+        UpdateDraftTableReqDto req)
+    {
+        if (req.Description == null && req.DisplayName == null)
+        {
+            return null;
+        }
+
+        SchemaChangeResDto? result = null;
+        if (req.Description != null)
+        {
+            result = await AddDraftChangeInternalAsync(
+                projectId,
+                databaseId,
+                userId,
+                SchemaChangeTargetType.Table,
+                tableId,
+                null,
+                SchemaChangeProperty.Description,
+                req.Description,
+                null,
+                allowClearReference: false);
+        }
+
+        if (req.DisplayName != null)
+        {
+            result = await AddDraftChangeInternalAsync(
+                projectId,
+                databaseId,
+                userId,
+                SchemaChangeTargetType.Table,
+                tableId,
+                null,
+                SchemaChangeProperty.DisplayName,
+                req.DisplayName,
+                null,
+                allowClearReference: false);
+        }
+
+        return result;
+    }
+
+    public async Task<SchemaChangeResDto?> UpdateDraftColumnAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        long tableId,
+        long columnId,
+        UpdateDraftColumnReqDto req)
+    {
+        if (req.Description == null && req.DisplayName == null)
+        {
+            return null;
+        }
+
+        SchemaChangeResDto? result = null;
+        if (req.Description != null)
+        {
+            result = await AddDraftChangeInternalAsync(
+                projectId,
+                databaseId,
+                userId,
+                SchemaChangeTargetType.Column,
+                tableId,
+                columnId,
+                SchemaChangeProperty.Description,
+                req.Description,
+                null,
+                allowClearReference: false);
+        }
+
+        if (req.DisplayName != null)
+        {
+            result = await AddDraftChangeInternalAsync(
+                projectId,
+                databaseId,
+                userId,
+                SchemaChangeTargetType.Column,
+                tableId,
+                columnId,
+                SchemaChangeProperty.DisplayName,
+                req.DisplayName,
+                null,
+                allowClearReference: false);
+        }
+
+        return result;
+    }
+
+    public Task<SchemaChangeResDto> AddDraftColumnReferenceAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        long tableId,
+        long columnId,
+        AddColumnReferenceReqDto req)
+    {
+        var reference = new ReferenceChangeDto
+        {
+            ReferenceTableId = req.ReferenceTableId,
+            ReferenceColumnId = req.ReferenceColumnId
+        };
+
+        return AddDraftChangeInternalAsync(
+            projectId,
+            databaseId,
+            userId,
+            SchemaChangeTargetType.Column,
+            tableId,
+            columnId,
+            SchemaChangeProperty.Reference,
+            null,
+            reference,
+            allowClearReference: false);
+    }
+
+    public Task<SchemaChangeResDto> RemoveDraftColumnReferenceAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        long tableId,
+        long columnId)
+    {
+        return AddDraftChangeInternalAsync(
+            projectId,
+            databaseId,
+            userId,
+            SchemaChangeTargetType.Column,
+            tableId,
+            columnId,
+            SchemaChangeProperty.Reference,
+            null,
+            null,
+            allowClearReference: true);
+    }
+
+    private async Task<SchemaChangeResDto> AddDraftChangeInternalAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        SchemaChangeTargetType targetType,
+        long tableId,
+        long? columnId,
+        SchemaChangeProperty property,
+        string? newValue,
+        ReferenceChangeDto? reference,
+        bool allowClearReference)
     {
         await EnsureDatabaseExistsAsync(projectId, databaseId);
         await _accessGuard.EnsureProjectAccess(projectId, userId);
-        ValidateChangeRequest(req);
+        ValidateChangeRequest(targetType, columnId, property);
 
         var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
         var forkSchema = await ApplyForkChangesAsync(databaseId, userId, published);
-        var targetTable = published.FirstOrDefault(t => t.Id == req.TableId);
+        var targetTable = published.FirstOrDefault(t => t.Id == tableId);
         if (targetTable == null)
         {
             throw new CustomException(ErrorCode.CustomText, "Table not found.");
         }
 
-        if (req.TargetType == SchemaChangeTargetType.Column)
+        if (targetType == SchemaChangeTargetType.Column)
         {
-            if (!req.ColumnId.HasValue)
-            {
-                throw new CustomException(ErrorCode.CustomText, "ColumnId is required for column changes.");
-            }
-
-            var targetColumn = targetTable.Columns.FirstOrDefault(c => c.Id == req.ColumnId.Value);
+            var targetColumn = targetTable.Columns.FirstOrDefault(c => c.Id == columnId);
             if (targetColumn == null)
             {
                 throw new CustomException(ErrorCode.CustomText, "Column not found.");
             }
         }
 
-        if (req.Property == SchemaChangeProperty.Reference)
+        if (property == SchemaChangeProperty.Reference)
         {
-            ValidateReference(published, req.Reference);
+            ValidateReference(published, reference, allowClearReference);
         }
 
         var draftSchema = SchemaDraftApplier.Apply(forkSchema, await LoadDraftChangesAsync(databaseId, userId));
-        var oldValueJson = GetCurrentValueJson(draftSchema, req);
-        var newValueJson = GetNewValueJson(req);
+        var oldValueJson = GetCurrentValueJson(draftSchema, targetType, tableId, columnId, property);
+        var newValueJson = GetNewValueJson(property, newValue, reference);
         var baseVersionNumber = await GetCurrentGlobalVersionNumberAsync(databaseId);
 
         var change = new SchemaChange
@@ -297,9 +438,9 @@ public class SchemaRevisionService : ISchemaRevisionService
             DatabaseId = databaseId,
             UserId = userId,
             Scope = SchemaChangeScope.Draft,
-            TargetType = req.TargetType,
-            TargetKey = BuildTargetKey(req.TableId, req.ColumnId),
-            Property = req.Property,
+            TargetType = targetType,
+            TargetKey = BuildTargetKey(tableId, columnId),
+            Property = property,
             OldValueJson = oldValueJson,
             NewValueJson = newValueJson,
             IsPublished = false,
@@ -439,9 +580,11 @@ public class SchemaRevisionService : ISchemaRevisionService
 
         foreach (var table in db.Tables)
         {
+            table.DisplayName = null;
             table.Description = null;
             foreach (var column in table.Columns)
             {
+                column.DisplayName = null;
                 column.Description = null;
                 column.ReferenceTableId = null;
                 column.ReferenceColumnId = null;
@@ -539,19 +682,22 @@ public class SchemaRevisionService : ISchemaRevisionService
                ?? throw new CustomException(ErrorCode.DatabaseNotFound);
     }
 
-    private static void ValidateChangeRequest(AddSchemaChangeReqDto req)
+    private static void ValidateChangeRequest(
+        SchemaChangeTargetType targetType,
+        long? columnId,
+        SchemaChangeProperty property)
     {
-        if (req.TargetType == SchemaChangeTargetType.Table && req.ColumnId.HasValue)
+        if (targetType == SchemaChangeTargetType.Table && columnId.HasValue)
         {
             throw new CustomException(ErrorCode.CustomText, "ColumnId is not allowed for table changes.");
         }
 
-        if (req.TargetType == SchemaChangeTargetType.Column && !req.ColumnId.HasValue)
+        if (targetType == SchemaChangeTargetType.Column && !columnId.HasValue)
         {
             throw new CustomException(ErrorCode.CustomText, "ColumnId is required for column changes.");
         }
 
-        if (req.Property == SchemaChangeProperty.Reference && req.TargetType != SchemaChangeTargetType.Column)
+        if (property == SchemaChangeProperty.Reference && targetType != SchemaChangeTargetType.Column)
         {
             throw new CustomException(ErrorCode.CustomText, "Reference changes can only target columns.");
         }
@@ -559,16 +705,27 @@ public class SchemaRevisionService : ISchemaRevisionService
 
     private static void ValidateReference(
         IReadOnlyList<TableSchemaDto> published,
-        ReferenceChangeDto? reference)
+        ReferenceChangeDto? reference,
+        bool allowClear)
     {
         if (reference == null)
         {
+            if (allowClear)
+            {
+                return;
+            }
+
             throw new CustomException(ErrorCode.CustomText, "Reference details are required.");
         }
 
         if (!reference.ReferenceTableId.HasValue && !reference.ReferenceColumnId.HasValue)
         {
-            return;
+            if (allowClear)
+            {
+                return;
+            }
+
+            throw new CustomException(ErrorCode.CustomText, "Reference table and column are required together.");
         }
 
         if (!reference.ReferenceTableId.HasValue || !reference.ReferenceColumnId.HasValue)
@@ -590,18 +747,29 @@ public class SchemaRevisionService : ISchemaRevisionService
             : $"table:{tableId}";
     }
 
-    private static string? GetCurrentValueJson(IReadOnlyList<TableSchemaDto> draftSchema, AddSchemaChangeReqDto req)
+    private static string? GetCurrentValueJson(
+        IReadOnlyList<TableSchemaDto> draftSchema,
+        SchemaChangeTargetType targetType,
+        long tableId,
+        long? columnId,
+        SchemaChangeProperty property)
     {
-        var table = draftSchema.First(t => t.Id == req.TableId);
-        if (req.TargetType == SchemaChangeTargetType.Table)
+        var table = draftSchema.First(t => t.Id == tableId);
+        if (targetType == SchemaChangeTargetType.Table)
         {
-            return JsonSerializer.Serialize(table.Description);
+            return property switch
+            {
+                SchemaChangeProperty.Description => JsonSerializer.Serialize(table.Description),
+                SchemaChangeProperty.DisplayName => JsonSerializer.Serialize(table.DisplayName),
+                _ => null
+            };
         }
 
-        var column = table.Columns.First(c => c.Id == req.ColumnId);
-        return req.Property switch
+        var column = table.Columns.First(c => c.Id == columnId);
+        return property switch
         {
             SchemaChangeProperty.Description => JsonSerializer.Serialize(column.Description),
+            SchemaChangeProperty.DisplayName => JsonSerializer.Serialize(column.DisplayName),
             SchemaChangeProperty.Reference => JsonSerializer.Serialize(new ReferenceChangeDto
             {
                 ReferenceTableId = column.ReferenceTableId,
@@ -611,12 +779,16 @@ public class SchemaRevisionService : ISchemaRevisionService
         };
     }
 
-    private static string? GetNewValueJson(AddSchemaChangeReqDto req)
+    private static string? GetNewValueJson(
+        SchemaChangeProperty property,
+        string? newValue,
+        ReferenceChangeDto? reference)
     {
-        return req.Property switch
+        return property switch
         {
-            SchemaChangeProperty.Description => JsonSerializer.Serialize(req.NewValue),
-            SchemaChangeProperty.Reference => JsonSerializer.Serialize(req.Reference),
+            SchemaChangeProperty.Description => JsonSerializer.Serialize(newValue),
+            SchemaChangeProperty.DisplayName => JsonSerializer.Serialize(newValue),
+            SchemaChangeProperty.Reference => JsonSerializer.Serialize(reference),
             _ => null
         };
     }
@@ -636,9 +808,14 @@ public class SchemaRevisionService : ISchemaRevisionService
 
         if (change.TargetType == SchemaChangeTargetType.Table)
         {
-            if (change.Property == SchemaChangeProperty.Description)
+            switch (change.Property)
             {
-                table.Description = DeserializeValue<string?>(change.NewValueJson);
+                case SchemaChangeProperty.Description:
+                    table.Description = DeserializeValue<string?>(change.NewValueJson);
+                    break;
+                case SchemaChangeProperty.DisplayName:
+                    table.DisplayName = DeserializeValue<string?>(change.NewValueJson);
+                    break;
             }
 
             return;
@@ -659,6 +836,9 @@ public class SchemaRevisionService : ISchemaRevisionService
         {
             case SchemaChangeProperty.Description:
                 column.Description = DeserializeValue<string?>(change.NewValueJson);
+                break;
+            case SchemaChangeProperty.DisplayName:
+                column.DisplayName = DeserializeValue<string?>(change.NewValueJson);
                 break;
             case SchemaChangeProperty.Reference:
                 var reference = DeserializeValue<ReferenceChangeDto>(change.NewValueJson);
@@ -681,12 +861,30 @@ public class SchemaRevisionService : ISchemaRevisionService
                 VersionNumber = versionNumber,
                 EntityType = nameof(Table),
                 EntityId = table.Id,
+                Field = nameof(Table.DisplayName),
+                ValueJson = JsonSerializer.Serialize(table.DisplayName)
+            });
+            checkpoints.Add(new SchemaEntityCheckpoint
+            {
+                DatabaseId = db.Id,
+                VersionNumber = versionNumber,
+                EntityType = nameof(Table),
+                EntityId = table.Id,
                 Field = nameof(Table.Description),
                 ValueJson = JsonSerializer.Serialize(table.Description)
             });
 
             foreach (var column in table.Columns)
             {
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = versionNumber,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.DisplayName),
+                    ValueJson = JsonSerializer.Serialize(column.DisplayName)
+                });
                 checkpoints.Add(new SchemaEntityCheckpoint
                 {
                     DatabaseId = db.Id,
@@ -736,6 +934,10 @@ public class SchemaRevisionService : ISchemaRevisionService
                 {
                     table.Description = DeserializeValue<string?>(checkpoint.ValueJson);
                 }
+                else if (checkpoint.Field == nameof(Table.DisplayName))
+                {
+                    table.DisplayName = DeserializeValue<string?>(checkpoint.ValueJson);
+                }
 
                 continue;
             }
@@ -753,6 +955,9 @@ public class SchemaRevisionService : ISchemaRevisionService
 
             switch (checkpoint.Field)
             {
+                case nameof(Column.DisplayName):
+                    column.DisplayName = DeserializeValue<string?>(checkpoint.ValueJson);
+                    break;
                 case nameof(Column.Description):
                     column.Description = DeserializeValue<string?>(checkpoint.ValueJson);
                     break;
@@ -969,14 +1174,15 @@ public class SchemaRevisionService : ISchemaRevisionService
                     var refTable = schema.FirstOrDefault(rt => rt.Id == c.ReferenceTableId);
                     var refColumn = refTable?.Columns.FirstOrDefault(rc => rc.Id == c.ReferenceColumnId);
 
-                    return new ColumnSchemaForPromptDto
-                    {
-                        Id = c.Id,
-                        Name = c.Name,
-                        Type = c.Type,
-                        Description = c.Description,
-                        IsPrimaryKey = c.IsPrimaryKey,
-                        IsForeignKey = c.IsForeignKey,
+                      return new ColumnSchemaForPromptDto
+                      {
+                          Id = c.Id,
+                          Name = c.Name,
+                          DisplayName = c.DisplayName,
+                          Type = c.Type,
+                          Description = c.Description,
+                          IsPrimaryKey = c.IsPrimaryKey,
+                          IsForeignKey = c.IsForeignKey,
                         ReferenceTableName = refTable?.Name,
                         ReferenceColumnName = refColumn?.Name
                     };

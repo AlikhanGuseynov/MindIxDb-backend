@@ -85,6 +85,7 @@ public class DatabaseService : IDatabaseService
                 Columns = t.Columns.Select(c => new Column
                 {
                     Name = c.Name,
+                    DisplayName = c.DisplayName,
                     Type = c.Type,
                     Description = c.Description,
                     IsPrimaryKey = c.IsPrimaryKey,
@@ -132,6 +133,7 @@ public class DatabaseService : IDatabaseService
                 {
                     Id = c.Id,
                     Name = c.Name,
+                    DisplayName = c.DisplayName,
                     Type = c.Type,
                     Description = c.Description,
                     IsPrimaryKey = c.IsPrimaryKey,
@@ -246,6 +248,7 @@ public class DatabaseService : IDatabaseService
                 {
                     Id = c.Id,
                     Name = c.Name,
+                    DisplayName = c.DisplayName,
                     Type = c.Type,
                     Description = c.Description,
                     IsPrimaryKey = c.IsPrimaryKey,
@@ -290,6 +293,7 @@ public class DatabaseService : IDatabaseService
                     {
                         Id = c.Id,
                         Name = c.Name,
+                        DisplayName = c.DisplayName,
                         Type = c.Type,
                         Description = c.Description,
                         IsPrimaryKey = c.IsPrimaryKey,
@@ -352,27 +356,46 @@ public class DatabaseService : IDatabaseService
         var checkpoints = new List<SchemaEntityCheckpoint>();
         foreach (var table in tables)
         {
-            checkpoints.Add(new SchemaEntityCheckpoint
-            {
-                DatabaseId = db.Id,
-                VersionNumber = 1,
-                EntityType = nameof(Table),
-                EntityId = table.Id,
-                Field = nameof(Table.Description),
-                ValueJson = System.Text.Json.JsonSerializer.Serialize(table.Description)
-            });
-
-            foreach (var column in table.Columns)
-            {
                 checkpoints.Add(new SchemaEntityCheckpoint
                 {
                     DatabaseId = db.Id,
                     VersionNumber = 1,
-                    EntityType = nameof(Column),
-                    EntityId = column.Id,
-                    Field = nameof(Column.Description),
-                    ValueJson = System.Text.Json.JsonSerializer.Serialize(column.Description)
+                    EntityType = nameof(Table),
+                    EntityId = table.Id,
+                    Field = nameof(Table.DisplayName),
+                    ValueJson = System.Text.Json.JsonSerializer.Serialize(table.DisplayName)
                 });
+
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = 1,
+                    EntityType = nameof(Table),
+                    EntityId = table.Id,
+                    Field = nameof(Table.Description),
+                    ValueJson = System.Text.Json.JsonSerializer.Serialize(table.Description)
+                });
+
+            foreach (var column in table.Columns)
+            {
+                    checkpoints.Add(new SchemaEntityCheckpoint
+                    {
+                        DatabaseId = db.Id,
+                        VersionNumber = 1,
+                        EntityType = nameof(Column),
+                        EntityId = column.Id,
+                        Field = nameof(Column.DisplayName),
+                        ValueJson = System.Text.Json.JsonSerializer.Serialize(column.DisplayName)
+                    });
+                    checkpoints.Add(new SchemaEntityCheckpoint
+                    {
+                        DatabaseId = db.Id,
+                        VersionNumber = 1,
+                        EntityType = nameof(Column),
+                        EntityId = column.Id,
+                        Field = nameof(Column.Description),
+                        ValueJson = System.Text.Json.JsonSerializer.Serialize(column.Description)
+                    });
                 checkpoints.Add(new SchemaEntityCheckpoint
                 {
                     DatabaseId = db.Id,

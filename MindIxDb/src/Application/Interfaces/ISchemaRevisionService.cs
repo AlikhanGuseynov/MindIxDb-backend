@@ -9,7 +9,10 @@ public interface ISchemaRevisionService
     Task<LayoutDto> GetPublishedLayoutAsync(long projectId, long databaseId, Guid userId);
     Task<LayoutDto> GetDraftLayoutAsync(long projectId, long databaseId, Guid userId);
     Task<List<TableSchemaForPromptDto>> GetSchemaForPromptAsync(long projectId, long databaseId, Guid userId);
-    Task<SchemaChangeResDto> AddDraftChangeAsync(long projectId, long databaseId, Guid userId, AddSchemaChangeReqDto req);
+    Task<SchemaChangeResDto?> UpdateDraftTableAsync(long projectId, long databaseId, Guid userId, long tableId, UpdateDraftTableReqDto req);
+    Task<SchemaChangeResDto?> UpdateDraftColumnAsync(long projectId, long databaseId, Guid userId, long tableId, long columnId, UpdateDraftColumnReqDto req);
+    Task<SchemaChangeResDto> AddDraftColumnReferenceAsync(long projectId, long databaseId, Guid userId, long tableId, long columnId, AddColumnReferenceReqDto req);
+    Task<SchemaChangeResDto> RemoveDraftColumnReferenceAsync(long projectId, long databaseId, Guid userId, long tableId, long columnId);
     Task RestoreDraftToChangeAsync(long projectId, long databaseId, Guid userId, long targetChangeId);
     Task<SchemaPublishedVersionResDto> PublishAsync(long projectId, long databaseId, Guid userId, PublishSchemaReqDto req);
     Task<IReadOnlyList<SchemaPublishedVersionResDto>> GetVersionsAsync(long projectId, long databaseId, Guid userId);
