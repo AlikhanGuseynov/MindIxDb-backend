@@ -34,8 +34,220 @@ public class SchemaRevisionService : ISchemaRevisionService
         await _accessGuard.EnsureProjectAccess(projectId, userId);
 
         var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
-        var changes = await LoadDraftChangesAsync(databaseId, userId);
-        return SchemaDraftApplier.Apply(published, changes);
+        var forkSchema = await ApplyForkChangesAsync(databaseId, userId, published);
+        var draftChanges = await LoadDraftChangesAsync(databaseId, userId);
+        return SchemaDraftApplier.Apply(forkSchema, draftChanges);
+    }
+
+    public async Task<IReadOnlyList<TableSchemaDto>> GetForkSchemaAsync(long projectId, long databaseId, Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        return await ApplyForkChangesAsync(databaseId, userId, published);
+    }
+
+    public async Task<SchemaStateResDto> GetSchemaStateAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        string mode)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var normalizedMode = NormalizeMode(mode);
+        var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        var globalVersionNumber = await GetCurrentGlobalVersionNumberAsync(databaseId);
+
+        var fork = await LoadForkAsync(databaseId, userId);
+        var forkSchema = await ApplyForkChangesAsync(databaseId, userId, published);
+        var draftChanges = await LoadDraftChangesAsync(databaseId, userId);
+        var draftSchema = SchemaDraftApplier.Apply(forkSchema, draftChanges);
+
+        var draftBaseVersion = draftChanges.LastOrDefault()?.BasePublishedVersionNumber;
+        var forkIsOutdated = fork != null && fork.BasePublishedVersionNumber != globalVersionNumber;
+        var draftIsOutdated = draftBaseVersion.HasValue && draftBaseVersion.Value != globalVersionNumber;
+
+        var publishedLayout = await LoadPublishedLayoutAsync(databaseId);
+        var draftLayout = await LoadDraftLayoutAsync(databaseId, userId);
+        var userDraftLayoutExists = draftLayout != null;
+
+        var layout = normalizedMode switch
+        {
+            "draft" => draftLayout ?? publishedLayout,
+            _ => publishedLayout
+        };
+
+        var schema = normalizedMode switch
+        {
+            "draft" => draftSchema,
+            "fork" => forkSchema,
+            _ => published
+        };
+
+        var appliedSchema = ApplyLayoutToSchema(schema, layout);
+
+        return new SchemaStateResDto
+        {
+            Mode = normalizedMode,
+            GlobalVersionNumber = globalVersionNumber,
+            Fork = new ForkInfoDto
+            {
+                Exists = fork != null,
+                BaseVersionNumber = fork?.BasePublishedVersionNumber,
+                IsOutdated = fork != null ? forkIsOutdated : null,
+                UpdatedAtUtc = fork?.UpdatedAtUtc
+            },
+            Draft = new DraftInfoDto
+            {
+                BaseVersionNumber = draftBaseVersion,
+                IsOutdated = draftBaseVersion.HasValue ? draftIsOutdated : null,
+                HasChanges = draftChanges.Count > 0
+            },
+            Schema = appliedSchema,
+            Viewport = layout.Viewport,
+            Nodes = layout.Nodes,
+            UserDraftLayoutExists = userDraftLayoutExists
+        };
+    }
+
+    public async Task<SchemaForkResDto> SaveDraftToForkAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        SaveDraftToForkReqDto req)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var draftChanges = await LoadDraftChangesAsync(databaseId, userId);
+        if (draftChanges.Count == 0)
+        {
+            throw new CustomException(ErrorCode.CustomText, "No draft changes to save.");
+        }
+
+        var now = DateTime.UtcNow;
+        var currentVersion = await GetCurrentGlobalVersionNumberAsync(databaseId);
+        var fork = await LoadForkAsync(databaseId, userId);
+
+        if (fork == null)
+        {
+            fork = new SchemaFork
+            {
+                DatabaseId = databaseId,
+                UserId = userId,
+                BasePublishedVersionNumber = currentVersion,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+
+            _db.SchemaForks.Add(fork);
+            await _db.SaveChangesAsync();
+        }
+
+        foreach (var change in draftChanges)
+        {
+            var forkChange = new SchemaChange
+            {
+                DatabaseId = change.DatabaseId,
+                UserId = change.UserId,
+                Scope = SchemaChangeScope.Fork,
+                ForkId = fork.Id,
+                BasePublishedVersionNumber = currentVersion,
+                TargetType = change.TargetType,
+                TargetKey = change.TargetKey,
+                Property = change.Property,
+                OldValueJson = change.OldValueJson,
+                NewValueJson = change.NewValueJson,
+                IsPublished = false,
+                IsCanceled = false,
+                CreatedAtUtc = now
+            };
+
+            _db.SchemaChanges.Add(forkChange);
+            change.IsCanceled = true;
+        }
+
+        fork.BasePublishedVersionNumber = currentVersion;
+        fork.UpdatedAtUtc = now;
+
+        await _db.SaveChangesAsync();
+
+        return new SchemaForkResDto
+        {
+            Id = fork.Id,
+            DatabaseId = fork.DatabaseId,
+            UserId = fork.UserId,
+            BasePublishedVersionNumber = fork.BasePublishedVersionNumber,
+            UpdatedAtUtc = fork.UpdatedAtUtc
+        };
+    }
+
+    public async Task UpsertDraftLayoutAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        UpsertLayoutReqDto req)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var now = DateTime.UtcNow;
+        var serializedViewport = JsonSerializer.Serialize(req.Viewport);
+        var serializedNodes = JsonSerializer.Serialize(req.Nodes);
+
+        var layout = await _db.SchemaLayoutDrafts
+            .FirstOrDefaultAsync(l => l.DatabaseId == databaseId && l.UserId == userId);
+
+        if (layout == null)
+        {
+            layout = new SchemaLayoutDraft
+            {
+                DatabaseId = databaseId,
+                UserId = userId,
+                ViewportJson = serializedViewport,
+                NodesJson = serializedNodes,
+                UpdatedAtUtc = now
+            };
+            _db.SchemaLayoutDrafts.Add(layout);
+        }
+        else
+        {
+            layout.ViewportJson = serializedViewport;
+            layout.NodesJson = serializedNodes;
+            layout.UpdatedAtUtc = now;
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<LayoutDto> GetPublishedLayoutAsync(long projectId, long databaseId, Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        return (await LoadPublishedLayoutAsync(databaseId));
+    }
+
+    public async Task<LayoutDto> GetDraftLayoutAsync(long projectId, long databaseId, Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        return (await LoadDraftLayoutAsync(databaseId, userId))
+               ?? await LoadPublishedLayoutAsync(databaseId);
+    }
+
+    public async Task<List<TableSchemaForPromptDto>> GetSchemaForPromptAsync(long projectId, long databaseId, Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        var forkSchema = await ApplyForkChangesAsync(databaseId, userId, published);
+        return ToPromptSchema(forkSchema);
     }
 
     public async Task<SchemaChangeResDto> AddDraftChangeAsync(
@@ -49,6 +261,7 @@ public class SchemaRevisionService : ISchemaRevisionService
         ValidateChangeRequest(req);
 
         var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        var forkSchema = await ApplyForkChangesAsync(databaseId, userId, published);
         var targetTable = published.FirstOrDefault(t => t.Id == req.TableId);
         if (targetTable == null)
         {
@@ -74,14 +287,16 @@ public class SchemaRevisionService : ISchemaRevisionService
             ValidateReference(published, req.Reference);
         }
 
-        var draftSchema = SchemaDraftApplier.Apply(published, await LoadDraftChangesAsync(databaseId, userId));
+        var draftSchema = SchemaDraftApplier.Apply(forkSchema, await LoadDraftChangesAsync(databaseId, userId));
         var oldValueJson = GetCurrentValueJson(draftSchema, req);
         var newValueJson = GetNewValueJson(req);
+        var baseVersionNumber = await GetCurrentGlobalVersionNumberAsync(databaseId);
 
         var change = new SchemaChange
         {
             DatabaseId = databaseId,
             UserId = userId,
+            Scope = SchemaChangeScope.Draft,
             TargetType = req.TargetType,
             TargetKey = BuildTargetKey(req.TableId, req.ColumnId),
             Property = req.Property,
@@ -89,6 +304,7 @@ public class SchemaRevisionService : ISchemaRevisionService
             NewValueJson = newValueJson,
             IsPublished = false,
             IsCanceled = false,
+            BasePublishedVersionNumber = baseVersionNumber,
             CreatedAtUtc = DateTime.UtcNow
         };
 
@@ -108,6 +324,7 @@ public class SchemaRevisionService : ISchemaRevisionService
                 c.Id == targetChangeId &&
                 c.DatabaseId == databaseId &&
                 c.UserId == userId &&
+                (c.Scope == SchemaChangeScope.Draft || c.Scope == null) &&
                 !c.IsPublished &&
                 !c.IsCanceled);
 
@@ -120,6 +337,7 @@ public class SchemaRevisionService : ISchemaRevisionService
             .Where(c =>
                 c.DatabaseId == databaseId &&
                 c.UserId == userId &&
+                (c.Scope == SchemaChangeScope.Draft || c.Scope == null) &&
                 !c.IsPublished &&
                 !c.IsCanceled &&
                 c.CreatedAtUtc > target.CreatedAtUtc)
@@ -271,10 +489,45 @@ public class SchemaRevisionService : ISchemaRevisionService
         return await _db.SchemaChanges
             .Where(c => c.DatabaseId == databaseId
                         && c.UserId == userId
+                        && (c.Scope == SchemaChangeScope.Draft || c.Scope == null)
                         && !c.IsPublished
                         && !c.IsCanceled)
             .OrderBy(c => c.CreatedAtUtc)
             .ToListAsync();
+    }
+
+    private async Task<SchemaFork?> LoadForkAsync(long databaseId, Guid userId)
+    {
+        return await _db.SchemaForks
+            .FirstOrDefaultAsync(f => f.DatabaseId == databaseId && f.UserId == userId);
+    }
+
+    private async Task<List<SchemaChange>> LoadForkChangesAsync(long databaseId, long forkId, Guid userId)
+    {
+        return await _db.SchemaChanges
+            .Where(c => c.DatabaseId == databaseId
+                        && c.UserId == userId
+                        && c.Scope == SchemaChangeScope.Fork
+                        && c.ForkId == forkId
+                        && !c.IsPublished
+                        && !c.IsCanceled)
+            .OrderBy(c => c.CreatedAtUtc)
+            .ToListAsync();
+    }
+
+    private async Task<IReadOnlyList<TableSchemaDto>> ApplyForkChangesAsync(
+        long databaseId,
+        Guid userId,
+        IReadOnlyList<TableSchemaDto> published)
+    {
+        var fork = await LoadForkAsync(databaseId, userId);
+        if (fork == null)
+        {
+            return published;
+        }
+
+        var changes = await LoadForkChangesAsync(databaseId, fork.Id, userId);
+        return SchemaDraftApplier.Apply(published, changes);
     }
 
     private async Task<Database> LoadDatabaseWithSchemaAsync(long projectId, long databaseId)
@@ -522,6 +775,9 @@ public class SchemaRevisionService : ISchemaRevisionService
             Id = change.Id,
             DatabaseId = change.DatabaseId,
             UserId = change.UserId,
+            Scope = change.Scope,
+            ForkId = change.ForkId,
+            BasePublishedVersionNumber = change.BasePublishedVersionNumber,
             TargetType = change.TargetType,
             TargetKey = change.TargetKey,
             Property = change.Property,
@@ -607,5 +863,125 @@ public class SchemaRevisionService : ISchemaRevisionService
             .MaxAsync();
 
         return (maxVersion ?? 0) + 1;
+    }
+
+    private async Task<int> GetCurrentGlobalVersionNumberAsync(long databaseId)
+    {
+        var maxVersion = await _db.SchemaPublishedVersions
+            .Where(v => v.DatabaseId == databaseId)
+            .Select(v => (int?)v.VersionNumber)
+            .MaxAsync();
+
+        return maxVersion ?? 0;
+    }
+
+    private static string NormalizeMode(string? mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode))
+        {
+            return "global";
+        }
+
+        var normalized = mode.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "draft" => "draft",
+            "fork" => "fork",
+            _ => "global"
+        };
+    }
+
+    private static IReadOnlyList<TableSchemaDto> ApplyLayoutToSchema(
+        IReadOnlyList<TableSchemaDto> schema,
+        LayoutDto layout)
+    {
+        var map = layout.Nodes.ToDictionary(n => n.TableId, n => n);
+        foreach (var table in schema)
+        {
+            if (map.TryGetValue(table.Id, out var node))
+            {
+                table.Ui = new TableUiDto
+                {
+                    X = node.X,
+                    Y = node.Y,
+                    Width = node.Width,
+                    Height = node.Height
+                };
+            }
+        }
+
+        return schema;
+    }
+
+    private async Task<LayoutDto> LoadPublishedLayoutAsync(long databaseId)
+    {
+        var layout = await _db.SchemaLayoutPublished
+            .FirstOrDefaultAsync(l => l.DatabaseId == databaseId);
+
+        if (layout == null)
+        {
+            return CreateDefaultLayout();
+        }
+
+        return new LayoutDto
+        {
+            Viewport = DeserializeValue<ViewportDto>(layout.ViewportJson) ?? new ViewportDto { X = 0, Y = 0, Zoom = 1 },
+            Nodes = DeserializeValue<List<NodePosDto>>(layout.NodesJson) ?? new List<NodePosDto>()
+        };
+    }
+
+    private async Task<LayoutDto?> LoadDraftLayoutAsync(long databaseId, Guid userId)
+    {
+        var layout = await _db.SchemaLayoutDrafts
+            .FirstOrDefaultAsync(l => l.DatabaseId == databaseId && l.UserId == userId);
+
+        if (layout == null)
+        {
+            return null;
+        }
+
+        return new LayoutDto
+        {
+            Viewport = DeserializeValue<ViewportDto>(layout.ViewportJson) ?? new ViewportDto { X = 0, Y = 0, Zoom = 1 },
+            Nodes = DeserializeValue<List<NodePosDto>>(layout.NodesJson) ?? new List<NodePosDto>()
+        };
+    }
+
+    private static LayoutDto CreateDefaultLayout()
+    {
+        return new LayoutDto
+        {
+            Viewport = new ViewportDto { X = 0, Y = 0, Zoom = 1 },
+            Nodes = new List<NodePosDto>()
+        };
+    }
+
+    private static List<TableSchemaForPromptDto> ToPromptSchema(IReadOnlyList<TableSchemaDto> schema)
+    {
+        return schema.Select(t => new TableSchemaForPromptDto
+            {
+                Id = t.Id,
+                Name = t.Name,
+                DisplayName = t.DisplayName,
+                Description = t.Description,
+                Columns = t.Columns.Select(c =>
+                {
+                    var refTable = schema.FirstOrDefault(rt => rt.Id == c.ReferenceTableId);
+                    var refColumn = refTable?.Columns.FirstOrDefault(rc => rc.Id == c.ReferenceColumnId);
+
+                    return new ColumnSchemaForPromptDto
+                    {
+                        Id = c.Id,
+                        Name = c.Name,
+                        Type = c.Type,
+                        Description = c.Description,
+                        IsPrimaryKey = c.IsPrimaryKey,
+                        IsForeignKey = c.IsForeignKey,
+                        ReferenceTableName = refTable?.Name,
+                        ReferenceColumnName = refColumn?.Name
+                    };
+                }).ToList()
+            })
+            .ToList();
     }
 }

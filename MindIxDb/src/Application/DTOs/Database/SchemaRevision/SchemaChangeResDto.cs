@@ -5,6 +5,9 @@ public class SchemaChangeResDto
     public long Id { get; set; }
     public long DatabaseId { get; set; }
     public Guid UserId { get; set; }
+    public SchemaChangeScope? Scope { get; set; }
+    public long? ForkId { get; set; }
+    public int? BasePublishedVersionNumber { get; set; }
     public SchemaChangeTargetType TargetType { get; set; }
     public string TargetKey { get; set; }
     public SchemaChangeProperty Property { get; set; }

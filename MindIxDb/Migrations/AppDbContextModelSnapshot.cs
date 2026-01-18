@@ -462,24 +462,6 @@ namespace MindIxDb.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
-            modelBuilder.Entity("SharedChatAccess", b =>
-                {
-                    b.Property<long>("ChatId")
-                        .HasColumnType("bigint");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Role")
-                        .HasColumnType("integer");
-
-                    b.HasKey("ChatId", "UserId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("SharedChatAccesses");
-                });
-
             modelBuilder.Entity("SavedScript", b =>
                 {
                     b.Property<long>("Id")
@@ -533,13 +515,9 @@ namespace MindIxDb.Migrations
 
                     b.HasIndex("Name");
 
-                    b.HasIndex("OwnerUserId");
-
                     b.HasIndex("OwnerUserId", "ProjectId");
 
                     b.HasIndex("ProjectId", "Visibility");
-
-                    b.HasIndex("ProjectId");
 
                     b.ToTable("SavedScripts");
                 });
@@ -616,10 +594,16 @@ namespace MindIxDb.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("BasePublishedVersionNumber")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ForkId")
                         .HasColumnType("bigint");
 
                     b.Property<bool>("IsCanceled")
@@ -634,25 +618,28 @@ namespace MindIxDb.Migrations
                     b.Property<string>("OldValueJson")
                         .HasColumnType("text");
 
-                    b.Property<int?>("PublishedVersionNumber")
-                        .HasColumnType("integer");
-
                     b.Property<int>("Property")
                         .HasColumnType("integer");
 
-                    b.Property<int>("TargetType")
+                    b.Property<int?>("PublishedVersionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Scope")
                         .HasColumnType("integer");
 
                     b.Property<string>("TargetKey")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("TargetType")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DatabaseId", "UserId", "IsPublished", "IsCanceled", "CreatedAtUtc");
+                    b.HasIndex("DatabaseId", "UserId", "Scope", "IsPublished", "IsCanceled", "CreatedAtUtc");
 
                     b.ToTable("SchemaChanges");
                 });
@@ -668,13 +655,13 @@ namespace MindIxDb.Migrations
                     b.Property<long>("DatabaseId")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("EntityId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("EntityType")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
-
-                    b.Property<long>("EntityId")
-                        .HasColumnType("bigint");
 
                     b.Property<string>("Field")
                         .IsRequired()
@@ -692,6 +679,103 @@ namespace MindIxDb.Migrations
                     b.HasIndex("DatabaseId", "VersionNumber");
 
                     b.ToTable("SchemaEntityCheckpoints");
+                });
+
+            modelBuilder.Entity("SchemaFork", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BasePublishedVersionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatabaseId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("SchemaForks");
+                });
+
+            modelBuilder.Entity("SchemaLayoutDraft", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NodesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ViewportJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatabaseId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("SchemaLayoutDrafts");
+                });
+
+            modelBuilder.Entity("SchemaLayoutPublished", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("DatabaseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NodesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ViewportJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatabaseId")
+                        .IsUnique();
+
+                    b.ToTable("SchemaLayoutPublished");
                 });
 
             modelBuilder.Entity("SchemaPublishedVersion", b =>
@@ -724,6 +808,24 @@ namespace MindIxDb.Migrations
                         .IsUnique();
 
                     b.ToTable("SchemaPublishedVersions");
+                });
+
+            modelBuilder.Entity("SharedChatAccess", b =>
+                {
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ChatId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SharedChatAccesses");
                 });
 
             modelBuilder.Entity("Table", b =>

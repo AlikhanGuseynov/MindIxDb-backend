@@ -99,6 +99,20 @@ public class ProjectDatabasesController : ControllerBase
         return Ok(schema);
     }
 
+    [HttpGet("{databaseId}/schema/state")]
+    public async Task<ActionResult<SchemaStateResDto>> GetSchemaState(
+        string projectId,
+        string databaseId,
+        [FromQuery] string? mode = null)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var state = await _schemaRevisionService.GetSchemaStateAsync(pid, did, userId, mode ?? "global");
+        return Ok(state);
+    }
+
     [HttpPost("{databaseId}/schema/draft/changes")]
     public async Task<ActionResult<SchemaChangeResDto>> AddDraftChange(
         string projectId,
@@ -167,5 +181,55 @@ public class ProjectDatabasesController : ControllerBase
 
         await _schemaRevisionService.RestorePublishedVersionAsync(pid, did, userId, versionNumber, dto.Comment);
         return NoContent();
+    }
+
+    [HttpPost("{databaseId}/schema/fork/save-from-draft")]
+    public async Task<ActionResult<SchemaForkResDto>> SaveDraftToFork(
+        string projectId,
+        string databaseId,
+        SaveDraftToForkReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var result = await _schemaRevisionService.SaveDraftToForkAsync(pid, did, userId, dto);
+        return Ok(result);
+    }
+
+    [HttpPut("{databaseId}/schema/layout/draft")]
+    public async Task<IActionResult> UpsertDraftLayout(
+        string projectId,
+        string databaseId,
+        UpsertLayoutReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        await _schemaRevisionService.UpsertDraftLayoutAsync(pid, did, userId, dto);
+        return NoContent();
+    }
+
+    [HttpGet("{databaseId}/schema/layout")]
+    public async Task<ActionResult<LayoutDto>> GetPublishedLayout(string projectId, string databaseId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var layout = await _schemaRevisionService.GetPublishedLayoutAsync(pid, did, userId);
+        return Ok(layout);
+    }
+
+    [HttpGet("{databaseId}/schema/layout/draft")]
+    public async Task<ActionResult<LayoutDto>> GetDraftLayout(string projectId, string databaseId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var layout = await _schemaRevisionService.GetDraftLayoutAsync(pid, did, userId);
+        return Ok(layout);
     }
 }
