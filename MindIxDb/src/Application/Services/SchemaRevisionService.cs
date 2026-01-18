@@ -1,0 +1,611 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using MindIxDb.Domain.Entities;
+using MindIxDb.Domain.Enums;
+using mindixdb.Infrastructure.DbContexts;
+
+public class SchemaRevisionService : ISchemaRevisionService
+{
+    private readonly IAccessGuard _accessGuard;
+    private readonly AppDbContext _db;
+    private readonly IDatabaseService _databaseService;
+
+    public SchemaRevisionService(
+        IAccessGuard accessGuard,
+        AppDbContext db,
+        IDatabaseService databaseService)
+    {
+        _accessGuard = accessGuard;
+        _db = db;
+        _databaseService = databaseService;
+    }
+
+    public async Task<IReadOnlyList<TableSchemaDto>> GetPublishedSchemaAsync(long projectId, long databaseId, Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+        var schema = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        return schema;
+    }
+
+    public async Task<IReadOnlyList<TableSchemaDto>> GetDraftSchemaAsync(long projectId, long databaseId, Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        var changes = await LoadDraftChangesAsync(databaseId, userId);
+        return SchemaDraftApplier.Apply(published, changes);
+    }
+
+    public async Task<SchemaChangeResDto> AddDraftChangeAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        AddSchemaChangeReqDto req)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+        ValidateChangeRequest(req);
+
+        var published = await _databaseService.GetSchemaAsync(projectId, databaseId, userId);
+        var targetTable = published.FirstOrDefault(t => t.Id == req.TableId);
+        if (targetTable == null)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Table not found.");
+        }
+
+        if (req.TargetType == SchemaChangeTargetType.Column)
+        {
+            if (!req.ColumnId.HasValue)
+            {
+                throw new CustomException(ErrorCode.CustomText, "ColumnId is required for column changes.");
+            }
+
+            var targetColumn = targetTable.Columns.FirstOrDefault(c => c.Id == req.ColumnId.Value);
+            if (targetColumn == null)
+            {
+                throw new CustomException(ErrorCode.CustomText, "Column not found.");
+            }
+        }
+
+        if (req.Property == SchemaChangeProperty.Reference)
+        {
+            ValidateReference(published, req.Reference);
+        }
+
+        var draftSchema = SchemaDraftApplier.Apply(published, await LoadDraftChangesAsync(databaseId, userId));
+        var oldValueJson = GetCurrentValueJson(draftSchema, req);
+        var newValueJson = GetNewValueJson(req);
+
+        var change = new SchemaChange
+        {
+            DatabaseId = databaseId,
+            UserId = userId,
+            TargetType = req.TargetType,
+            TargetKey = BuildTargetKey(req.TableId, req.ColumnId),
+            Property = req.Property,
+            OldValueJson = oldValueJson,
+            NewValueJson = newValueJson,
+            IsPublished = false,
+            IsCanceled = false,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        _db.SchemaChanges.Add(change);
+        await _db.SaveChangesAsync();
+
+        return ToDto(change);
+    }
+
+    public async Task RestoreDraftToChangeAsync(long projectId, long databaseId, Guid userId, long targetChangeId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var target = await _db.SchemaChanges
+            .FirstOrDefaultAsync(c =>
+                c.Id == targetChangeId &&
+                c.DatabaseId == databaseId &&
+                c.UserId == userId &&
+                !c.IsPublished &&
+                !c.IsCanceled);
+
+        if (target == null)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Draft change not found.");
+        }
+
+        var laterChanges = await _db.SchemaChanges
+            .Where(c =>
+                c.DatabaseId == databaseId &&
+                c.UserId == userId &&
+                !c.IsPublished &&
+                !c.IsCanceled &&
+                c.CreatedAtUtc > target.CreatedAtUtc)
+            .ToListAsync();
+
+        foreach (var change in laterChanges)
+        {
+            change.IsCanceled = true;
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<SchemaPublishedVersionResDto> PublishAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        PublishSchemaReqDto req)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectOwner(projectId, userId);
+
+        var draftChanges = await LoadDraftChangesAsync(databaseId, userId);
+        if (draftChanges.Count == 0)
+        {
+            throw new CustomException(ErrorCode.CustomText, "No draft changes to publish.");
+        }
+
+        var db = await LoadDatabaseWithSchemaAsync(projectId, databaseId);
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
+        var nextVersionNumber = await GetNextVersionNumberAsync(databaseId);
+
+        foreach (var change in draftChanges)
+        {
+            ApplyChangeToEntities(change, db);
+            change.IsPublished = true;
+            change.PublishedVersionNumber = nextVersionNumber;
+        }
+
+        var version = new SchemaPublishedVersion
+        {
+            DatabaseId = databaseId,
+            VersionNumber = nextVersionNumber,
+            PublishedByUserId = userId,
+            PublishedAtUtc = DateTime.UtcNow,
+            Comment = req.Comment
+        };
+
+        _db.SchemaPublishedVersions.Add(version);
+
+        var checkpoints = BuildCheckpoints(db, nextVersionNumber);
+        _db.SchemaEntityCheckpoints.AddRange(checkpoints);
+
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return ToDto(version);
+    }
+
+    public async Task<IReadOnlyList<SchemaPublishedVersionResDto>> GetVersionsAsync(
+        long projectId,
+        long databaseId,
+        Guid userId)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var versions = await _db.SchemaPublishedVersions
+            .Where(v => v.DatabaseId == databaseId)
+            .OrderByDescending(v => v.VersionNumber)
+            .ToListAsync();
+
+        return versions.Select(ToDto).ToList();
+    }
+
+    public async Task RestorePublishedVersionAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        int versionNumber,
+        string? comment)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectOwner(projectId, userId);
+
+        var targetVersionExists = await _db.SchemaPublishedVersions
+            .AnyAsync(v => v.DatabaseId == databaseId && v.VersionNumber == versionNumber);
+
+        if (!targetVersionExists)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Published version not found.");
+        }
+
+        var db = await LoadDatabaseWithSchemaAsync(projectId, databaseId);
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
+        foreach (var table in db.Tables)
+        {
+            table.Description = null;
+            foreach (var column in table.Columns)
+            {
+                column.Description = null;
+                column.ReferenceTableId = null;
+                column.ReferenceColumnId = null;
+                column.IsForeignKey = false;
+            }
+        }
+
+        var checkpoints = await _db.SchemaEntityCheckpoints
+            .Where(c => c.DatabaseId == databaseId && c.VersionNumber == versionNumber)
+            .ToListAsync();
+
+        ApplyCheckpoints(db, checkpoints);
+
+        var nextVersionNumber = await GetNextVersionNumberAsync(databaseId);
+
+        var version = new SchemaPublishedVersion
+        {
+            DatabaseId = databaseId,
+            VersionNumber = nextVersionNumber,
+            PublishedByUserId = userId,
+            PublishedAtUtc = DateTime.UtcNow,
+            Comment = $"Restore to v{versionNumber}: {comment}".Trim()
+        };
+
+        _db.SchemaPublishedVersions.Add(version);
+
+        var newCheckpoints = BuildCheckpoints(db, nextVersionNumber);
+        _db.SchemaEntityCheckpoints.AddRange(newCheckpoints);
+
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    private async Task EnsureDatabaseExistsAsync(long projectId, long databaseId)
+    {
+        var exists = await _db.Databases.AnyAsync(d => d.Id == databaseId && d.ProjectId == projectId);
+        if (!exists)
+        {
+            throw new CustomException(ErrorCode.DatabaseNotFound);
+        }
+    }
+
+    private async Task<List<SchemaChange>> LoadDraftChangesAsync(long databaseId, Guid userId)
+    {
+        return await _db.SchemaChanges
+            .Where(c => c.DatabaseId == databaseId
+                        && c.UserId == userId
+                        && !c.IsPublished
+                        && !c.IsCanceled)
+            .OrderBy(c => c.CreatedAtUtc)
+            .ToListAsync();
+    }
+
+    private async Task<Database> LoadDatabaseWithSchemaAsync(long projectId, long databaseId)
+    {
+        return await _db.Databases
+            .Include(d => d.Tables)
+            .ThenInclude(t => t.Columns)
+            .FirstOrDefaultAsync(d => d.Id == databaseId && d.ProjectId == projectId)
+               ?? throw new CustomException(ErrorCode.DatabaseNotFound);
+    }
+
+    private static void ValidateChangeRequest(AddSchemaChangeReqDto req)
+    {
+        if (req.TargetType == SchemaChangeTargetType.Table && req.ColumnId.HasValue)
+        {
+            throw new CustomException(ErrorCode.CustomText, "ColumnId is not allowed for table changes.");
+        }
+
+        if (req.TargetType == SchemaChangeTargetType.Column && !req.ColumnId.HasValue)
+        {
+            throw new CustomException(ErrorCode.CustomText, "ColumnId is required for column changes.");
+        }
+
+        if (req.Property == SchemaChangeProperty.Reference && req.TargetType != SchemaChangeTargetType.Column)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Reference changes can only target columns.");
+        }
+    }
+
+    private static void ValidateReference(
+        IReadOnlyList<TableSchemaDto> published,
+        ReferenceChangeDto? reference)
+    {
+        if (reference == null)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Reference details are required.");
+        }
+
+        if (!reference.ReferenceTableId.HasValue && !reference.ReferenceColumnId.HasValue)
+        {
+            return;
+        }
+
+        if (!reference.ReferenceTableId.HasValue || !reference.ReferenceColumnId.HasValue)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Reference table and column are required together.");
+        }
+
+        var table = published.FirstOrDefault(t => t.Id == reference.ReferenceTableId.Value);
+        if (table == null || table.Columns.All(c => c.Id != reference.ReferenceColumnId.Value))
+        {
+            throw new CustomException(ErrorCode.CustomText, "Reference target not found.");
+        }
+    }
+
+    private static string BuildTargetKey(long tableId, long? columnId)
+    {
+        return columnId.HasValue
+            ? $"table:{tableId}:column:{columnId.Value}"
+            : $"table:{tableId}";
+    }
+
+    private static string? GetCurrentValueJson(IReadOnlyList<TableSchemaDto> draftSchema, AddSchemaChangeReqDto req)
+    {
+        var table = draftSchema.First(t => t.Id == req.TableId);
+        if (req.TargetType == SchemaChangeTargetType.Table)
+        {
+            return JsonSerializer.Serialize(table.Description);
+        }
+
+        var column = table.Columns.First(c => c.Id == req.ColumnId);
+        return req.Property switch
+        {
+            SchemaChangeProperty.Description => JsonSerializer.Serialize(column.Description),
+            SchemaChangeProperty.Reference => JsonSerializer.Serialize(new ReferenceChangeDto
+            {
+                ReferenceTableId = column.ReferenceTableId,
+                ReferenceColumnId = column.ReferenceColumnId
+            }),
+            _ => null
+        };
+    }
+
+    private static string? GetNewValueJson(AddSchemaChangeReqDto req)
+    {
+        return req.Property switch
+        {
+            SchemaChangeProperty.Description => JsonSerializer.Serialize(req.NewValue),
+            SchemaChangeProperty.Reference => JsonSerializer.Serialize(req.Reference),
+            _ => null
+        };
+    }
+
+    private static void ApplyChangeToEntities(SchemaChange change, Database db)
+    {
+        if (!TryGetTargetIds(change.TargetKey, out var tableId, out var columnId))
+        {
+            return;
+        }
+
+        var table = db.Tables.FirstOrDefault(t => t.Id == tableId);
+        if (table == null)
+        {
+            return;
+        }
+
+        if (change.TargetType == SchemaChangeTargetType.Table)
+        {
+            if (change.Property == SchemaChangeProperty.Description)
+            {
+                table.Description = DeserializeValue<string?>(change.NewValueJson);
+            }
+
+            return;
+        }
+
+        if (!columnId.HasValue)
+        {
+            return;
+        }
+
+        var column = table.Columns.FirstOrDefault(c => c.Id == columnId.Value);
+        if (column == null)
+        {
+            return;
+        }
+
+        switch (change.Property)
+        {
+            case SchemaChangeProperty.Description:
+                column.Description = DeserializeValue<string?>(change.NewValueJson);
+                break;
+            case SchemaChangeProperty.Reference:
+                var reference = DeserializeValue<ReferenceChangeDto>(change.NewValueJson);
+                column.ReferenceTableId = ToNullableInt(reference?.ReferenceTableId);
+                column.ReferenceColumnId = ToNullableInt(reference?.ReferenceColumnId);
+                column.IsForeignKey = column.ReferenceTableId.HasValue && column.ReferenceColumnId.HasValue;
+                break;
+        }
+    }
+
+    private static List<SchemaEntityCheckpoint> BuildCheckpoints(Database db, int versionNumber)
+    {
+        var checkpoints = new List<SchemaEntityCheckpoint>();
+
+        foreach (var table in db.Tables)
+        {
+            checkpoints.Add(new SchemaEntityCheckpoint
+            {
+                DatabaseId = db.Id,
+                VersionNumber = versionNumber,
+                EntityType = nameof(Table),
+                EntityId = table.Id,
+                Field = nameof(Table.Description),
+                ValueJson = JsonSerializer.Serialize(table.Description)
+            });
+
+            foreach (var column in table.Columns)
+            {
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = versionNumber,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.Description),
+                    ValueJson = JsonSerializer.Serialize(column.Description)
+                });
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = versionNumber,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.ReferenceTableId),
+                    ValueJson = JsonSerializer.Serialize(column.ReferenceTableId)
+                });
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = versionNumber,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.ReferenceColumnId),
+                    ValueJson = JsonSerializer.Serialize(column.ReferenceColumnId)
+                });
+            }
+        }
+
+        return checkpoints;
+    }
+
+    private static void ApplyCheckpoints(Database db, IEnumerable<SchemaEntityCheckpoint> checkpoints)
+    {
+        foreach (var checkpoint in checkpoints)
+        {
+            if (checkpoint.EntityType == nameof(Table))
+            {
+                var table = db.Tables.FirstOrDefault(t => t.Id == checkpoint.EntityId);
+                if (table == null)
+                {
+                    continue;
+                }
+
+                if (checkpoint.Field == nameof(Table.Description))
+                {
+                    table.Description = DeserializeValue<string?>(checkpoint.ValueJson);
+                }
+
+                continue;
+            }
+
+            if (checkpoint.EntityType != nameof(Column))
+            {
+                continue;
+            }
+
+            var column = db.Tables.SelectMany(t => t.Columns).FirstOrDefault(c => c.Id == checkpoint.EntityId);
+            if (column == null)
+            {
+                continue;
+            }
+
+            switch (checkpoint.Field)
+            {
+                case nameof(Column.Description):
+                    column.Description = DeserializeValue<string?>(checkpoint.ValueJson);
+                    break;
+                case nameof(Column.ReferenceTableId):
+                    column.ReferenceTableId = DeserializeValue<int?>(checkpoint.ValueJson);
+                    break;
+                case nameof(Column.ReferenceColumnId):
+                    column.ReferenceColumnId = DeserializeValue<int?>(checkpoint.ValueJson);
+                    break;
+            }
+
+            column.IsForeignKey = column.ReferenceTableId.HasValue && column.ReferenceColumnId.HasValue;
+        }
+    }
+
+    private static SchemaChangeResDto ToDto(SchemaChange change)
+    {
+        return new SchemaChangeResDto
+        {
+            Id = change.Id,
+            DatabaseId = change.DatabaseId,
+            UserId = change.UserId,
+            TargetType = change.TargetType,
+            TargetKey = change.TargetKey,
+            Property = change.Property,
+            OldValueJson = change.OldValueJson,
+            NewValueJson = change.NewValueJson,
+            IsPublished = change.IsPublished,
+            PublishedVersionNumber = change.PublishedVersionNumber,
+            IsCanceled = change.IsCanceled,
+            CreatedAtUtc = change.CreatedAtUtc
+        };
+    }
+
+    private static SchemaPublishedVersionResDto ToDto(SchemaPublishedVersion version)
+    {
+        return new SchemaPublishedVersionResDto
+        {
+            Id = version.Id,
+            DatabaseId = version.DatabaseId,
+            VersionNumber = version.VersionNumber,
+            PublishedByUserId = version.PublishedByUserId,
+            PublishedAtUtc = version.PublishedAtUtc,
+            Comment = version.Comment
+        };
+    }
+
+    private static T? DeserializeValue<T>(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return default;
+        }
+
+        return JsonSerializer.Deserialize<T>(json);
+    }
+
+    private static bool TryGetTargetIds(string targetKey, out long tableId, out long? columnId)
+    {
+        tableId = 0;
+        columnId = null;
+
+        var parts = targetKey.Split(':', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || parts[0] != "table")
+        {
+            return false;
+        }
+
+        if (!long.TryParse(parts[1], out tableId))
+        {
+            return false;
+        }
+
+        if (parts.Length >= 4 && parts[2] == "column")
+        {
+            if (long.TryParse(parts[3], out var parsedColumnId))
+            {
+                columnId = parsedColumnId;
+            }
+        }
+
+        return true;
+    }
+
+    private static int? ToNullableInt(long? value)
+    {
+        if (!value.HasValue)
+        {
+            return null;
+        }
+
+        if (value.Value > int.MaxValue || value.Value < int.MinValue)
+        {
+            throw new CustomException(ErrorCode.CustomText, "Reference id out of range.");
+        }
+
+        return (int)value.Value;
+    }
+
+    private async Task<int> GetNextVersionNumberAsync(long databaseId)
+    {
+        var maxVersion = await _db.SchemaPublishedVersions
+            .Where(v => v.DatabaseId == databaseId)
+            .Select(v => (int?)v.VersionNumber)
+            .MaxAsync();
+
+        return (maxVersion ?? 0) + 1;
+    }
+}

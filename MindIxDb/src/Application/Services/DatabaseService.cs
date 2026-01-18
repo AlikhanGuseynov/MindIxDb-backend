@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using Npgsql;
+using mindixdb.Infrastructure.DbContexts;
 
 public class DatabaseService : IDatabaseService
 {
@@ -11,13 +12,15 @@ public class DatabaseService : IDatabaseService
     private readonly IGenericRepository<Database> _repo;
     private readonly ISchemaReaderFactory _schemaReaderFactory;
     private readonly ITableRepository _tableRepo;
+    private readonly AppDbContext _dbContext;
 
     public DatabaseService(
         IGenericRepository<Database> repo,
         IAccessGuard accessGuard,
         IHashIdEncoder hash,
         ISchemaReaderFactory schema,
-        ITableRepository tableRepo
+        ITableRepository tableRepo,
+        AppDbContext dbContext
     )
     {
         _repo = repo;
@@ -25,6 +28,7 @@ public class DatabaseService : IDatabaseService
         _hash = hash;
         _schemaReaderFactory = schema;
         _tableRepo = tableRepo;
+        _dbContext = dbContext;
     }
 
     public async Task<DatabaseResDto> CreateAsync(long projectId, CreateDatabaseReqDto dto, Guid userId)
@@ -94,6 +98,8 @@ public class DatabaseService : IDatabaseService
         }
 
         await _repo.SaveChangesAsync();
+
+        await CreateInitialSchemaVersionAsync(db, userId);
 
         return ToDto(db); // ToDto должен мапить и таблицы
     }
@@ -325,5 +331,71 @@ public class DatabaseService : IDatabaseService
     {
         var bytes = Convert.FromBase64String(encrypted);
         return Encoding.UTF8.GetString(bytes);
+    }
+
+    private async Task CreateInitialSchemaVersionAsync(Database db, Guid userId)
+    {
+        var version = new SchemaPublishedVersion
+        {
+            DatabaseId = db.Id,
+            VersionNumber = 1,
+            PublishedByUserId = userId,
+            PublishedAtUtc = DateTime.UtcNow,
+            Comment = "Initial import"
+        };
+
+        var tables = await _dbContext.Tables
+            .Include(t => t.Columns)
+            .Where(t => t.DatabaseId == db.Id)
+            .ToListAsync();
+
+        var checkpoints = new List<SchemaEntityCheckpoint>();
+        foreach (var table in tables)
+        {
+            checkpoints.Add(new SchemaEntityCheckpoint
+            {
+                DatabaseId = db.Id,
+                VersionNumber = 1,
+                EntityType = nameof(Table),
+                EntityId = table.Id,
+                Field = nameof(Table.Description),
+                ValueJson = System.Text.Json.JsonSerializer.Serialize(table.Description)
+            });
+
+            foreach (var column in table.Columns)
+            {
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = 1,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.Description),
+                    ValueJson = System.Text.Json.JsonSerializer.Serialize(column.Description)
+                });
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = 1,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.ReferenceTableId),
+                    ValueJson = System.Text.Json.JsonSerializer.Serialize(column.ReferenceTableId)
+                });
+                checkpoints.Add(new SchemaEntityCheckpoint
+                {
+                    DatabaseId = db.Id,
+                    VersionNumber = 1,
+                    EntityType = nameof(Column),
+                    EntityId = column.Id,
+                    Field = nameof(Column.ReferenceColumnId),
+                    ValueJson = System.Text.Json.JsonSerializer.Serialize(column.ReferenceColumnId)
+                });
+            }
+        }
+
+        _dbContext.SchemaPublishedVersions.Add(version);
+        _dbContext.SchemaEntityCheckpoints.AddRange(checkpoints);
+        await _dbContext.SaveChangesAsync();
     }
 }
