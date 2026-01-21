@@ -199,6 +199,33 @@ public class ProjectDatabasesController : ControllerBase
         return NoContent();
     }
 
+    [HttpGet("{databaseId}/schema/draft/changes")]
+    public async Task<ActionResult<IReadOnlyList<DraftChangeItemResDto>>> GetDraftChanges(
+        string projectId,
+        string databaseId,
+        [FromQuery] int? limit = null,
+        [FromQuery] int? offset = null,
+        [FromQuery] string? order = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var did = _hash.Decode(databaseId);
+
+        var result = await _schemaRevisionService.GetDraftChangesAsync(
+            pid,
+            did,
+            userId,
+            limit ?? 50,
+            offset ?? 0,
+            order ?? "desc",
+            from,
+            to);
+
+        return Ok(result);
+    }
+
     [HttpPost("{databaseId}/schema/publish")]
     public async Task<ActionResult<SchemaPublishedVersionResDto>> PublishSchema(
         string projectId,

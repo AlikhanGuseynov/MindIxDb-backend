@@ -492,6 +492,53 @@ public class SchemaRevisionService : ISchemaRevisionService
         await _db.SaveChangesAsync();
     }
 
+    public async Task<IReadOnlyList<DraftChangeItemResDto>> GetDraftChangesAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        int limit,
+        int offset,
+        string order,
+        DateTime? from,
+        DateTime? to)
+    {
+        await EnsureDatabaseExistsAsync(projectId, databaseId);
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        var normalizedLimit = ClampLimit(limit);
+        var normalizedOffset = Math.Max(0, offset);
+        var normalizedOrder = NormalizeOrder(order);
+
+        var query = _db.SchemaChanges
+            .AsNoTracking()
+            .Where(c => c.DatabaseId == databaseId
+                        && c.UserId == userId
+                        && (c.Scope == SchemaChangeScope.Draft || c.Scope == null)
+                        && !c.IsPublished
+                        && !c.IsCanceled);
+
+        if (from.HasValue)
+        {
+            query = query.Where(c => c.CreatedAtUtc >= from.Value);
+        }
+
+        if (to.HasValue)
+        {
+            query = query.Where(c => c.CreatedAtUtc <= to.Value);
+        }
+
+        query = normalizedOrder == "asc"
+            ? query.OrderBy(c => c.CreatedAtUtc).ThenBy(c => c.Id)
+            : query.OrderByDescending(c => c.CreatedAtUtc).ThenByDescending(c => c.Id);
+
+        var items = await query
+            .Skip(normalizedOffset)
+            .Take(normalizedLimit)
+            .ToListAsync();
+
+        return items.Select(ToDraftChangeItem).ToList();
+    }
+
     public async Task<SchemaPublishedVersionResDto> PublishAsync(
         long projectId,
         long databaseId,
@@ -995,6 +1042,42 @@ public class SchemaRevisionService : ISchemaRevisionService
         };
     }
 
+    private static DraftChangeItemResDto ToDraftChangeItem(SchemaChange change)
+    {
+        long? tableId = null;
+        long? columnId = null;
+        if (TryGetTargetIds(change.TargetKey, out var parsedTableId, out var parsedColumnId))
+        {
+            tableId = parsedTableId;
+            columnId = parsedColumnId;
+        }
+
+        var oldValue = change.Property == SchemaChangeProperty.Reference
+            ? null
+            : DeserializeValue<string?>(change.OldValueJson);
+        var newValue = change.Property == SchemaChangeProperty.Reference
+            ? null
+            : DeserializeValue<string?>(change.NewValueJson);
+        var reference = change.Property == SchemaChangeProperty.Reference
+            ? DeserializeValue<ReferenceChangeDto>(change.NewValueJson)
+              ?? DeserializeValue<ReferenceChangeDto>(change.OldValueJson)
+            : null;
+
+        return new DraftChangeItemResDto
+        {
+            Id = change.Id,
+            CreatedAt = change.CreatedAtUtc,
+            CreatedByUserId = change.UserId,
+            TargetType = change.TargetType,
+            TableId = tableId,
+            ColumnId = columnId,
+            Property = change.Property,
+            OldValue = oldValue,
+            NewValue = newValue,
+            Reference = reference
+        };
+    }
+
     private static SchemaPublishedVersionResDto ToDto(SchemaPublishedVersion version)
     {
         return new SchemaPublishedVersionResDto
@@ -1094,6 +1177,22 @@ public class SchemaRevisionService : ISchemaRevisionService
             "fork" => "fork",
             _ => "global"
         };
+    }
+
+    private static string NormalizeOrder(string? order)
+    {
+        if (string.IsNullOrWhiteSpace(order))
+        {
+            return "desc";
+        }
+
+        var normalized = order.Trim().ToLowerInvariant();
+        return normalized == "asc" ? "asc" : "desc";
+    }
+
+    private static int ClampLimit(int limit)
+    {
+        return Math.Clamp(limit, 1, 200);
     }
 
     private static IReadOnlyList<TableSchemaDto> ApplyLayoutToSchema(

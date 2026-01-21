@@ -14,6 +14,15 @@ public interface ISchemaRevisionService
     Task<SchemaChangeResDto> AddDraftColumnReferenceAsync(long projectId, long databaseId, Guid userId, long tableId, long columnId, AddColumnReferenceReqDto req);
     Task<SchemaChangeResDto> RemoveDraftColumnReferenceAsync(long projectId, long databaseId, Guid userId, long tableId, long columnId);
     Task RestoreDraftToChangeAsync(long projectId, long databaseId, Guid userId, long targetChangeId);
+    Task<IReadOnlyList<DraftChangeItemResDto>> GetDraftChangesAsync(
+        long projectId,
+        long databaseId,
+        Guid userId,
+        int limit,
+        int offset,
+        string order,
+        DateTime? from,
+        DateTime? to);
     Task<SchemaPublishedVersionResDto> PublishAsync(long projectId, long databaseId, Guid userId, PublishSchemaReqDto req);
     Task<IReadOnlyList<SchemaPublishedVersionResDto>> GetVersionsAsync(long projectId, long databaseId, Guid userId);
     Task RestorePublishedVersionAsync(long projectId, long databaseId, Guid userId, int versionNumber, string? comment);
