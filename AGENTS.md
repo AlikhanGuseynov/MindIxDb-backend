@@ -1,18 +1,18 @@
 # MindIxDb Agents
 
 ## Purpose
-- Explain how the MindIxDb chat agent orchestrates LLM calls and tool use.
+- Explain how the MindIxDb chat agent orchestrates LLM calls and data tools.
 - Capture the contracts (plans, steps, events, config) needed to run or extend the agent safely.
 
 ## Project Layout (agent-related)
 ```
 MindIxDb/
-├─ Program.cs                       # API setup, DI, SignalR, middleware
-├─ appsettings*.json                # OpenAI/Gemini/DeepSeek keys, bot user id
+├─ Program.cs                       # API setup, DI, SignalR, middleware, bot seeding
+├─ appsettings*.json                # API keys, bot user id, JWT, DB connection
 └─ src/
    ├─ Api/
    │  ├─ Controllers/
-   │  │  ├─ ChatsController.cs      # REST for chat create/list messages
+   │  │  ├─ ChatsController.cs      # REST: create chat, list messages, create placeholder message
    │  │  ├─ ProjectsController.cs   # REST for projects
    │  │  ├─ ProjectDatabasesController.cs # Attach DBs to projects
    │  │  ├─ OrganizationsController.cs # Org CRUD/membership
@@ -29,89 +29,141 @@ MindIxDb/
    │  ├─ Orchestration/StepModels.cs # Step/Result/Context/IActionHandler contracts
    │  ├─ Actions/                   # Step executors
    │  │  ├─ ExecuteSqlHandler.cs
+   │  │  ├─ BuildChartHandler.cs
    │  │  ├─ ExplainHandler.cs
    │  │  ├─ SummarizeHandler.cs
-   │  │  ├─ AnswerHandler.cs
-   │  │  └─ BuildChartHandler.cs
-   │  ├─ DTOs/                      # API/handler request/response DTOs
+   │  │  └─ AnswerHandler.cs
+   │  ├─ DTOs/Message/              # Message + MessagePart + Step DTOs
    │  ├─ Mappings/                  # AutoMapper profiles
    │  ├─ Services/
-   │  │  ├─ ChatMessageProcessor.cs # Main orchestration loop
+   │  │  ├─ ChatMessageProcessor.cs # Main orchestration loop + SignalR emits
    │  │  ├─ PromptBuilder.cs        # Prompt for orchestration JSON plan
    │  │  ├─ ChatService.cs          # Chat create logic (hash ids)
-   │  │  ├─ MessageService.cs       # Paging and creation via REST
+   │  │  ├─ MessageService.cs       # Paging and placeholder REST message creation
    │  │  └─ DatabaseService.cs      # DB metadata/schema fetch for prompts
-   │  └─ Interfaces/IPromptBuilder.cs
-   ├─ Domain/                       # Entities/enums/value objects
+   │  └─ Interfaces/                # IPromptBuilder, ISqlExecutor, etc.
+   ├─ Domain/
+   │  ├─ Entities/                  # Message, MessageStep, MessagePart, TableResult, Chat, etc.
+   │  └─ Enums/                     # AiModel, MessageStatus, etc.
    ├─ Infrastructure/
-   │  ├─ AI/
-   │  │  ├─ AiProviderFactory.cs
-   │  │  ├─ AiProviderRequest.cs
-   │  │  ├─ IAiProvider.cs
-   │  │  ├─ OpenAiProvider.cs
-   │  │  ├─ DeepSeekProvider.cs
-   │  │  └─ GeminiProvider.cs
+   │  ├─ AI/                        # AiProviderFactory + provider implementations
    │  ├─ DbContexts/                # EF Core contexts
    │  ├─ Repositories/              # Data access repositories
-   │  ├─ Seed/                      # Database seeders (bot user, etc.)
-   │  └─ SqlEngines/
-   │     ├─ SqlExecutor.cs          # Resolves db and executes queries
-   │     ├─ SqlExecutorFactory.cs
-   │     ├─ PostgresExecutor.cs
-   │     ├─ PostgresQueryEngine.cs
-   │     ├─ PostgresSchemaReader.cs
-   │     ├─ SchemaReaderFactory.cs
-   │     ├─ PostgresConnectionStringBuilder.cs
-   │     └─ ConnectionStringBuilderFactory.cs
+   │  ├─ Seed/                      # BotUserSeeder
+   │  └─ SqlEngines/                # SqlExecutor + PostgresQueryEngine, builders, schema readers
    └─ Shared/
       ├─ Errors/                    # Shared error constants
       ├─ Exceptions/                # Shared exception types
       └─ Utils/SqlGuard.cs          # Safety gate for SELECT+LIMIT
 ```
 
-## System At A Glance
+## Runtime Execution Flow (SignalR-first)
 - Entry point: SignalR `ChatHub.SendMessage(hashChatId, text)` decodes the chat id and calls `IChatMessageProcessor`.
-- The processor saves the user message, creates a bot message with status `Answering`, builds a prompt from the project/database schema (`PromptBuilder`), and asks the LLM to return a JSON plan.
-- Steps from the plan are executed sequentially via `IActionHandler` implementations; results are stored on `MessageStep` rows and in the in-memory `OrchestrationContext.Results`.
-- Live updates go to the `chat_{chatId}` group with events `newMessage`, `updateMessage`, `updateStatus`, `stepStarted`, `stepCompleted`, and `tablePreview`.
+- `ChatMessageProcessor.HandleUserMessageAsync`:
+  1. Saves the user message (`Message.Status = Success`) and emits `newMessage`.
+  2. Creates a bot message (`Message.Status = Answering`), persists it, emits `newMessage`.
+  3. Builds orchestration prompt: intro + schema + rules, then calls the LLM.
+  4. Parses JSON plan, executes steps in order, persists `MessageStep` rows, emits step events and message parts.
+  5. Sets `Message.Answer` from `Summarize` or last textual result; marks `Message.Status` Success or Failed.
+  6. Emits `updateMessage` with the full message + parts.
+- REST `POST /api/chat/{chatId}/messages` only stores a placeholder message; it does **not** invoke the LLM pipeline.
 
-## Agents And Actions
-- Orchestrator (LLM plan writer)
-  - Built in `PromptBuilder.BuildOrchestrationPrompt`. Inputs: user question, intro text, table schema, and rules (JSON-only response, SQL must be SELECT with LIMIT).
-  - Model: `AiProviderFactory` returns GPT-4.1-mini (`AiModel.Gpt41Mini`) for orchestration and downstream handlers; OpenAI/DeepSeek/Gemini providers are available via configuration.
-  - Output contract: `{ "version": "1.0", "steps": [ { "id": "s1", "type": "...", "args": { ... } } ] }` with unique step ids.
-- ExecuteSql handler (`ExecuteSqlHandler`)
-  - Args: `sql` (required), `rowLimit` (optional; defaults to `OrchestrationContext.DefaultRowLimit`, 200).
-  - Guards: `SqlGuard.EnsureSelectWithLimit` enforces single-statement SELECT and injects a LIMIT; rejects DML/DDL.
-  - Tooling: `ISqlExecutor` resolves the target database connection and returns query results as JSON; emits `tablePreview` for clients.
-- Explain handler (`ExplainHandler`)
-  - Args: `sourceStepId` pointing to a prior step. Produces a textual explanation of that step's output via GPT-4.1-mini.
-- Summarize handler (`SummarizeHandler`)
-  - Args: `use` array of step ids. Produces a consolidated natural-language answer; used as the final `Message.Answer` when present.
-- Answer handler (`AnswerHandler`)
-  - Args: optional `question`. Lightweight direct answer without SQL; used as a fallback.
+## SignalR Events (chat_{chatId} group)
+- `newMessage`: emitted for both user and bot messages.
+- `updateMessage`: emitted after bot processing, includes message + parts.
+- `updateStatus`: emitted before each step starts, e.g. status `running:{step.Type}` + detail.
+- `stepStarted`: emitted after persisting `MessageStep` with status `Running`.
+- `stepCompleted`: emitted on successful step completion (messageId, stepId, type, status).
+- `messagePartAdded`: emitted for each `MessagePart` appended to the bot message.
 
-## Data Contracts
-- Context: `OrchestrationContext` carries `ProjectId`, `DatabaseId`, `UserId`, `DefaultRowLimit` (200), and a `Results` map keyed by step id.
-- Step result: `StepResult { stepId, type, text?, data? }` is persisted as JSON on `MessageStep.OutputJson`. Step statuses: Pending | Running | Success | Failed.
-- Message: `Message.Status` values are Pending | Answering | Success | Failed. Bot messages carry `AiAnswer` (raw plan) and optional `TableData`.
-- Example orchestration response expected from the LLM:
+## Orchestration Lifecycle
+1. **Prompting**: `PromptBuilder.BuildOrchestrationPrompt` creates a strict JSON-only plan request.
+2. **Planning**: LLM returns JSON with `version` + `steps` array (no markdown fences).
+3. **Execution**: Steps run sequentially; the handler is resolved by `IActionHandler.Type` (case-insensitive).
+4. **Persistence**:
+   - Each step creates a `MessageStep` row with `ArgsJson`, `Status = Running`.
+   - Success updates `OutputJson` with serialized `StepResult` and `Status = Success`.
+   - Failure updates `Status = Failed`, `Error` populated, and an `Error` message part is emitted.
+5. **Rendering**: `EmitResultAsMessagePartAsync` converts `StepResult` into `MessagePart` payloads:
+   - `ExecuteSql` → `Table` part with `tableRef` + preview + `TableResult` persisted.
+   - `BuildChart` → `Chart` part (ECharts spec) and optional `Text` part.
+   - `Explain`, `Summarize`, `Answer` → `Text` part.
 
-- The prompt instructs the LLM to return JSON only (no markdown fences) and to avoid non-SELECT SQL.
+## Step Handlers and Contracts
+- **ExecuteSql** (`ExecuteSqlHandler`)
+  - Args: `{ "sql": string, "rowLimit"?: number }`.
+  - Enforces: `SqlGuard.EnsureSelectWithLimit` (single SELECT/WITH, no DML/DDL, no multi-statement, injects LIMIT if missing).
+  - Returns `StepResult.Data` as JSON string `{ columns, rows, rowCount, truncated }`.
+- **BuildChart** (`BuildChartHandler`)
+  - Args: `{ "sourceStepId": string, "chartType"?: line|bar|pie|area, "encoding": { "x": string, "y": string[], "series"?: string }, "options"?: object }`.
+  - Validates: source step exists, columns exist, encoding references valid column names.
+  - Returns `StepResult.Data` as a chart spec object:
+    - `{ library: "echarts", chartType, dataset: { columns, rows }, encoding, options }`.
+- **Explain** (`ExplainHandler`)
+  - Args: `{ "sourceStepId": string }`.
+  - Produces a short explanation text using the LLM.
+- **Summarize** (`SummarizeHandler`)
+  - Args: `{ "use": string[] }` (optional; defaults to none).
+  - Produces a consolidated answer using the LLM; used as final `Message.Answer` when present.
+- **Answer** (`AnswerHandler`)
+  - Args: `{ "question"?: string }`.
+  - Produces a direct textual response using the LLM.
 
-## Configuration And Secrets
+## Data Contracts and Persistence
+- `OrchestrationContext`: `{ ProjectId, DatabaseId, UserId, DefaultRowLimit = 200, Results }`.
+- `StepResult`: `{ StepId, Type, Text?, Data? }` persisted in `MessageStep.OutputJson`.
+- `MessageStatus`: `Pending | Answering | Success | Failed`.
+- `MessageStep.Status`: string values `Pending | Running | Success | Failed`.
+- `MessagePart`: ordered fragments `{ Type, PayloadJson }` used by the UI.
+  - `Table` payload: `{ stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }`.
+  - `Chart` payload: `{ stepId, title, spec }`.
+  - `Text` payload: `{ stepId, text }`.
+  - `Error` payload: `{ stepId, message }`.
+- `TableResult`: persisted with full `columns`/`rows` JSON, used for table previews and later fetches.
+
+## LLM Contract (must not change)
+- **JSON-only** response. No markdown fences or extra text.
+- Plan schema:
+  ```json
+  {
+    "version": "1.0",
+    "steps": [
+      { "id": "s1", "type": "ExecuteSql", "args": { "sql": "SELECT ...", "rowLimit": 200 } },
+      { "id": "s2", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "line", "encoding": { "x": "date", "y": ["value"] } } },
+      { "id": "s3", "type": "Explain", "args": { "sourceStepId": "s1" } },
+      { "id": "s4", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } },
+      { "id": "s5", "type": "Answer", "args": { "question": "..." } }
+    ]
+  }
+  ```
+- Step ids must be unique and stable within a plan.
+- SQL must be a single SELECT/WITH statement and must include LIMIT (guard enforces).
+
+## Safety and Validation Invariants
+- **No DML/DDL** execution: `SqlGuard` rejects UPDATE/DELETE/INSERT/ALTER/DROP/TRUNCATE/MERGE/COPY.
+- **Single statement only**: `SqlGuard` rejects SQL containing extra statements after a semicolon.
+- **Automatic LIMIT**: if the LLM omits LIMIT, `SqlGuard` injects it using `DefaultRowLimit`.
+- **Schema fidelity**: prompt instructs the LLM to use only known tables/columns.
+- **Chat database required**: orchestration fails if `Chat.DatabaseId` is null.
+
+## Configuration and Secrets
 - API keys: `OpenAI:ApiKey`, `Gemini:ApiKey`, `DeepSeek:ApiKey`.
-- Identity: `System:BotUserId` (must exist in the database; seeded by `BotUserSeeder` at startup).
-- Models: `System:Ai:Model` in config, plus hardcoded `AiModel.Gpt41Mini` usage in `ChatMessageProcessor` and action handlers.
-- Database: `ConnectionStrings:Default` for the app database; target database credentials are stored encrypted (base64) in the `Databases` table and decrypted per query.
+- Bot identity: `System:BotUserId` (seeded by `BotUserSeeder` at startup).
+- Model selection:
+  - Orchestration and handlers currently **hardcode** `AiModel.Gpt41Mini`.
+  - `System:Ai:Model` exists in config but is not used by the runtime pipeline.
+- Database: `ConnectionStrings:Default` for the app DB.
+- Target DB credentials stored base64 in `Databases.PasswordEncrypted` and decrypted via `IPasswordEncryptor`.
 
-## Extending The Agent
-- Add a new step type: implement `IActionHandler`, register it in `ServiceCollectionExtensions`, and document the new `type` and args inside `PromptBuilder.BuildOrchestrationPrompt` so the orchestrator can emit it.
-- If the new step returns user-visible data, push a SignalR event (similar to `tablePreview`) and include it in `MessageStep.OutputJson`.
-- Adjust safety limits in `Shared/Utils/SqlGuard.cs` or `OrchestrationContext.DefaultRowLimit` if the query policy changes.
-- Switch models/providers by editing `src/Api/Extensions/AiModelExtensions.cs` mappings or by changing the model requested in `ChatMessageProcessor`/handlers.
+## Extending the Agent
+- Add a new step:
+  1. Implement `IActionHandler`.
+  2. Register it in `ServiceCollectionExtensions`.
+  3. Document the new `type` + args in `PromptBuilder.BuildOrchestrationPrompt`.
+- If a step emits user-visible data, convert it into a `MessagePart` and emit `messagePartAdded`.
+- Keep all safety rules intact; do **not** relax SQL guard checks or JSON-only constraints.
 
 ## Operational Notes
-- REST `POST /api/chat/{chatId}/messages` only stores a placeholder message; full LLM orchestration runs through the SignalR hub.
-- If a chat is not linked to a database (`Chat.DatabaseId` null), processing fails early.
-- Step exceptions mark the bot message as `Failed` and persist the error string for clients; check `MessageStep.Error` for details.
+- Hub route: `/hubs/chat` (JWT access token may be passed via `access_token` query string).
+- Failures during step execution set the bot message to `Failed`, persist the error, and emit an Error message part.
+- `updateMessage` always includes the ordered `Parts` list for the client to render.
