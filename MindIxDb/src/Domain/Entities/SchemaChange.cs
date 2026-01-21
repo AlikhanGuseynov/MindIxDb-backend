@@ -10,6 +10,8 @@ public class SchemaChange
     public int? BasePublishedVersionNumber { get; set; }
     public SchemaChangeTargetType TargetType { get; set; }
     public string TargetKey { get; set; }
+    public string? TableName { get; set; }
+    public string? ColumnName { get; set; }
     public SchemaChangeProperty Property { get; set; }
     public string? OldValueJson { get; set; }
     public string? NewValueJson { get; set; }

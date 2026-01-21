@@ -71,6 +71,9 @@ namespace MindIxDb.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsForeignKey")
                         .HasColumnType("boolean");
 
@@ -597,6 +600,10 @@ namespace MindIxDb.Migrations
                     b.Property<int?>("BasePublishedVersionNumber")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ColumnName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -626,6 +633,10 @@ namespace MindIxDb.Migrations
 
                     b.Property<int?>("Scope")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TableName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("TargetKey")
                         .IsRequired()

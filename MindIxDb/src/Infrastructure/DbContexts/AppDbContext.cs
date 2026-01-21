@@ -284,6 +284,8 @@ public class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.DatabaseId, x.UserId, x.Scope, x.IsPublished, x.IsCanceled, x.CreatedAtUtc });
             b.Property(x => x.TargetKey).IsRequired();
+            b.Property(x => x.TableName).HasMaxLength(256);
+            b.Property(x => x.ColumnName).HasMaxLength(256);
             b.Property(x => x.OldValueJson).HasColumnType("text");
             b.Property(x => x.NewValueJson).HasColumnType("text");
         });

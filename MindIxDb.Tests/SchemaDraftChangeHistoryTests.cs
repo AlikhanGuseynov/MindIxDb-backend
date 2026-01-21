@@ -43,6 +43,7 @@ public class SchemaDraftChangeHistoryTests
             Scope = SchemaChangeScope.Draft,
             TargetType = SchemaChangeTargetType.Table,
             TargetKey = "table:10",
+            TableName = "orders",
             Property = SchemaChangeProperty.Description,
             OldValueJson = JsonSerializer.Serialize("Old"),
             NewValueJson = JsonSerializer.Serialize("New"),
@@ -56,6 +57,8 @@ public class SchemaDraftChangeHistoryTests
             Scope = SchemaChangeScope.Draft,
             TargetType = SchemaChangeTargetType.Column,
             TargetKey = "table:10:column:20",
+            TableName = "orders",
+            ColumnName = "user_id",
             Property = SchemaChangeProperty.Reference,
             OldValueJson = JsonSerializer.Serialize(new ReferenceChangeDto
             {
@@ -145,6 +148,8 @@ public class SchemaDraftChangeHistoryTests
         Assert.Equal(SchemaChangeTargetType.Table, descriptionItem.TargetType);
         Assert.Equal(10, descriptionItem.TableId);
         Assert.Null(descriptionItem.ColumnId);
+        Assert.Equal("orders", descriptionItem.TableName);
+        Assert.Null(descriptionItem.ColumnName);
         Assert.Equal("Old", descriptionItem.OldValue);
         Assert.Equal("New", descriptionItem.NewValue);
         Assert.Null(descriptionItem.Reference);
@@ -153,6 +158,8 @@ public class SchemaDraftChangeHistoryTests
         Assert.Equal(SchemaChangeTargetType.Column, referenceItem.TargetType);
         Assert.Equal(10, referenceItem.TableId);
         Assert.Equal(20, referenceItem.ColumnId);
+        Assert.Equal("orders", referenceItem.TableName);
+        Assert.Equal("user_id", referenceItem.ColumnName);
         Assert.Null(referenceItem.OldValue);
         Assert.Null(referenceItem.NewValue);
         Assert.NotNull(referenceItem.Reference);
@@ -262,7 +269,7 @@ public class SchemaDraftChangeHistoryTests
         var databaseId = 2L;
         var userId = Guid.NewGuid();
 
-        db.Projects.Add(new Project { Id = projectId, Name = "Project", OrganizationId = 1, CreatedAt = DateTime.UtcNow });
+        db.Projects.Add(new Project { Id = projectId, Name = "Project", OrganizationId = 1 });
         db.ProjectMembers.Add(new ProjectMember { ProjectId = projectId, UserId = userId, Role = UserRole.Admin });
         db.Databases.Add(new Database
         {

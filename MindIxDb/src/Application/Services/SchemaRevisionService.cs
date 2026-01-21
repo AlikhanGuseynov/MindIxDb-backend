@@ -158,6 +158,8 @@ public class SchemaRevisionService : ISchemaRevisionService
                 BasePublishedVersionNumber = currentVersion,
                 TargetType = change.TargetType,
                 TargetKey = change.TargetKey,
+                TableName = change.TableName,
+                ColumnName = change.ColumnName,
                 Property = change.Property,
                 OldValueJson = change.OldValueJson,
                 NewValueJson = change.NewValueJson,
@@ -414,6 +416,7 @@ public class SchemaRevisionService : ISchemaRevisionService
             throw new CustomException(ErrorCode.CustomText, "Table not found.");
         }
 
+        var targetColumnName = (string?)null;
         if (targetType == SchemaChangeTargetType.Column)
         {
             var targetColumn = targetTable.Columns.FirstOrDefault(c => c.Id == columnId);
@@ -421,6 +424,8 @@ public class SchemaRevisionService : ISchemaRevisionService
             {
                 throw new CustomException(ErrorCode.CustomText, "Column not found.");
             }
+
+            targetColumnName = targetColumn.Name;
         }
 
         if (property == SchemaChangeProperty.Reference)
@@ -440,6 +445,8 @@ public class SchemaRevisionService : ISchemaRevisionService
             Scope = SchemaChangeScope.Draft,
             TargetType = targetType,
             TargetKey = BuildTargetKey(tableId, columnId),
+            TableName = targetTable.Name,
+            ColumnName = targetColumnName,
             Property = property,
             OldValueJson = oldValueJson,
             NewValueJson = newValueJson,
@@ -1071,6 +1078,8 @@ public class SchemaRevisionService : ISchemaRevisionService
             TargetType = change.TargetType,
             TableId = tableId,
             ColumnId = columnId,
+            TableName = change.TableName,
+            ColumnName = change.ColumnName,
             Property = change.Property,
             OldValue = oldValue,
             NewValue = newValue,
