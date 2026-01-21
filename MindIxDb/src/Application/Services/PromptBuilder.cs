@@ -2,12 +2,12 @@ using System.Text;
 
 public class PromptBuilder : IPromptBuilder
 {
-    private readonly IDatabaseService _databaseService;
+    private readonly ISchemaRevisionService _schemaRevisionService;
 
     public PromptBuilder(
-        IDatabaseService databaseService)
+        ISchemaRevisionService schemaRevisionService)
     {
-        _databaseService = databaseService;
+        _schemaRevisionService = schemaRevisionService;
     }
 
     public string BuildIntro()
@@ -47,8 +47,7 @@ public class PromptBuilder : IPromptBuilder
 
     public async Task<string> BuildSchemaDescription(long projectId, long databaseId, Guid userId)
     {
-        var schema =
-            await _databaseService.GetSchemaForPromptAsync(projectId, databaseId, userId);
+        var schema = await _schemaRevisionService.GetSchemaForPromptAsync(projectId, databaseId, userId);
 
         return BuildSchemaDescriptionFromTable(schema);
     }

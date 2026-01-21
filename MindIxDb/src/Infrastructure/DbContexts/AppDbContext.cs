@@ -32,6 +32,12 @@ public class AppDbContext : DbContext
     public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     public DbSet<SavedScriptShare> SavedScriptShares => Set<SavedScriptShare>();
     public DbSet<SavedScriptResult> SavedScriptResults => Set<SavedScriptResult>();
+    public DbSet<SchemaChange> SchemaChanges => Set<SchemaChange>();
+    public DbSet<SchemaPublishedVersion> SchemaPublishedVersions => Set<SchemaPublishedVersion>();
+    public DbSet<SchemaEntityCheckpoint> SchemaEntityCheckpoints => Set<SchemaEntityCheckpoint>();
+    public DbSet<SchemaFork> SchemaForks => Set<SchemaFork>();
+    public DbSet<SchemaLayoutPublished> SchemaLayoutPublished => Set<SchemaLayoutPublished>();
+    public DbSet<SchemaLayoutDraft> SchemaLayoutDrafts => Set<SchemaLayoutDraft>();
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -271,6 +277,55 @@ public class AppDbContext : DbContext
                 .WithMany(x => x.Results)
                 .HasForeignKey(x => x.SavedScriptId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SchemaChange>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.DatabaseId, x.UserId, x.Scope, x.IsPublished, x.IsCanceled, x.CreatedAtUtc });
+            b.Property(x => x.TargetKey).IsRequired();
+            b.Property(x => x.TableName).HasMaxLength(256);
+            b.Property(x => x.ColumnName).HasMaxLength(256);
+            b.Property(x => x.OldValueJson).HasColumnType("text");
+            b.Property(x => x.NewValueJson).HasColumnType("text");
+        });
+
+        modelBuilder.Entity<SchemaPublishedVersion>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.DatabaseId, x.VersionNumber }).IsUnique();
+            b.Property(x => x.Comment).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<SchemaEntityCheckpoint>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.DatabaseId, x.VersionNumber });
+            b.Property(x => x.EntityType).HasMaxLength(32).IsRequired();
+            b.Property(x => x.Field).HasMaxLength(64).IsRequired();
+            b.Property(x => x.ValueJson).HasColumnType("text");
+        });
+
+        modelBuilder.Entity<SchemaFork>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.DatabaseId, x.UserId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SchemaLayoutPublished>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.DatabaseId).IsUnique();
+            b.Property(x => x.ViewportJson).HasColumnType("text").IsRequired();
+            b.Property(x => x.NodesJson).HasColumnType("text").IsRequired();
+        });
+
+        modelBuilder.Entity<SchemaLayoutDraft>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.DatabaseId, x.UserId }).IsUnique();
+            b.Property(x => x.ViewportJson).HasColumnType("text").IsRequired();
+            b.Property(x => x.NodesJson).HasColumnType("text").IsRequired();
         });
     }
 }
