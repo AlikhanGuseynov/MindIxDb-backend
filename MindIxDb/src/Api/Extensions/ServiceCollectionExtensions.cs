@@ -37,6 +37,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IChatMessageProcessor, ChatMessageProcessor>();
         services.AddScoped<IScriptService, ScriptService>();
         services.AddScoped<IScriptRepository, ScriptRepository>();
+        services.AddScoped<IBoardService, BoardService>();
+        services.AddScoped<IBoardWidgetService, BoardWidgetService>();
         services.AddScoped<SqlExecutorFactory>();
 
         // Утилиты

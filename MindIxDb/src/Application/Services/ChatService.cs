@@ -45,4 +45,36 @@ public class ChatService : IChatService
 
         return _hashId.Encode(chat.Id);
     }
+
+    public async Task<ChatResDto> GetByIdAsync(long chatId, Guid userId)
+    {
+        var chat = await _db.Chats
+                       .AsNoTracking()
+                       .Include(c => c.Project)
+                       .FirstOrDefaultAsync(c => c.Id == chatId)
+                   ?? throw new CustomException(ErrorCode.ChatNotFound);
+
+        if (chat.AccessType == ChatAccessType.Private && chat.OwnerId != userId)
+            throw new CustomException(ErrorCode.Forbidden);
+
+        if (chat.AccessType == ChatAccessType.Shared)
+        {
+            var hasAccess = await _db.SharedChatAccesses
+                .AnyAsync(x => x.ChatId == chatId && x.UserId == userId);
+
+            if (!hasAccess && chat.OwnerId != userId)
+                throw new CustomException(ErrorCode.Forbidden);
+        }
+
+        return new ChatResDto
+        {
+            Id = _hashId.Encode(chat.Id),
+            ProjectId = _hashId.Encode(chat.ProjectId),
+            OrganizationId = _hashId.Encode(chat.Project.OrganizationId),
+            DatabaseId = chat.DatabaseId.HasValue ? _hashId.Encode(chat.DatabaseId.Value) : null,
+            Name = chat.Name,
+            AccessType = chat.AccessType,
+            CreatedAt = chat.CreatedAt
+        };
+    }
 }

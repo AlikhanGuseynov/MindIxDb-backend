@@ -20,5 +20,8 @@
     ChatNotFound = 116,
     Forbidden = 117,
     SavedScriptNotFound = 118,
-    InvalidSql = 119
+    InvalidSql = 119,
+    BoardNotFound = 120,
+    BoardWidgetNotFound = 121,
+    BoardPublicLinkDisabled = 122
 }

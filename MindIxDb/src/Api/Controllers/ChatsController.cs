@@ -42,6 +42,15 @@ public class ChatsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("{chatId}")]
+    public async Task<IActionResult> GetChat(string chatId)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var decodedChatId = _hashId.Decode(chatId);
+        var result = await _chatService.GetByIdAsync(decodedChatId, userId);
+        return Ok(result);
+    }
+
     [HttpPost("{chatId}/messages")]
     public async Task<IActionResult> CreateMessage(string chatId, [FromBody] CreateMessageReqDto dto)
     {

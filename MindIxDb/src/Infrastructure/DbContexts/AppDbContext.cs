@@ -29,6 +29,8 @@ public class AppDbContext : DbContext
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
     public DbSet<MessagePart> MessageParts { get; set; } = default!;
     public DbSet<TableResult> TableResults => Set<TableResult>();
+    public DbSet<Board> Boards => Set<Board>();
+    public DbSet<BoardWidget> BoardWidgets => Set<BoardWidget>();
     public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     public DbSet<SavedScriptShare> SavedScriptShares => Set<SavedScriptShare>();
     public DbSet<SavedScriptResult> SavedScriptResults => Set<SavedScriptResult>();
@@ -214,6 +216,33 @@ public class AppDbContext : DbContext
             b.HasIndex(x => x.ChatId);
             b.HasIndex(x => x.MessageId);
             b.HasIndex(x => x.ProjectId);
+        });
+
+        modelBuilder.Entity<Board>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            b.Property(x => x.Description).HasMaxLength(1000);
+            b.HasIndex(x => x.OrganizationId);
+            b.HasIndex(x => x.PublicToken).IsUnique();
+            b.HasOne<Organization>()
+                .WithMany()
+                .HasForeignKey(x => x.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            b.HasMany(x => x.Widgets)
+                .WithOne(w => w.Board)
+                .HasForeignKey(w => w.BoardId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BoardWidget>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).HasMaxLength(200);
+            b.Property(x => x.DataJson).HasColumnType("text");
+            b.Property(x => x.TextHtml).HasColumnType("text");
+            b.HasIndex(x => x.BoardId);
+            b.HasIndex(x => x.IsPlaced);
         });
 
         modelBuilder.Entity<SavedScript>(b =>
