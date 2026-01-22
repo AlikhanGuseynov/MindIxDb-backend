@@ -23,5 +23,10 @@
     InvalidSql = 119,
     BoardNotFound = 120,
     BoardWidgetNotFound = 121,
-    BoardPublicLinkDisabled = 122
+    BoardPublicLinkDisabled = 122,
+    IntegrationSessionNotFound = 123,
+    IntegrationInvalidCode = 124,
+    IntegrationSessionExpired = 125,
+    IntegrationConnectionNotFound = 126,
+    TelegramSendFailed = 127
 }

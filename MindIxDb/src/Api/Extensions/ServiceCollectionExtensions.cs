@@ -39,6 +39,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IScriptRepository, ScriptRepository>();
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IBoardWidgetService, BoardWidgetService>();
+        services.AddScoped<IIntegrationsService, IntegrationsService>();
+        services.AddScoped<ITelegramWebhookHandler, TelegramWebhookHandler>();
+        services.AddScoped<ITelegramProviderClient, TelegramProviderClient>();
         services.AddScoped<SqlExecutorFactory>();
 
         // Утилиты
