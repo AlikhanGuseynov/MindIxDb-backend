@@ -5,6 +5,7 @@ using MindIxDb.Application.Services;
 using MindIxDb.Infrastructure.Repositories;
 using mindixdb.Infrastructure.SqlEngines;
 using MindIxDb.Infrastructure.SqlEngines;
+using mindixdb.Infrastructure.Subscriptions;
 
 namespace MindIxDb.Api.Extensions;
 
