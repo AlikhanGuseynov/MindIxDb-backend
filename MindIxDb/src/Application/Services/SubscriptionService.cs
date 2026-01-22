@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using MindixDb.Application.DTOs.Common;
@@ -141,6 +142,91 @@ public class SubscriptionService : ISubscriptionService
         await _db.SaveChangesAsync();
 
         return ToDto(subscription, null);
+    }
+
+    public async Task<SubscriptionSafeResDto> CreateFromMessageAsync(
+        long projectId,
+        Guid userId,
+        CreateSubscriptionFromMessageReqDto dto)
+    {
+        await _accessGuard.EnsureProjectAccess(projectId, userId);
+
+        if (!Guid.TryParse(dto.MessageId, out var messageId))
+            throw new CustomException(ErrorCode.CustomText, "Invalid message id");
+
+        var message = await _db.Messages
+                          .AsNoTracking()
+                          .Include(m => m.Chat)
+                          .Include(m => m.Steps)
+                          .FirstOrDefaultAsync(m => m.Id == messageId)
+                      ?? throw new CustomException(ErrorCode.CustomText, "Message not found");
+
+        if (message.Chat is null)
+            throw new CustomException(ErrorCode.CustomText, "Message chat not found");
+
+        if (message.Chat.ProjectId != projectId)
+            throw new CustomException(ErrorCode.Forbidden);
+
+        await EnsureChatAccessAsync(message.Chat, userId);
+
+        var sqlText = GetSqlFromMessage(message);
+        ValidateSql(sqlText);
+
+        var databaseId = ResolveDatabaseId(message.Chat, dto.DatabaseId);
+        var database = await _db.Databases.AsNoTracking()
+                           .FirstOrDefaultAsync(d => d.Id == databaseId)
+                       ?? throw new CustomException(ErrorCode.DatabaseNotFound);
+
+        if (database.ProjectId != projectId)
+            throw new CustomException(ErrorCode.Forbidden);
+
+        var connectionId = _hash.Decode(dto.TelegramConnectionId);
+        var connection = await _db.TelegramConnections.AsNoTracking()
+                            .FirstOrDefaultAsync(c => c.Id == connectionId)
+                         ?? throw new CustomException(ErrorCode.TelegramConnectionNotFound);
+
+        if (connection.ProjectId != projectId)
+            throw new CustomException(ErrorCode.Forbidden);
+
+        if (!connection.IsConnected)
+            throw new CustomException(ErrorCode.TelegramConnectionNotConnected);
+
+        await EnsureIntegrationConnectionScopeAsync(connection, projectId);
+
+        var normalizedTimezone = NormalizeTimezone(dto.Timezone);
+        ValidateSchedule(dto.ScheduleType, dto.IntervalMinutes, dto.TimeOfDayMinutes, dto.DayOfWeek, normalizedTimezone);
+
+        var name = ResolveSubscriptionName(dto.Name, message, message.Chat);
+        ValidateName(name);
+
+        var now = DateTime.UtcNow;
+        var subscription = new Subscription
+        {
+            ProjectId = projectId,
+            CreatedByUserId = userId,
+            DatabaseId = databaseId,
+            TelegramConnectionId = connectionId,
+            Name = name.Trim(),
+            SqlText = sqlText.Trim(),
+            ScheduleType = dto.ScheduleType,
+            IntervalMinutes = dto.IntervalMinutes,
+            TimeOfDayMinutes = dto.TimeOfDayMinutes,
+            DayOfWeek = dto.DayOfWeek,
+            Timezone = normalizedTimezone,
+            IsEnabled = dto.IsEnabled ?? true,
+            DedupEnabled = dto.DedupEnabled ?? true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+
+        subscription.NextRunAtUtc = subscription.IsEnabled
+            ? _scheduleCalculator.CalculateNextRunUtc(subscription, now)
+            : null;
+
+        _db.Subscriptions.Add(subscription);
+        await _db.SaveChangesAsync();
+
+        return ToSafeDto(subscription, null);
     }
 
     public async Task<SubscriptionResDto> UpdateAsync(long projectId, long id, Guid userId, UpdateSubscriptionReqDto dto)
@@ -321,6 +407,32 @@ public class SubscriptionService : ISubscriptionService
         };
     }
 
+    private SubscriptionSafeResDto ToSafeDto(Subscription subscription, SubscriptionRun? lastRun)
+    {
+        return new SubscriptionSafeResDto
+        {
+            Id = _hash.Encode(subscription.Id),
+            ProjectId = _hash.Encode(subscription.ProjectId),
+            DatabaseId = _hash.Encode(subscription.DatabaseId),
+            TelegramConnectionId = _hash.Encode(subscription.TelegramConnectionId),
+            Name = subscription.Name,
+            ScheduleType = subscription.ScheduleType,
+            IntervalMinutes = subscription.IntervalMinutes,
+            TimeOfDayMinutes = subscription.TimeOfDayMinutes,
+            DayOfWeek = subscription.DayOfWeek,
+            Timezone = subscription.Timezone,
+            IsEnabled = subscription.IsEnabled,
+            DedupEnabled = subscription.DedupEnabled,
+            LastRunAtUtc = subscription.LastRunAtUtc,
+            NextRunAtUtc = subscription.NextRunAtUtc,
+            LastRunStatus = lastRun?.Status,
+            LastRunRows = lastRun?.Rows,
+            LastRunError = lastRun?.Error,
+            CreatedAtUtc = subscription.CreatedAtUtc,
+            UpdatedAtUtc = subscription.UpdatedAtUtc
+        };
+    }
+
     private SubscriptionRunResDto ToRunDto(SubscriptionRun run, long subscriptionId)
     {
         return new SubscriptionRunResDto
@@ -428,6 +540,65 @@ public class SubscriptionService : ISubscriptionService
             return DefaultTimezone;
 
         return timezone.Trim();
+    }
+
+    private static string ResolveSubscriptionName(string? name, Message message, Chat chat)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+            return name;
+
+        var baseName = $"Subscription from {chat.Name} {message.CreatedAt:yyyy-MM-dd HH:mm}";
+        return baseName.Length <= NameMaxLength
+            ? baseName
+            : baseName[..NameMaxLength];
+    }
+
+    private long ResolveDatabaseId(Chat chat, string? databaseId)
+    {
+        if (chat.DatabaseId.HasValue)
+            return chat.DatabaseId.Value;
+
+        if (string.IsNullOrWhiteSpace(databaseId))
+            throw new CustomException(ErrorCode.CustomText, "DatabaseId is required");
+
+        return _hash.Decode(databaseId);
+    }
+
+    private static string GetSqlFromMessage(Message message)
+    {
+        var step = message.Steps
+            .Where(s => string.Equals(s.Type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
+            .Where(s => !string.IsNullOrWhiteSpace(s.ArgsJson))
+            .OrderByDescending(s => s.StartedAt)
+            .FirstOrDefault();
+
+        if (step?.ArgsJson is null)
+            throw new CustomException(ErrorCode.MessageHasNoSql, "Message has no SQL");
+
+        using var doc = JsonDocument.Parse(step.ArgsJson);
+        if (!doc.RootElement.TryGetProperty("sql", out var sqlEl))
+            throw new CustomException(ErrorCode.MessageHasNoSql, "Message has no SQL");
+
+        var sql = sqlEl.GetString();
+        if (string.IsNullOrWhiteSpace(sql))
+            throw new CustomException(ErrorCode.MessageHasNoSql, "Message has no SQL");
+
+        return sql;
+    }
+
+    private async Task EnsureChatAccessAsync(Chat chat, Guid userId)
+    {
+        if (chat.AccessType == ChatAccessType.Private && chat.OwnerId != userId)
+            throw new CustomException(ErrorCode.Forbidden);
+
+        if (chat.AccessType == ChatAccessType.Shared)
+        {
+            var hasAccess = await _db.SharedChatAccesses
+                .AnyAsync(x => x.ChatId == chat.Id && x.UserId == userId);
+
+            if (!hasAccess && chat.OwnerId != userId)
+                throw new CustomException(ErrorCode.Forbidden);
+        }
     }
 
     private async Task EnsureIntegrationConnectionScopeAsync(TelegramConnection connection, long projectId)

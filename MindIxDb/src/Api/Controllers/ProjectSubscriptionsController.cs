@@ -51,6 +51,17 @@ public class ProjectSubscriptionsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPost("from-message")]
+    public async Task<ActionResult<SubscriptionSafeResDto>> CreateFromMessage(
+        string projectId,
+        CreateSubscriptionFromMessageReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var pid = _hash.Decode(projectId);
+        var result = await _service.CreateFromMessageAsync(pid, userId, dto);
+        return Ok(result);
+    }
+
     [HttpPut("{id}")]
     public async Task<ActionResult<SubscriptionResDto>> Update(string projectId, string id, UpdateSubscriptionReqDto dto)
     {

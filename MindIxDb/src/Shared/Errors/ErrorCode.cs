@@ -31,5 +31,6 @@
     IntegrationInvalidCode = 127,
     IntegrationSessionExpired = 128,
     IntegrationConnectionNotFound = 129,
-    TelegramSendFailed = 130
+    TelegramSendFailed = 130,
+    MessageHasNoSql = 131
 }

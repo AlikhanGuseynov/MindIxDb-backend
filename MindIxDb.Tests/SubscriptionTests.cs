@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MindIxDb.Shared.Errors;
 using mindixdb.Infrastructure.DbContexts;
@@ -309,6 +311,340 @@ public class SubscriptionTests
 
         Assert.Equal(SubscriptionRunStatus.Failed, result.Status);
         Assert.Equal("130:TelegramSendFailed - blocked; 125:TelegramConnectionNotConnected - not connected", result.Error);
+    }
+
+    [Fact]
+    public async Task CreateFromMessageAsync_UsesMessageSqlAndHidesItFromResponse()
+    {
+        await using var db = TestDbFactory.CreateContext();
+        var userId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        db.ProjectMembers.Add(new ProjectMember
+        {
+            ProjectId = 1,
+            UserId = userId,
+            Role = UserRole.Admin
+        });
+
+        db.Databases.Add(new Database
+        {
+            Id = 10,
+            ProjectId = 1,
+            Name = "Main",
+            Type = DatabaseType.PostgreSql,
+            Host = "localhost",
+            Port = 5432,
+            Username = "user",
+            PasswordEncrypted = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("pass")),
+            DatabaseName = "db",
+            CreatedById = userId,
+            CreatedAt = now
+        });
+
+        db.TelegramConnections.Add(new TelegramConnection
+        {
+            Id = 20,
+            ProjectId = 1,
+            Name = "Alerts",
+            BotToken = "token",
+            ChatId = "chat",
+            IsConnected = true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        });
+
+        var chat = new Chat
+        {
+            Id = 100,
+            ProjectId = 1,
+            OwnerId = userId,
+            Name = "Chat",
+            AccessType = ChatAccessType.Private,
+            DatabaseId = 10,
+            CreatedAt = now
+        };
+        db.Chats.Add(chat);
+
+        var message = new Message
+        {
+            Id = Guid.NewGuid(),
+            ChatId = chat.Id,
+            SenderId = userId,
+            CreatedAt = now
+        };
+        db.Messages.Add(message);
+
+        db.MessageSteps.Add(new MessageStep
+        {
+            Id = Guid.NewGuid(),
+            MessageId = message.Id,
+            StepId = "s1",
+            Type = "ExecuteSql",
+            ArgsJson = "{\"sql\":\"SELECT 1\"}",
+            Status = "Success",
+            StartedAt = now
+        });
+
+        await db.SaveChangesAsync();
+
+        var service = BuildSubscriptionService(db);
+        var hash = new HashIdEncoder();
+        var dto = new CreateSubscriptionFromMessageReqDto
+        {
+            MessageId = message.Id.ToString(),
+            TelegramConnectionId = hash.Encode(20),
+            ScheduleType = SubscriptionScheduleType.IntervalMinutes,
+            IntervalMinutes = 10,
+            Timezone = "UTC"
+        };
+
+        var result = await service.CreateFromMessageAsync(1, userId, dto);
+
+        var saved = await db.Subscriptions.FirstOrDefaultAsync();
+        Assert.NotNull(saved);
+        Assert.Equal("SELECT 1", saved!.SqlText);
+
+        var json = JsonSerializer.Serialize(result);
+        Assert.DoesNotContain("SqlText", json);
+        Assert.DoesNotContain("sqlText", json);
+    }
+
+    [Fact]
+    public async Task CreateFromMessageAsync_FailsForMessageFromAnotherProject()
+    {
+        await using var db = TestDbFactory.CreateContext();
+        var userId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        db.ProjectMembers.Add(new ProjectMember
+        {
+            ProjectId = 1,
+            UserId = userId,
+            Role = UserRole.Admin
+        });
+
+        var chat = new Chat
+        {
+            Id = 101,
+            ProjectId = 2,
+            OwnerId = userId,
+            Name = "Other",
+            AccessType = ChatAccessType.Private,
+            CreatedAt = now
+        };
+        db.Chats.Add(chat);
+
+        var message = new Message
+        {
+            Id = Guid.NewGuid(),
+            ChatId = chat.Id,
+            SenderId = userId,
+            CreatedAt = now
+        };
+        db.Messages.Add(message);
+
+        db.MessageSteps.Add(new MessageStep
+        {
+            Id = Guid.NewGuid(),
+            MessageId = message.Id,
+            StepId = "s1",
+            Type = "ExecuteSql",
+            ArgsJson = "{\"sql\":\"SELECT 1\"}",
+            Status = "Success",
+            StartedAt = now
+        });
+
+        await db.SaveChangesAsync();
+
+        var service = BuildSubscriptionService(db);
+        var dto = new CreateSubscriptionFromMessageReqDto
+        {
+            MessageId = message.Id.ToString(),
+            TelegramConnectionId = new HashIdEncoder().Encode(1),
+            ScheduleType = SubscriptionScheduleType.IntervalMinutes,
+            IntervalMinutes = 10,
+            Timezone = "UTC"
+        };
+
+        var ex = await Assert.ThrowsAsync<CustomException>(() => service.CreateFromMessageAsync(1, userId, dto));
+        Assert.Contains(ex.Errors, e => e.Code == ErrorCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task CreateFromMessageAsync_FailsWhenMessageHasNoSql()
+    {
+        await using var db = TestDbFactory.CreateContext();
+        var userId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        db.ProjectMembers.Add(new ProjectMember
+        {
+            ProjectId = 1,
+            UserId = userId,
+            Role = UserRole.Admin
+        });
+
+        db.Databases.Add(new Database
+        {
+            Id = 11,
+            ProjectId = 1,
+            Name = "Main",
+            Type = DatabaseType.PostgreSql,
+            Host = "localhost",
+            Port = 5432,
+            Username = "user",
+            PasswordEncrypted = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("pass")),
+            DatabaseName = "db",
+            CreatedById = userId,
+            CreatedAt = now
+        });
+
+        db.TelegramConnections.Add(new TelegramConnection
+        {
+            Id = 21,
+            ProjectId = 1,
+            Name = "Alerts",
+            BotToken = "token",
+            ChatId = "chat",
+            IsConnected = true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        });
+
+        var chat = new Chat
+        {
+            Id = 102,
+            ProjectId = 1,
+            OwnerId = userId,
+            Name = "Chat",
+            AccessType = ChatAccessType.Private,
+            DatabaseId = 11,
+            CreatedAt = now
+        };
+        db.Chats.Add(chat);
+
+        var message = new Message
+        {
+            Id = Guid.NewGuid(),
+            ChatId = chat.Id,
+            SenderId = userId,
+            CreatedAt = now
+        };
+        db.Messages.Add(message);
+
+        await db.SaveChangesAsync();
+
+        var service = BuildSubscriptionService(db);
+        var dto = new CreateSubscriptionFromMessageReqDto
+        {
+            MessageId = message.Id.ToString(),
+            TelegramConnectionId = new HashIdEncoder().Encode(21),
+            ScheduleType = SubscriptionScheduleType.IntervalMinutes,
+            IntervalMinutes = 10,
+            Timezone = "UTC"
+        };
+
+        var ex = await Assert.ThrowsAsync<CustomException>(() => service.CreateFromMessageAsync(1, userId, dto));
+        Assert.Contains(ex.Errors, e => e.Code == ErrorCode.MessageHasNoSql);
+    }
+
+    [Fact]
+    public async Task CreateFromMessageAsync_FailsWhenTelegramConnectionNotConnected()
+    {
+        await using var db = TestDbFactory.CreateContext();
+        var userId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        db.ProjectMembers.Add(new ProjectMember
+        {
+            ProjectId = 1,
+            UserId = userId,
+            Role = UserRole.Admin
+        });
+
+        db.Databases.Add(new Database
+        {
+            Id = 12,
+            ProjectId = 1,
+            Name = "Main",
+            Type = DatabaseType.PostgreSql,
+            Host = "localhost",
+            Port = 5432,
+            Username = "user",
+            PasswordEncrypted = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("pass")),
+            DatabaseName = "db",
+            CreatedById = userId,
+            CreatedAt = now
+        });
+
+        db.TelegramConnections.Add(new TelegramConnection
+        {
+            Id = 22,
+            ProjectId = 1,
+            Name = "Alerts",
+            BotToken = "token",
+            ChatId = "chat",
+            IsConnected = false,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        });
+
+        var chat = new Chat
+        {
+            Id = 103,
+            ProjectId = 1,
+            OwnerId = userId,
+            Name = "Chat",
+            AccessType = ChatAccessType.Private,
+            DatabaseId = 12,
+            CreatedAt = now
+        };
+        db.Chats.Add(chat);
+
+        var message = new Message
+        {
+            Id = Guid.NewGuid(),
+            ChatId = chat.Id,
+            SenderId = userId,
+            CreatedAt = now
+        };
+        db.Messages.Add(message);
+
+        db.MessageSteps.Add(new MessageStep
+        {
+            Id = Guid.NewGuid(),
+            MessageId = message.Id,
+            StepId = "s1",
+            Type = "ExecuteSql",
+            ArgsJson = "{\"sql\":\"SELECT 1\"}",
+            Status = "Success",
+            StartedAt = now
+        });
+
+        await db.SaveChangesAsync();
+
+        var service = BuildSubscriptionService(db);
+        var dto = new CreateSubscriptionFromMessageReqDto
+        {
+            MessageId = message.Id.ToString(),
+            TelegramConnectionId = new HashIdEncoder().Encode(22),
+            ScheduleType = SubscriptionScheduleType.IntervalMinutes,
+            IntervalMinutes = 10,
+            Timezone = "UTC"
+        };
+
+        var ex = await Assert.ThrowsAsync<CustomException>(() => service.CreateFromMessageAsync(1, userId, dto));
+        Assert.Contains(ex.Errors, e => e.Code == ErrorCode.TelegramConnectionNotConnected);
+    }
+
+    private static SubscriptionService BuildSubscriptionService(AppDbContext db)
+    {
+        var hash = new HashIdEncoder();
+        var guard = new AccessGuard(db);
+        var runner = new FakeSubscriptionRunner();
+        var schedule = new SubscriptionScheduleCalculator();
+        return new SubscriptionService(db, guard, hash, runner, schedule);
     }
 
     private class FakeSubscriptionRunner : ISubscriptionRunner
