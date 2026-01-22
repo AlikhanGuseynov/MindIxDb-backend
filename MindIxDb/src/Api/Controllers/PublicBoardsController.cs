@@ -9,10 +9,12 @@ namespace MindIxDb.Api.Controllers;
 public class PublicBoardsController : ControllerBase
 {
     private readonly IBoardService _boardService;
+    private readonly IBoardWidgetService _widgetService;
 
-    public PublicBoardsController(IBoardService boardService)
+    public PublicBoardsController(IBoardService boardService, IBoardWidgetService widgetService)
     {
         _boardService = boardService;
+        _widgetService = widgetService;
     }
 
     [HttpGet("{token}")]
@@ -20,5 +22,12 @@ public class PublicBoardsController : ControllerBase
     {
         var result = await _boardService.GetPublicByTokenAsync(token);
         return Ok(result);
+    }
+
+    [HttpPut("{token}/widgets/layout")]
+    public async Task<IActionResult> UpdateLayout(string token, [FromBody] UpdateLayoutBatchReqDto dto)
+    {
+        await _widgetService.UpdateLayoutBatchPublicAsync(token, dto);
+        return NoContent();
     }
 }

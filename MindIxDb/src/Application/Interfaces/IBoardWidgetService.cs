@@ -7,6 +7,7 @@ public interface IBoardWidgetService
     Task<BoardWidgetResDto> SendFromMessageAsync(long organizationId, long boardId, SendFromMessageReqDto dto, Guid userId);
     Task<BoardWidgetResDto> PlaceAsync(long organizationId, long boardId, long widgetId, PlaceWidgetReqDto dto, Guid userId);
     Task UpdateLayoutBatchAsync(long organizationId, long boardId, UpdateLayoutBatchReqDto dto, Guid userId);
+    Task UpdateLayoutBatchPublicAsync(string publicToken, UpdateLayoutBatchReqDto dto);
     Task<BoardWidgetResDto> UpdateTextAsync(long organizationId, long boardId, long widgetId, UpdateTextWidgetReqDto dto, Guid userId);
     Task DeleteAsync(long organizationId, long boardId, long widgetId, Guid userId);
 }
