@@ -27,4 +27,9 @@
     SubscriptionNotFound = 123,
     TelegramConnectionNotFound = 124,
     TelegramConnectionNotConnected = 125
+    IntegrationSessionNotFound = 123,
+    IntegrationInvalidCode = 124,
+    IntegrationSessionExpired = 125,
+    IntegrationConnectionNotFound = 126,
+    TelegramSendFailed = 127
 }

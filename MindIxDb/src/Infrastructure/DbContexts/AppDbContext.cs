@@ -43,6 +43,8 @@ public class AppDbContext : DbContext
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<SubscriptionRun> SubscriptionRuns => Set<SubscriptionRun>();
     public DbSet<TelegramConnection> TelegramConnections => Set<TelegramConnection>();
+    public DbSet<IntegrationConnectSession> IntegrationConnectSessions => Set<IntegrationConnectSession>();
+    public DbSet<IntegrationConnection> IntegrationConnections => Set<IntegrationConnection>();
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -416,6 +418,24 @@ public class AppDbContext : DbContext
                 .WithMany(x => x.Runs)
                 .HasForeignKey(x => x.SubscriptionId)
                 .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<IntegrationConnectSession>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Code).HasMaxLength(16).IsRequired();
+            b.Property(x => x.MetadataJson).HasColumnType("text");
+            b.HasIndex(x => new { x.Provider, x.Code }).IsUnique();
+            b.HasIndex(x => new { x.ProjectId, x.CreatedByUserId });
+        });
+
+        modelBuilder.Entity<IntegrationConnection>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.TargetId).HasMaxLength(64).IsRequired();
+            b.Property(x => x.TargetMetaJson).HasColumnType("text");
+            b.Property(x => x.LastError).HasMaxLength(500);
+            b.HasIndex(x => new { x.ProjectId, x.CreatedByUserId });
+            b.HasIndex(x => new { x.ProjectId, x.CreatedByUserId, x.Provider, x.TargetId }).IsUnique();
         });
     }
 }
