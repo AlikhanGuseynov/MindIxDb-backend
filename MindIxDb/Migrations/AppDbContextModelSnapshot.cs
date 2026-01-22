@@ -48,7 +48,7 @@ namespace MindIxDb.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<long>("ProjectId")
+                    b.Property<long>("OrganizationId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("PublicToken")
@@ -59,7 +59,7 @@ namespace MindIxDb.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
+                    b.HasIndex("OrganizationId");
 
                     b.HasIndex("PublicToken")
                         .IsUnique();
@@ -1031,9 +1031,9 @@ namespace MindIxDb.Migrations
 
             modelBuilder.Entity("Board", b =>
                 {
-                    b.HasOne("Project", null)
+                    b.HasOne("Organization", null)
                         .WithMany()
-                        .HasForeignKey("ProjectId")
+                        .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
