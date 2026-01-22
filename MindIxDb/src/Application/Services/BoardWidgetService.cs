@@ -167,6 +167,51 @@ public class BoardWidgetService : IBoardWidgetService
         await _db.SaveChangesAsync();
     }
 
+    public async Task UpdateLayoutBatchPublicAsync(string publicToken, UpdateLayoutBatchReqDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(publicToken))
+            throw new CustomException(ErrorCode.BoardNotFound);
+
+        var board = await _db.Boards
+            .FirstOrDefaultAsync(b => b.PublicToken == publicToken);
+
+        if (board == null || !board.IsPublic)
+            throw new CustomException(ErrorCode.BoardNotFound);
+
+        if (dto.Items == null || dto.Items.Count == 0)
+            throw new CustomException(ErrorCode.CustomText, "Layout items are required");
+
+        var layoutById = new Dictionary<long, UpdateLayoutItemReqDto>();
+        foreach (var item in dto.Items)
+        {
+            if (item == null)
+                continue;
+
+            var widgetId = _hash.Decode(item.WidgetId);
+            ValidateLayout(item.X, item.Y, item.W, item.H);
+            layoutById[widgetId] = item;
+        }
+
+        var widgetIds = layoutById.Keys.ToList();
+        var widgets = await _db.BoardWidgets
+            .Where(w => w.BoardId == board.Id && widgetIds.Contains(w.Id))
+            .ToListAsync();
+
+        if (widgets.Count != widgetIds.Count)
+            throw new CustomException(ErrorCode.BoardWidgetNotFound);
+
+        foreach (var widget in widgets)
+        {
+            var layout = layoutById[widget.Id];
+            ApplyLayout(widget, layout.X, layout.Y, layout.W, layout.H);
+            widget.IsPlaced = true;
+            widget.UpdatedAt = DateTime.UtcNow;
+        }
+
+        board.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
     public async Task<BoardWidgetResDto> UpdateTextAsync(long organizationId, long boardId, long widgetId, UpdateTextWidgetReqDto dto, Guid userId)
     {
         var board = await GetBoardAsync(organizationId, boardId, userId);
