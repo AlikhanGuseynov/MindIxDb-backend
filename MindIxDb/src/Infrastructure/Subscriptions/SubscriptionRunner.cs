@@ -95,7 +95,10 @@ public class SubscriptionRunner : ISubscriptionRunner
         {
             run.Status = SubscriptionRunStatus.Failed;
             run.FinishedAtUtc = DateTime.UtcNow;
-            run.Error = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
+            var errorMessage = ex is CustomException custom
+                ? BuildCustomErrorMessage(custom)
+                : ex.Message;
+            run.Error = errorMessage.Length > 2000 ? errorMessage[..2000] : errorMessage;
             subscription.LastRunAtUtc = run.FinishedAtUtc;
             subscription.UpdatedAtUtc = run.FinishedAtUtc ?? startedAt;
         }
@@ -214,6 +217,18 @@ public class SubscriptionRunner : ISubscriptionRunner
     {
         var safe = new string(name.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
         return $"{safe}_{utcNow:yyyyMMdd_HHmmss}.csv";
+    }
+
+    private static string BuildCustomErrorMessage(CustomException exception)
+    {
+        if (exception.Errors.Count == 0)
+            return exception.Message;
+
+        var parts = exception.Errors
+            .Take(3)
+            .Select(error => $"{error.ErrorCode}:{error.Error} - {error.Message}");
+
+        return string.Join("; ", parts);
     }
 
     private class SubscriptionQueryResult

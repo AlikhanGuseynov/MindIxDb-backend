@@ -954,6 +954,9 @@ namespace MindIxDb.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("IntegrationConnectionId")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsConnected")
                         .HasColumnType("boolean");
 
@@ -969,6 +972,10 @@ namespace MindIxDb.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IntegrationConnectionId")
+                        .IsUnique()
+                        .HasFilter("\"IntegrationConnectionId\" IS NOT NULL");
 
                     b.HasIndex("ProjectId");
 
@@ -1615,6 +1622,13 @@ namespace MindIxDb.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("IntegrationConnection", "IntegrationConnection")
+                        .WithMany()
+                        .HasForeignKey("IntegrationConnectionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("IntegrationConnection");
 
                     b.Navigation("Project");
                 });
