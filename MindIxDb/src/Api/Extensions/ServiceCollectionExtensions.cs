@@ -40,6 +40,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IBoardWidgetService, BoardWidgetService>();
         services.AddScoped<SqlExecutorFactory>();
+        services.AddScoped<ISubscriptionService, SubscriptionService>();
+        services.AddScoped<ISubscriptionRunner, SubscriptionRunner>();
+        services.AddScoped<ISubscriptionClaimService, SubscriptionClaimService>();
+        services.AddScoped<ISubscriptionScheduleCalculator, SubscriptionScheduleCalculator>();
+        services.AddScoped<ISubscriptionQueryExecutor, SubscriptionQueryExecutor>();
+        services.AddSingleton<CsvExporter>();
+        services.AddHttpClient<ITelegramSender, TelegramSender>();
 
         // Утилиты
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
@@ -50,6 +57,7 @@ public static class ServiceCollectionExtensions
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();
+        services.AddScoped<MySqlExecutor>();
         services.AddSingleton<IConnectionStringBuilderFactory, ConnectionStringBuilderFactory>();
         services.AddSingleton<IPasswordEncryptor, PasswordEncryptor>();
         services.AddTransient<PostgresConnectionStringBuilder>();

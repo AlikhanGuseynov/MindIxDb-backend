@@ -12,7 +12,7 @@ public class SqlExecutorFactory
         return type switch
         {
             DatabaseType.PostgreSql => _provider.GetRequiredService<PostgresExecutor>(),
-            // DatabaseType.MySql => _provider.GetRequiredService<MySqlExecutor>(),
+            DatabaseType.MySql => _provider.GetRequiredService<MySqlExecutor>(),
             _ => throw new NotSupportedException("Тип базы не поддерживается")
         };
     }

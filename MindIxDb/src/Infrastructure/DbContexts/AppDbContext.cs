@@ -40,6 +40,9 @@ public class AppDbContext : DbContext
     public DbSet<SchemaFork> SchemaForks => Set<SchemaFork>();
     public DbSet<SchemaLayoutPublished> SchemaLayoutPublished => Set<SchemaLayoutPublished>();
     public DbSet<SchemaLayoutDraft> SchemaLayoutDrafts => Set<SchemaLayoutDraft>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<SubscriptionRun> SubscriptionRuns => Set<SubscriptionRun>();
+    public DbSet<TelegramConnection> TelegramConnections => Set<TelegramConnection>();
 
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
@@ -355,6 +358,64 @@ public class AppDbContext : DbContext
             b.HasIndex(x => new { x.DatabaseId, x.UserId }).IsUnique();
             b.Property(x => x.ViewportJson).HasColumnType("text").IsRequired();
             b.Property(x => x.NodesJson).HasColumnType("text").IsRequired();
+        });
+
+        modelBuilder.Entity<TelegramConnection>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            b.Property(x => x.BotToken).IsRequired().HasMaxLength(200);
+            b.Property(x => x.ChatId).IsRequired().HasMaxLength(200);
+            b.HasIndex(x => x.ProjectId);
+            b.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Subscription>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            b.Property(x => x.SqlText).IsRequired();
+            b.Property(x => x.Timezone).IsRequired().HasMaxLength(64);
+            b.Property(x => x.LastResultHash).HasMaxLength(128);
+            b.Property(x => x.LockedBy).HasMaxLength(128);
+            b.HasIndex(x => x.ProjectId);
+            b.HasIndex(x => new { x.IsEnabled, x.NextRunAtUtc });
+            b.HasIndex(x => new { x.ProjectId, x.CreatedByUserId });
+
+            b.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasOne(x => x.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            b.HasOne(x => x.Database)
+                .WithMany()
+                .HasForeignKey(x => x.DatabaseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            b.HasOne(x => x.TelegramConnection)
+                .WithMany()
+                .HasForeignKey(x => x.TelegramConnectionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SubscriptionRun>(b =>
+        {
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Error).HasMaxLength(2000);
+            b.Property(x => x.ResultHash).HasMaxLength(128);
+            b.HasIndex(x => new { x.SubscriptionId, x.StartedAtUtc });
+            b.HasOne(x => x.Subscription)
+                .WithMany(x => x.Runs)
+                .HasForeignKey(x => x.SubscriptionId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
