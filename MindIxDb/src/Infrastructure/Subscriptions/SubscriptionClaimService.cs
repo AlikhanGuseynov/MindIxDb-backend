@@ -1,7 +1,10 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using mindixdb.Infrastructure.DbContexts;
 using Npgsql;
+
+namespace mindixdb.Infrastructure.Subscriptions;
 
 public class SubscriptionClaimService : ISubscriptionClaimService
 {
@@ -24,23 +27,37 @@ public class SubscriptionClaimService : ISubscriptionClaimService
             return await ClaimWithPostgresAsync(nowUtc, limit, instanceId, lockDuration, cancellationToken);
         }
 
-        var due = await _db.Subscriptions
-            .Where(s => s.IsEnabled
-                        && s.NextRunAtUtc <= nowUtc
-                        && (s.LockedUntilUtc == null || s.LockedUntilUtc < nowUtc))
-            .OrderBy(s => s.NextRunAtUtc)
-            .Take(limit)
-            .ToListAsync(cancellationToken);
+        // Fallback for non-PostgreSQL databases with serializable isolation to prevent race conditions
+        await using var transaction = await _db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable,
+            cancellationToken);
 
-        var lockedUntil = nowUtc.Add(lockDuration);
-        foreach (var subscription in due)
+        try
         {
-            subscription.LockedUntilUtc = lockedUntil;
-            subscription.LockedBy = instanceId;
-        }
+            var due = await _db.Subscriptions
+                .Where(s => s.IsEnabled
+                            && s.NextRunAtUtc <= nowUtc
+                            && (s.LockedUntilUtc == null || s.LockedUntilUtc < nowUtc))
+                .OrderBy(s => s.NextRunAtUtc)
+                .Take(limit)
+                .ToListAsync(cancellationToken);
 
-        await _db.SaveChangesAsync(cancellationToken);
-        return due;
+            var lockedUntil = nowUtc.Add(lockDuration);
+            foreach (var subscription in due)
+            {
+                subscription.LockedUntilUtc = lockedUntil;
+                subscription.LockedBy = instanceId;
+            }
+
+            await _db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return due;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 
     private async Task<List<Subscription>> ClaimWithPostgresAsync(
@@ -58,20 +75,21 @@ public class SubscriptionClaimService : ISubscriptionClaimService
         var lockedUntil = nowUtc.Add(lockDuration);
         await using var command = connection.CreateCommand();
         command.CommandText = @"
-UPDATE \"Subscriptions\"
-SET \"LockedUntilUtc\" = @lockedUntil,
-    \"LockedBy\" = @lockedBy
-WHERE \"Id\" IN (
-    SELECT \"Id\" FROM \"Subscriptions\"
-    WHERE \"IsEnabled\" = TRUE
-      AND \"NextRunAtUtc\" <= @nowUtc
-      AND (\"LockedUntilUtc\" IS NULL OR \"LockedUntilUtc\" < @nowUtc)
-    ORDER BY \"NextRunAtUtc\"
+UPDATE ""Subscriptions""
+SET ""LockedUntilUtc"" = @lockedUntil,
+    ""LockedBy"" = @lockedBy
+WHERE ""Id"" IN (
+    SELECT ""Id"" FROM ""Subscriptions""
+    WHERE ""IsEnabled"" = TRUE
+      AND ""NextRunAtUtc"" <= @nowUtc
+      AND (""LockedUntilUtc"" IS NULL OR ""LockedUntilUtc"" < @nowUtc)
+    ORDER BY ""NextRunAtUtc""
     LIMIT @limit
+    FOR UPDATE SKIP LOCKED
 )
-RETURNING \"Id\", \"ProjectId\", \"CreatedByUserId\", \"DatabaseId\", \"TelegramConnectionId\", \"Name\", \"SqlText\",
-          \"ScheduleType\", \"IntervalMinutes\", \"TimeOfDayMinutes\", \"DayOfWeek\", \"Timezone\", \"IsEnabled\", \"DedupEnabled\",
-          \"LastRunAtUtc\", \"NextRunAtUtc\", \"LastResultHash\", \"LockedUntilUtc\", \"LockedBy\", \"CreatedAtUtc\", \"UpdatedAtUtc\";";
+RETURNING ""Id"", ""ProjectId"", ""CreatedByUserId"", ""DatabaseId"", ""TelegramConnectionId"", ""Name"", ""SqlText"",
+          ""ScheduleType"", ""IntervalMinutes"", ""TimeOfDayMinutes"", ""DayOfWeek"", ""Timezone"", ""IsEnabled"", ""DedupEnabled"",
+          ""LastRunAtUtc"", ""NextRunAtUtc"", ""LastResultHash"", ""LockedUntilUtc"", ""LockedBy"", ""CreatedAtUtc"", ""UpdatedAtUtc"";";
 
         var nowParam = new NpgsqlParameter("nowUtc", nowUtc);
         var limitParam = new NpgsqlParameter("limit", limit);
