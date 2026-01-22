@@ -388,11 +388,18 @@ public class AppDbContext : DbContext
             b.Property(x => x.Name).IsRequired().HasMaxLength(200);
             b.Property(x => x.BotToken).IsRequired().HasMaxLength(200);
             b.Property(x => x.ChatId).IsRequired().HasMaxLength(200);
+            b.HasIndex(x => x.IntegrationConnectionId)
+                .IsUnique()
+                .HasFilter("\"IntegrationConnectionId\" IS NOT NULL");
             b.HasIndex(x => x.ProjectId);
             b.HasOne(x => x.Project)
                 .WithMany()
                 .HasForeignKey(x => x.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
+            b.HasOne(x => x.IntegrationConnection)
+                .WithMany()
+                .HasForeignKey(x => x.IntegrationConnectionId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Subscription>(b =>

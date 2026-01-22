@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using MindIxDb.Shared.Errors;
 using mindixdb.Infrastructure.DbContexts;
 using Xunit;
 
@@ -259,6 +260,57 @@ public class SubscriptionTests
         Assert.Equal(1, sender.MessageCount + sender.FileCount);
     }
 
+    [Fact]
+    public async Task Runner_WhenCustomExceptionThrown_StoresFormattedError()
+    {
+        await using var db = TestDbFactory.CreateContext();
+        var sender = new ThrowingTelegramSender();
+        var executor = new FakeSubscriptionQueryExecutor();
+        var runner = new SubscriptionRunner(db, executor, sender, new CsvExporter());
+
+        var database = new Database
+        {
+            Id = 3,
+            ProjectId = 1,
+            Name = "Main",
+            Type = DatabaseType.PostgreSql,
+            Host = "localhost",
+            Port = 5432,
+            Username = "user",
+            PasswordEncrypted = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("pass")),
+            DatabaseName = "db",
+            CreatedById = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        db.Databases.Add(database);
+
+        var subscription = new Subscription
+        {
+            ProjectId = 1,
+            CreatedByUserId = Guid.NewGuid(),
+            DatabaseId = 3,
+            TelegramConnectionId = 4,
+            Name = "Report",
+            SqlText = "SELECT 1",
+            ScheduleType = SubscriptionScheduleType.IntervalMinutes,
+            IntervalMinutes = 10,
+            Timezone = "UTC",
+            IsEnabled = true,
+            DedupEnabled = true,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        db.Subscriptions.Add(subscription);
+        await db.SaveChangesAsync();
+
+        var result = await runner.RunAsync(subscription, false, CancellationToken.None);
+
+        Assert.Equal(SubscriptionRunStatus.Failed, result.Status);
+        Assert.Equal("130:TelegramSendFailed - blocked; 125:TelegramConnectionNotConnected - not connected", result.Error);
+    }
+
     private class FakeSubscriptionRunner : ISubscriptionRunner
     {
         public Task<SubscriptionRun> RunAsync(Subscription subscription, bool isTest, CancellationToken cancellationToken)
@@ -297,6 +349,23 @@ public class SubscriptionTests
         {
             FileCount++;
             return Task.CompletedTask;
+        }
+    }
+
+    private class ThrowingTelegramSender : ITelegramSender
+    {
+        public Task SendMessageAsync(long telegramConnectionId, string message, CancellationToken cancellationToken)
+        {
+            throw new CustomException(new List<CustomError>
+            {
+                new(ErrorCode.TelegramSendFailed, "blocked"),
+                new(ErrorCode.TelegramConnectionNotConnected, "not connected")
+            });
+        }
+
+        public Task SendFileAsync(long telegramConnectionId, string fileName, byte[] content, string caption, CancellationToken cancellationToken)
+        {
+            return SendMessageAsync(telegramConnectionId, caption, cancellationToken);
         }
     }
 }

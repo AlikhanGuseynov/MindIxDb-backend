@@ -9,11 +9,16 @@ public class TelegramWebhookHandler : ITelegramWebhookHandler
 
     private readonly AppDbContext _db;
     private readonly ITelegramProviderClient _telegram;
+    private readonly ITelegramConnectionBridge _bridge;
 
-    public TelegramWebhookHandler(AppDbContext db, ITelegramProviderClient telegram)
+    public TelegramWebhookHandler(
+        AppDbContext db,
+        ITelegramProviderClient telegram,
+        ITelegramConnectionBridge bridge)
     {
         _db = db;
         _telegram = telegram;
+        _bridge = bridge;
     }
 
     public async Task HandleUpdateAsync(TelegramWebhookUpdateDto update, CancellationToken ct = default)
@@ -93,6 +98,8 @@ public class TelegramWebhookHandler : ITelegramWebhookHandler
         }
 
         await _db.SaveChangesAsync(ct);
+
+        await _bridge.SyncFromIntegrationAsync(connection.ProjectId, connection.Id, ct);
     }
 
     private static bool TryGetStartCode(

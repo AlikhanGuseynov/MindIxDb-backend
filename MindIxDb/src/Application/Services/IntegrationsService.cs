@@ -14,6 +14,7 @@ public class IntegrationsService : IIntegrationsService
     private readonly IAccessGuard _accessGuard;
     private readonly IHashIdEncoder _hash;
     private readonly ITelegramProviderClient _telegram;
+    private readonly ITelegramConnectionBridge _bridge;
     private readonly IConfiguration _configuration;
 
     public IntegrationsService(
@@ -21,12 +22,14 @@ public class IntegrationsService : IIntegrationsService
         IAccessGuard accessGuard,
         IHashIdEncoder hash,
         ITelegramProviderClient telegram,
+        ITelegramConnectionBridge bridge,
         IConfiguration configuration)
     {
         _db = db;
         _accessGuard = accessGuard;
         _hash = hash;
         _telegram = telegram;
+        _bridge = bridge;
         _configuration = configuration;
     }
 
@@ -107,6 +110,8 @@ public class IntegrationsService : IIntegrationsService
         connection.DisplayName = name.Trim();
         connection.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        if (connection.Provider == IntegrationProvider.Telegram)
+            await _bridge.SyncFromIntegrationAsync(projectId, connection.Id);
         return MapConnection(connection);
     }
 
@@ -133,6 +138,8 @@ public class IntegrationsService : IIntegrationsService
         }
 
         await _db.SaveChangesAsync();
+        if (connection.Provider == IntegrationProvider.Telegram)
+            await _bridge.SyncFromIntegrationAsync(projectId, connection.Id);
         return MapConnection(connection);
     }
 
@@ -140,6 +147,14 @@ public class IntegrationsService : IIntegrationsService
     {
         await _accessGuard.EnsureProjectAccess(projectId, userId);
         var connection = await GetConnectionAsync(projectId, userId, connectionId);
+        if (connection.Provider == IntegrationProvider.Telegram)
+        {
+            connection.IsEnabled = false;
+            connection.Status = IntegrationConnectionStatus.Disabled;
+            connection.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+            await _bridge.SyncFromIntegrationAsync(projectId, connection.Id);
+        }
         _db.IntegrationConnections.Remove(connection);
         await _db.SaveChangesAsync();
     }
@@ -167,6 +182,8 @@ public class IntegrationsService : IIntegrationsService
             connection.LastTestedAt = now;
             connection.UpdatedAt = now;
             await _db.SaveChangesAsync(ct);
+            if (connection.Provider == IntegrationProvider.Telegram)
+                await _bridge.SyncFromIntegrationAsync(projectId, connection.Id, ct);
             return MapConnection(connection);
         }
         catch (CustomException ex)
@@ -176,6 +193,8 @@ public class IntegrationsService : IIntegrationsService
             connection.LastTestedAt = now;
             connection.UpdatedAt = now;
             await _db.SaveChangesAsync(ct);
+            if (connection.Provider == IntegrationProvider.Telegram)
+                await _bridge.SyncFromIntegrationAsync(projectId, connection.Id, ct);
             throw;
         }
     }

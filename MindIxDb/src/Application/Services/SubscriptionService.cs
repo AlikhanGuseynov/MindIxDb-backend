@@ -111,6 +111,8 @@ public class SubscriptionService : ISubscriptionService
         if (!connection.IsConnected)
             throw new CustomException(ErrorCode.TelegramConnectionNotConnected);
 
+        await EnsureIntegrationConnectionScopeAsync(connection, projectId);
+
         var now = DateTime.UtcNow;
         var subscription = new Subscription
         {
@@ -170,6 +172,8 @@ public class SubscriptionService : ISubscriptionService
 
         if (!connection.IsConnected)
             throw new CustomException(ErrorCode.TelegramConnectionNotConnected);
+
+        await EnsureIntegrationConnectionScopeAsync(connection, projectId);
 
         subscription.Name = dto.Name.Trim();
         subscription.SqlText = dto.SqlText.Trim();
@@ -424,5 +428,18 @@ public class SubscriptionService : ISubscriptionService
             return DefaultTimezone;
 
         return timezone.Trim();
+    }
+
+    private async Task EnsureIntegrationConnectionScopeAsync(TelegramConnection connection, long projectId)
+    {
+        if (!connection.IntegrationConnectionId.HasValue)
+            return;
+
+        var exists = await _db.IntegrationConnections
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == connection.IntegrationConnectionId.Value && c.ProjectId == projectId);
+
+        if (!exists)
+            throw new CustomException(ErrorCode.Forbidden);
     }
 }

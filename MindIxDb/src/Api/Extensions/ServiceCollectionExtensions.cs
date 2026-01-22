@@ -41,6 +41,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IBoardWidgetService, BoardWidgetService>();
         services.AddScoped<IIntegrationsService, IntegrationsService>();
+        services.AddScoped<ITelegramConnectionBridge, TelegramConnectionBridge>();
+        services.AddScoped<ITelegramConnectionService, TelegramConnectionService>();
         services.AddScoped<ITelegramWebhookHandler, TelegramWebhookHandler>();
         services.AddScoped<ITelegramProviderClient, TelegramProviderClient>();
         services.AddScoped<SqlExecutorFactory>();
