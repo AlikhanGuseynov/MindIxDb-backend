@@ -82,6 +82,29 @@ public class IntegrationsController : ControllerBase
     }
 }
 
+[Authorize]
+[ApiController]
+[Route("api/integrations")]
+public class UserIntegrationsController : ControllerBase
+{
+    private readonly IIntegrationsService _service;
+    private readonly IUserService _userService;
+
+    public UserIntegrationsController(IIntegrationsService service, IUserService userService)
+    {
+        _service = service;
+        _userService = userService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<IntegrationConnectionWithContextResDto>>> GetAllUserConnections()
+    {
+        var userId = _userService.GetCurrentUserId();
+        var result = await _service.GetAllUserConnectionsAsync(userId);
+        return Ok(result);
+    }
+}
+
 [ApiController]
 [Route("api/integrations/telegram")]
 public class TelegramIntegrationsController : ControllerBase

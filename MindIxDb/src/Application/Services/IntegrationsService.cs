@@ -72,6 +72,25 @@ public class IntegrationsService : IIntegrationsService
         return connections.Select(MapConnection).ToList();
     }
 
+    public async Task<IReadOnlyList<IntegrationConnectionWithContextResDto>> GetAllUserConnectionsAsync(Guid userId)
+    {
+        var userProjectIds = await _db.ProjectMembers
+            .AsNoTracking()
+            .Where(pm => pm.UserId == userId)
+            .Select(pm => pm.ProjectId)
+            .ToListAsync();
+
+        var connections = await _db.IntegrationConnections
+            .AsNoTracking()
+            .Include(c => c.Project)
+            .ThenInclude(p => p.Organization)
+            .Where(c => userProjectIds.Contains(c.ProjectId) && c.CreatedByUserId == userId)
+            .OrderByDescending(c => c.CreatedAt)
+            .ToListAsync();
+
+        return connections.Select(MapConnectionWithContext).ToList();
+    }
+
     public async Task<IntegrationConnectionResDto> RenameConnectionAsync(
         long projectId,
         Guid userId,
@@ -215,6 +234,25 @@ public class IntegrationsService : IIntegrationsService
             LastTestedAt = connection.LastTestedAt,
             LastError = connection.LastError,
             CreatedAt = connection.CreatedAt
+        };
+    }
+
+    private IntegrationConnectionWithContextResDto MapConnectionWithContext(IntegrationConnection connection)
+    {
+        return new IntegrationConnectionWithContextResDto
+        {
+            Id = _hash.Encode(connection.Id),
+            Provider = connection.Provider,
+            DisplayName = connection.DisplayName,
+            Status = connection.Status,
+            IsEnabled = connection.IsEnabled,
+            LastTestedAt = connection.LastTestedAt,
+            LastError = connection.LastError,
+            CreatedAt = connection.CreatedAt,
+            ProjectId = _hash.Encode(connection.ProjectId),
+            ProjectName = connection.Project.Name,
+            OrganizationId = _hash.Encode(connection.Project.OrganizationId),
+            OrganizationName = connection.Project.Organization.Name
         };
     }
 }

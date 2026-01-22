@@ -13,4 +13,7 @@ public class IntegrationConnection
     public string? LastError { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    // Навигационные свойства
+    public Project Project { get; set; } = default!;
 }
