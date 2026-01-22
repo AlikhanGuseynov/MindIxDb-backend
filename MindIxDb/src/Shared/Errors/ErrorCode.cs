@@ -26,11 +26,10 @@
     BoardPublicLinkDisabled = 122,
     SubscriptionNotFound = 123,
     TelegramConnectionNotFound = 124,
-    TelegramConnectionNotConnected = 125
-    BoardPublicLinkDisabled = 122,
-    IntegrationSessionNotFound = 123,
-    IntegrationInvalidCode = 124,
-    IntegrationSessionExpired = 125,
-    IntegrationConnectionNotFound = 126,
-    TelegramSendFailed = 127
+    TelegramConnectionNotConnected = 125,
+    IntegrationSessionNotFound = 126,
+    IntegrationInvalidCode = 127,
+    IntegrationSessionExpired = 128,
+    IntegrationConnectionNotFound = 129,
+    TelegramSendFailed = 130
 }
