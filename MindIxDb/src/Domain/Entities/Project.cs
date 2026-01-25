@@ -6,6 +6,8 @@ public class Project
     public string Name { get; set; } = default!;
     public string? Description { get; set; }
     public long OrganizationId { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAt { get; set; }
 
     // Навигационные свойства
     public Organization Organization { get; set; } = default!;

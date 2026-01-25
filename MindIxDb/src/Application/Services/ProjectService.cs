@@ -96,7 +96,8 @@ public class ProjectService : IProjectService
         var project = await _projectRepository.GetByIdAsync(id)
                       ?? throw new CustomException(ErrorCode.ProjectNotFound);
 
-        _projectRepository.Remove(project);
+        project.IsDeleted = true;
+        project.DeletedAt = DateTime.UtcNow;
         await _projectRepository.SaveChangesAsync();
     }
 }

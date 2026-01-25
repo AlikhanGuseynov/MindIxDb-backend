@@ -26,6 +26,12 @@ public class AccessGuard : IAccessGuard
 
     public async Task EnsureProjectAccess(long projectId, Guid userId)
     {
+        var projectExists = await _context.Projects
+            .AnyAsync(p => p.Id == projectId);
+
+        if (!projectExists)
+            throw new CustomException(ErrorCode.ProjectNotFound);
+
         var exists = await _context.ProjectMembers
             .AnyAsync(pm => pm.ProjectId == projectId && pm.UserId == userId);
 
@@ -35,6 +41,12 @@ public class AccessGuard : IAccessGuard
 
     public async Task EnsureProjectOwner(long projectId, Guid userId)
     {
+        var projectExists = await _context.Projects
+            .AnyAsync(p => p.Id == projectId);
+
+        if (!projectExists)
+            throw new CustomException(ErrorCode.ProjectNotFound);
+
         var member = await _context.ProjectMembers
             .FirstOrDefaultAsync(pm => pm.ProjectId == projectId && pm.UserId == userId);
 

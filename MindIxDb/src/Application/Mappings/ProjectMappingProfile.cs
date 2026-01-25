@@ -24,7 +24,7 @@ public class ProjectMappingProfile : Profile
             .ForMember(dest => dest.Surname,
                 opt => opt.MapFrom(src => src.User.Surname))
             .ForMember(dest => dest.AvatarUrl,
-                opt => opt.MapFrom(src => src.User.AvatarUrl))
+                opt => opt.MapFrom<AvatarUrlResolver>())
             .ForMember(dest => dest.Role,
                 opt => opt.MapFrom(src => src.Role.ToString()));
     }

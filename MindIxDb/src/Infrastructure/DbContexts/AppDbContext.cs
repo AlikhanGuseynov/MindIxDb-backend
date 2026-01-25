@@ -92,6 +92,16 @@ public class AppDbContext : DbContext
             .WithMany() // можно без User.ProjectMembers, если оно тебе не нужно
             .HasForeignKey(pm => pm.UserId);
 
+        modelBuilder.Entity<Project>()
+            .Property(p => p.IsDeleted)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<Project>()
+            .HasQueryFilter(p => !p.IsDeleted);
+
+        modelBuilder.Entity<ProjectMember>()
+            .HasQueryFilter(pm => !pm.Project.IsDeleted);
+
         modelBuilder.Entity<Database>()
             .HasOne(d => d.Project)
             .WithMany() // Без Project.Databases
