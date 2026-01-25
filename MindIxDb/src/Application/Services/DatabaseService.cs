@@ -105,7 +105,7 @@ public class DatabaseService : IDatabaseService
 
         await CreateInitialSchemaVersionAsync(db, userId);
 
-        return ToDto(db, schema.Count); // ToDto должен мапить и таблицы
+        return ToDto(db, schema.Count, 0); // ToDto должен мапить и таблицы
     }
 
 
@@ -124,6 +124,11 @@ public class DatabaseService : IDatabaseService
             .GroupBy(t => t.DatabaseId)
             .Select(g => new { DatabaseId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.DatabaseId, x => x.Count);
+        var subscriptionCounts = await _dbContext.Subscriptions
+            .Where(s => dbIds.Contains(s.DatabaseId))
+            .GroupBy(s => s.DatabaseId)
+            .Select(g => new { DatabaseId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.DatabaseId, x => x.Count);
         return list.Select(db => new DatabaseResDto
         {
             Id = _hash.Encode(db.Id),
@@ -131,7 +136,8 @@ public class DatabaseService : IDatabaseService
             Type = db.Type,
             SavedScriptsCount = savedScriptsCount,
             SchemaUpdatedAt = db.CreatedAt,
-            TablesCount = tableCounts.GetValueOrDefault(db.Id)
+            TablesCount = tableCounts.GetValueOrDefault(db.Id),
+            SubscriptionsCount = subscriptionCounts.GetValueOrDefault(db.Id)
         });
     }
 
@@ -140,7 +146,8 @@ public class DatabaseService : IDatabaseService
         await _accessGuard.EnsureProjectAccess(projectId, userId);
         var db = await _repo.GetByIdAsync(databaseId) ?? throw new CustomException(ErrorCode.DatabaseNotFound);
         var tablesCount = await _tableRepo.Query().CountAsync(t => t.DatabaseId == databaseId);
-        return ToDto(db, tablesCount);
+        var subscriptionsCount = await _dbContext.Subscriptions.CountAsync(s => s.DatabaseId == databaseId);
+        return ToDto(db, tablesCount, subscriptionsCount);
     }
 
     public async Task UpdateAsync(long projectId, long databaseId, UpdateDatabaseReqDto dto, Guid userId)
@@ -301,7 +308,7 @@ public class DatabaseService : IDatabaseService
     }
 
 
-    private DatabaseResDto ToDto(Database db, int tablesCount)
+    private DatabaseResDto ToDto(Database db, int tablesCount, int subscriptionsCount)
     {
         return new DatabaseResDto
         {
@@ -309,7 +316,8 @@ public class DatabaseService : IDatabaseService
             Name = db.Name,
             Type = db.Type,
             SchemaUpdatedAt = db.CreatedAt,
-            TablesCount = tablesCount
+            TablesCount = tablesCount,
+            SubscriptionsCount = subscriptionsCount
         };
     }
 

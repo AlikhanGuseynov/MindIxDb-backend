@@ -6,4 +6,5 @@ public class DatabaseResDto
     public int SavedScriptsCount { get; set; }
     public DateTime SchemaUpdatedAt { get; set; }
     public int TablesCount { get; set; }
+    public int SubscriptionsCount { get; set; }
 }
