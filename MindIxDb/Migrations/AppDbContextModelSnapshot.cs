@@ -162,6 +162,26 @@ namespace MindIxDb.Migrations
                     b.ToTable("Chats");
                 });
 
+            modelBuilder.Entity("ChatSummary", b =>
+                {
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SummaryText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpToMessageCreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ChatId");
+
+                    b.ToTable("chat_summaries");
+                });
+
             modelBuilder.Entity("Column", b =>
                 {
                     b.Property<long>("Id")
@@ -1363,6 +1383,17 @@ namespace MindIxDb.Migrations
                     b.Navigation("Owner");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("ChatSummary", b =>
+                {
+                    b.HasOne("Chat", "Chat")
+                        .WithOne()
+                        .HasForeignKey("ChatSummary", "ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Chat");
                 });
 
             modelBuilder.Entity("Column", b =>

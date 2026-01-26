@@ -58,8 +58,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
         services.AddAutoMapper(typeof(ProjectMappingProfile));
         services.AddHttpContextAccessor();
-        services.AddScoped<AiProviderFactory>();
+        services.AddScoped<IAiProviderFactory, AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
+        services.AddScoped<IChatSummaryService, ChatSummaryService>();
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();

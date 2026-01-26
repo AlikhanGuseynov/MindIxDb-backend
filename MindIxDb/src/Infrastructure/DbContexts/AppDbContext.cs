@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
     public DbSet<Table> Tables { get; set; }
 
     public DbSet<Chat> Chats => Set<Chat>();
+    public DbSet<ChatSummary> ChatSummaries => Set<ChatSummary>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -128,6 +129,18 @@ public class AppDbContext : DbContext
             .HasOne(c => c.Owner)
             .WithMany()
             .HasForeignKey(c => c.OwnerId);
+
+        modelBuilder.Entity<ChatSummary>(b =>
+        {
+            b.ToTable("chat_summaries");
+            b.HasKey(x => x.ChatId);
+            b.Property(x => x.SummaryText).IsRequired();
+            b.Property(x => x.UpdatedAtUtc).IsRequired();
+            b.HasOne(x => x.Chat)
+                .WithOne()
+                .HasForeignKey<ChatSummary>(x => x.ChatId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<SharedChatAccess>()
             .HasKey(x => new { x.ChatId, x.UserId });

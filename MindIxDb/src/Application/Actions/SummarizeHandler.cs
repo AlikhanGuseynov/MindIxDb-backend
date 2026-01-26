@@ -3,9 +3,9 @@ using MindIxDb.Application.Orchestration;
 
 public sealed class SummarizeHandler : IActionHandler
 {
-    private readonly AiProviderFactory _ai;
+    private readonly IAiProviderFactory _ai;
 
-    public SummarizeHandler(AiProviderFactory ai)
+    public SummarizeHandler(IAiProviderFactory ai)
     {
         _ai = ai;
     }
@@ -22,7 +22,12 @@ public sealed class SummarizeHandler : IActionHandler
 
         var provider = _ai.GetProvider(AiModel.Gpt41Mini);
         var prompt = "Собери финальный ответ для пользователя по этим частям (кратко, цифры и выводы, без воды):\n" +
-                     JsonSerializer.Serialize(picked.Select(p => new { p!.Type, p.Text, p.Data }));
+                     JsonSerializer.Serialize(picked.Select(p => new
+                     {
+                         p!.Type,
+                         p.Text,
+                         Data = TableDataCompactor.CompactForAi(p.Data)
+                     }));
 
         var text = await provider.GenerateAnswerAsync(prompt);
         return new StepResult(step.Id, Type, text);

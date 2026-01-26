@@ -10,7 +10,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
 {
     private const int TablePreviewLimit = 30;
 
-    private readonly AiProviderFactory _aiFactory;
+    private readonly IAiProviderFactory _aiFactory;
+    private readonly IChatSummaryService _chatSummaryService;
     private readonly Guid _botUserId;
     private readonly IConfiguration _config;
     private readonly AppDbContext _db;
@@ -22,10 +23,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
     public ChatMessageProcessor(
         AppDbContext db,
         IHubContext<ChatHub> hub,
-        AiProviderFactory aiFactory,
+        IAiProviderFactory aiFactory,
         IPromptBuilder promptBuilder,
         IConfiguration config,
         ISqlExecutor sqlExecutor,
+        IChatSummaryService chatSummaryService,
         IEnumerable<IActionHandler> handlers)
     {
         _db = db;
@@ -35,6 +37,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _config = config;
         _botUserId = Guid.Parse(config["System:BotUserId"]!);
         _sqlExecutor = sqlExecutor;
+        _chatSummaryService = chatSummaryService;
         _handlers = handlers;
     }
 
@@ -91,7 +94,16 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var intro = _promptBuilder.BuildIntro();
             var schema = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
             var rules = "Только SELECT; всегда LIMIT; JSON строго по схеме;";
-            var prompt = _promptBuilder.BuildOrchestrationPrompt(userMessage.Question!, intro, schema, rules);
+            var summaryWindow = _config.GetValue("Chat:SummaryRecentWindow", 12);
+            var chatSummary =
+                await _chatSummaryService.EnsureUpToDateAsync(userMessage.ChatId, summaryWindow, CancellationToken.None);
+            var prompt = _promptBuilder.BuildOrchestrationPrompt(
+                userMessage.Question!,
+                intro,
+                schema,
+                rules,
+                chatSummary
+            );
 
             var raw = await ai.GenerateAnswerAsync(prompt);
             botMessage.AiAnswer = raw;

@@ -77,17 +77,28 @@ public class PromptBuilder : IPromptBuilder
                   """;
     }
 
-    public string BuildOrchestrationPrompt(string userQuestion, string intro, string schema, string rules)
+    public string BuildOrchestrationPrompt(string userQuestion, string intro, string schema, string rules, string? chatSummaryText)
     {
+        var summaryBlock = string.IsNullOrWhiteSpace(chatSummaryText)
+            ? string.Empty
+            : $$$"""
+                 -- DIALOG CONTEXT --
+                 Контекст диалога (кратко):
+                 {{{chatSummaryText}}}
+
+                 """;
+
         return $$$"""
 
         {{{intro}}}
         
+        -- RULES --
+        {{{rules}}}
+
         -- PROJECT SCHEMA --
         {{{schema}}}
 
-        -- RULES --
-        {{{rules}}}
+        {{{summaryBlock}}}
 
         СФОРМИРУЙ СТРОГИЙ JSON БЕЗ ТЕКСТА ВНЕ JSON ПО СХЕМЕ.
 Схема — это список шагов (actions), которые нужно выполнить, чтобы ответить на вопрос пользователя. Каждый шаг описывает тип действия и аргументы для него.

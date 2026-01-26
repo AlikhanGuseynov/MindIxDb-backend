@@ -2,9 +2,9 @@ using MindIxDb.Application.Orchestration;
 
 public sealed class AnswerHandler : IActionHandler
 {
-    private readonly AiProviderFactory _ai;
+    private readonly IAiProviderFactory _ai;
 
-    public AnswerHandler(AiProviderFactory ai)
+    public AnswerHandler(IAiProviderFactory ai)
     {
         _ai = ai;
     }

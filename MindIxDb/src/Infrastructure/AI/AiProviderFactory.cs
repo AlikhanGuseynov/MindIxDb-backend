@@ -1,4 +1,4 @@
-public class AiProviderFactory
+public class AiProviderFactory : IAiProviderFactory
 {
     private readonly IServiceProvider _sp;
 

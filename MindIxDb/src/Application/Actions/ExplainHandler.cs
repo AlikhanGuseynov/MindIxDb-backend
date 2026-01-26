@@ -3,9 +3,9 @@ using MindIxDb.Application.Orchestration;
 
 public sealed class ExplainHandler : IActionHandler
 {
-    private readonly AiProviderFactory _ai;
+    private readonly IAiProviderFactory _ai;
 
-    public ExplainHandler(AiProviderFactory ai)
+    public ExplainHandler(IAiProviderFactory ai)
     {
         _ai = ai;
     }
@@ -20,7 +20,8 @@ public sealed class ExplainHandler : IActionHandler
 
         var provider = _ai.GetProvider(AiModel.Gpt41Mini);
         var prompt =
-            $"Кратко, по делу, бизнес‑языком объясни результат запроса:\n{JsonSerializer.Serialize(source.Data)}";
+            $"Кратко, по делу, бизнес‑языком объясни результат запроса:\n" +
+            $"{JsonSerializer.Serialize(TableDataCompactor.CompactForAi(source.Data))}";
         var text = await provider.GenerateAnswerAsync(prompt);
 
         return new StepResult(step.Id, Type, text);
