@@ -10,6 +10,7 @@ public class OrganizationService : IOrganizationService
     private readonly IGenericRepository<OrganizationMember> _orgMemberRepo;
     private readonly IGenericRepository<Organization> _repo;
     private readonly IUserRepository _users;
+    private readonly string? _baseUrl;
 
 
     public OrganizationService(
@@ -17,7 +18,8 @@ public class OrganizationService : IOrganizationService
         IGenericRepository<OrganizationMember> orgMemberRepo,
         IAccessGuard accessGuard,
         IHashIdEncoder hashId,
-        IUserRepository users
+        IUserRepository users,
+        IConfiguration configuration
     )
     {
         _repo = repo;
@@ -25,6 +27,7 @@ public class OrganizationService : IOrganizationService
         _accessGuard = accessGuard;
         _hashId = hashId;
         _users = users;
+        _baseUrl = configuration["System:BaseUrl"]?.TrimEnd('/');
     }
 
     public async Task<OrganizationResDto> CreateAsync(OrganizationReqDto dto, Guid userId)
@@ -71,7 +74,7 @@ public class OrganizationService : IOrganizationService
                     UserId = user.Id,
                     Name = user.Name,
                     Surname = user.Surname,
-                    AvatarUrl = user.AvatarUrl,
+                    AvatarUrl = ToAbsoluteUrl(user.AvatarUrl),
                     Role = UserRole.Admin.ToString()
                 }
             }
@@ -98,7 +101,7 @@ public class OrganizationService : IOrganizationService
                 UserId = m.User.Id,
                 Name = m.User.Name,
                 Surname = m.User.Surname,
-                AvatarUrl = m.User.AvatarUrl,
+                AvatarUrl = ToAbsoluteUrl(m.User.AvatarUrl),
                 Role = m.Role.ToString()
             }).ToList()
         };
@@ -118,14 +121,22 @@ public class OrganizationService : IOrganizationService
                 Description = o.Description,
                 Members = o.Members.Select(m => new OrganizationMemberResDto
                 {
-                    UserId = m.User.Id,
-                    Name = m.User.Name,
-                    Surname = m.User.Surname,
-                    AvatarUrl = m.User.AvatarUrl,
-                    Role = m.Role.ToString()
-                }).ToList()
+                UserId = m.User.Id,
+                Name = m.User.Name,
+                Surname = m.User.Surname,
+                AvatarUrl = m.User.AvatarUrl,
+                Role = m.Role.ToString()
+            }).ToList()
             })
             .ToListAsync();
+
+        foreach (var organization in organizations)
+        {
+            foreach (var member in organization.Members)
+            {
+                member.AvatarUrl = ToAbsoluteUrl(member.AvatarUrl);
+            }
+        }
 
         return organizations;
     }
@@ -156,5 +167,20 @@ public class OrganizationService : IOrganizationService
 
         _repo.Remove(org);
         await _repo.SaveChangesAsync();
+    }
+
+    private string? ToAbsoluteUrl(string? avatarUrl)
+    {
+        if (string.IsNullOrWhiteSpace(avatarUrl))
+            return null;
+
+        if (Uri.TryCreate(avatarUrl, UriKind.Absolute, out var absolute))
+            return absolute.ToString();
+
+        if (string.IsNullOrWhiteSpace(_baseUrl))
+            return avatarUrl;
+
+        var relative = avatarUrl.StartsWith("/") ? avatarUrl : "/" + avatarUrl;
+        return _baseUrl + relative;
     }
 }

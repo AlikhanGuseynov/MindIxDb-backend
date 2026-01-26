@@ -51,6 +51,28 @@ public class ChatsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("by-organization/{orgId}")]
+    public async Task<IActionResult> GetByOrganization(
+        string orgId,
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 20,
+        [FromQuery] string? projectId = null,
+        [FromQuery] string? databaseId = null)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var organizationId = _hashId.Decode(orgId);
+        var decodedProjectId = string.IsNullOrWhiteSpace(projectId) ? (long?)null : _hashId.Decode(projectId);
+        var decodedDatabaseId = string.IsNullOrWhiteSpace(databaseId) ? (long?)null : _hashId.Decode(databaseId);
+        var result = await _chatService.GetByOrganizationForUserAsync(
+            organizationId,
+            userId,
+            page,
+            limit,
+            decodedProjectId,
+            decodedDatabaseId);
+        return Ok(result);
+    }
+
     [HttpPost("{chatId}/messages")]
     public async Task<IActionResult> CreateMessage(string chatId, [FromBody] CreateMessageReqDto dto)
     {
