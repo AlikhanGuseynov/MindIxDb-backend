@@ -42,8 +42,6 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing =>
     {
         tracing
-            .AddAspNetCoreInstrumentation()
-            .AddHttpClientInstrumentation()
             .AddSource(LangfuseTracing.ActivitySourceName);
 
         var options = langfuseConfig.GetSection("Langfuse").Get<LangfuseOptions>() ?? new LangfuseOptions();
@@ -53,7 +51,7 @@ builder.Services.AddOpenTelemetry()
             tracing.AddOtlpExporter(exporter =>
             {
                 exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
-                exporter.Endpoint = new Uri($"{options.Host.TrimEnd('/')}/api/public/otel");
+                exporter.Endpoint = new Uri($"{options.Host.TrimEnd('/')}/api/public/otel/v1/traces");
                 exporter.Headers = $"Authorization=Basic {authValue}";
             });
         }

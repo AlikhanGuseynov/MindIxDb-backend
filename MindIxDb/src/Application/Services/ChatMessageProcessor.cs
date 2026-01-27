@@ -48,16 +48,13 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
     {
-        using var activity = _tracing.StartChatMessageActivity();
+        using var activity = _tracing.StartSessionActivity();
         if (activity != null)
         {
-            activity.SetTag("user.id", senderId.ToString());
+            activity.SetTag("session.id", chatId);
             activity.SetTag("chat.id", chatId);
-            activity.SetTag("message.length", text?.Length ?? 0);
-            if (_tracing.EffectiveLogPayloads)
-            {
-                activity.SetTag("input.text", text);
-            }
+            activity.SetTag("user.id", senderId.ToString());
+            activity.SetTag("session.type", "chat");
         }
 
         var userMessage = await SaveUserMessageAsync(chatId, senderId, text);

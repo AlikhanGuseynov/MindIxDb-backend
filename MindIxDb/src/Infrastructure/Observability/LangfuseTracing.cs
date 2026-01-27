@@ -9,6 +9,7 @@ public sealed class LangfuseTracing
 {
     public const string ActivitySourceName = "MindIxDb.AI";
     private static readonly ActivitySource Source = new(ActivitySourceName);
+    private static readonly AsyncLocal<int> StepCounter = new();
     private readonly bool _effectiveLogPayloads;
 
     public LangfuseTracing(IOptions<LangfuseOptions> options, IWebHostEnvironment environment)
@@ -19,14 +20,18 @@ public sealed class LangfuseTracing
 
     public bool EffectiveLogPayloads => _effectiveLogPayloads;
 
-    public Activity? StartChatMessageActivity()
+    public Activity? StartSessionActivity()
     {
-        return Source.StartActivity("chat.message", ActivityKind.Internal);
+        StepCounter.Value = 0;
+        return Source.StartActivity("ai.session", ActivityKind.Internal);
     }
 
     public Activity? StartLlmCallActivity()
     {
-        return Source.StartActivity("llm.call", ActivityKind.Client);
+        var step = ++StepCounter.Value;
+        var activity = Source.StartActivity("llm.call", ActivityKind.Internal);
+        activity?.SetTag("llm.step", step);
+        return activity;
     }
 
     public Activity? StartDiagnosticActivity(string name)
