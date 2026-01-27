@@ -28,6 +28,10 @@ builder.Services.AddHostedService<SubscriptionSchedulerWorker>();
 builder.Services.AddHttpClient();
 builder.Services.Configure<LangfuseOptions>(langfuseConfig.GetSection("Langfuse"));
 builder.Services.AddSingleton<LangfuseTracing>();
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddHostedService<LangfuseDiagnosticsHostedService>();
+}
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("MindIxDb.Backend"))
     .WithTracing(tracing =>
@@ -96,6 +100,23 @@ builder.Services.AddSignalR();
 
 var app = builder.Build();
 await BotUserSeeder.EnsureBotUserExistsAsync(app.Services);
+var optionsSnapshot = langfuseConfig.GetSection("Langfuse").Get<LangfuseOptions>() ?? new LangfuseOptions();
+var hasCredentials = optionsSnapshot.HasCredentials();
+var exporterEnabled = optionsSnapshot.Enabled && hasCredentials && !string.IsNullOrWhiteSpace(optionsSnapshot.Host);
+var exporterReason = exporterEnabled
+    ? "enabled"
+    : optionsSnapshot.Enabled
+        ? hasCredentials
+            ? "disabled: missing host"
+            : "disabled: missing keys"
+        : "disabled: Langfuse.Enabled=false";
+app.Logger.LogInformation(
+    "Langfuse startup: Environment={Environment} Enabled={Enabled} Host={Host} HasCredentials={HasCredentials} Exporter={ExporterState}",
+    app.Environment.EnvironmentName,
+    optionsSnapshot.Enabled,
+    optionsSnapshot.Host,
+    hasCredentials,
+    exporterReason);
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseSwagger();
 app.UseSwaggerUI(c =>

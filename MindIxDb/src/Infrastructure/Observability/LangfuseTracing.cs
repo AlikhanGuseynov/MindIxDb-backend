@@ -29,6 +29,11 @@ public sealed class LangfuseTracing
         return Source.StartActivity("llm.call", ActivityKind.Client);
     }
 
+    public Activity? StartDiagnosticActivity(string name)
+    {
+        return Source.StartActivity(name, ActivityKind.Internal);
+    }
+
     public string ComputeSha256(string input)
     {
         if (string.IsNullOrEmpty(input))
