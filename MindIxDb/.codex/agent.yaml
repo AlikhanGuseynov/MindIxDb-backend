@@ -23,16 +23,44 @@ context:
     root_structure: |
       MindIxDb
       |-MindIxDb
+      | |-Migrations
+      | | |-20250616181504_InitialCreate.cs
+      | | |-20250616181504_InitialCreate.Designer.cs
+      | | |-20250702120000_AddSavedScripts.cs
+      | | |-20250702120000_AddSavedScripts.Designer.cs
+      | | |-20250702121500_AddSavedScriptOverviewIndexes.cs
+      | | |-20250702121500_AddSavedScriptOverviewIndexes.Designer.cs
+      | | |-20250703120000_AddSchemaRevisions.cs
+      | | |-20250703120000_AddSchemaRevisions.Designer.cs
+      | | |-20250708120000_AddIntegrations.cs
+      | | |-20250708120000_AddIntegrations.Designer.cs
+      | | |-20250710120000_AddSubscriptions.cs
+      | | |-20250710120000_AddSubscriptions.Designer.cs
+      | | |-20250715120000_AddTelegramConnectionIntegrationLink.cs
+      | | |-20250715120000_AddTelegramConnectionIntegrationLink.Designer.cs
+      | | |-20250718120000_AddChatSummaries.cs
+      | | |-20250718120000_AddChatSummaries.Designer.cs
+      | | \-AppDbContextModelSnapshot.cs
       | |-Properties
       | | \-launchSettings.json
+      | |-docs
+      | | \-chat-context-explained-for-nontechnical.md
       | |-src
       | | |-Api
       | | | |-Controllers
       | | | | |-AuthController.cs
+      | | | | |-BoardWidgetsController.cs
+      | | | | |-BoardsController.cs
       | | | | |-ChatsController.cs
+      | | | | |-IntegrationsController.cs
       | | | | |-OrganizationsController.cs
+      | | | | |-ProfileController.cs
       | | | | |-ProjectDatabasesController.cs
-      | | | | \-ProjectsController.cs
+      | | | | |-ProjectSubscriptionsController.cs
+      | | | | |-ProjectTelegramConnectionsController.cs
+      | | | | |-ProjectsController.cs
+      | | | | |-PublicBoardsController.cs
+      | | | | \-SavedScriptsController.cs
       | | | |-Extensions
       | | | | |-AiModelExtensions.cs
       | | | | |-ServiceCollectionExtensions.cs
@@ -45,6 +73,7 @@ context:
       | | |-Application
       | | | |-Actions
       | | | | |-AnswerHandler.cs
+      | | | | |-BuildChartHandler.cs
       | | | | |-ExecuteSqlHandler.cs
       | | | | |-ExplainHandler.cs
       | | | | \-SummarizeHandler.cs
@@ -53,9 +82,24 @@ context:
       | | | | | |-AuthResDto.cs
       | | | | | |-ForgotPasswordReqDto.cs
       | | | | | |-LoginReqDto.cs
+      | | | | | |-RefreshTokenReqDto.cs
       | | | | | |-RegisterReqDto.cs
       | | | | | \-UpdatePasswordReqDto.cs
+      | | | | |-Board
+      | | | | | |-BoardDetailsResDto.cs
+      | | | | | |-BoardResDto.cs
+      | | | | | |-BoardWidgetResDto.cs
+      | | | | | |-CreateBoardReqDto.cs
+      | | | | | |-CreateTextWidgetReqDto.cs
+      | | | | | |-PlaceWidgetReqDto.cs
+      | | | | | |-SendFromMessageReqDto.cs
+      | | | | | |-UpdateBoardPublicReqDto.cs
+      | | | | | |-UpdateBoardReqDto.cs
+      | | | | | |-UpdateLayoutBatchReqDto.cs
+      | | | | | |-UpdateLayoutItemReqDto.cs
+      | | | | | \-UpdateTextWidgetReqDto.cs
       | | | | |-Chat
+      | | | | | |-ChatResDto.cs
       | | | | | \-CreateChatReqDto.cs
       | | | | |-Common
       | | | | | \-PagedResult.cs
@@ -64,9 +108,30 @@ context:
       | | | | | |-ColumnSchemaForPromptDto.cs
       | | | | | |-DatabaseReqDto.cs
       | | | | | |-DatabaseResDto.cs
+      | | | | | |-SchemaRevision
+      | | | | | | |-AddColumnReferenceReqDto.cs
+      | | | | | | |-DraftChangeItemResDto.cs
+      | | | | | | |-LayoutDtos.cs
+      | | | | | | |-PublishSchemaReqDto.cs
+      | | | | | | |-ReferenceChangeDto.cs
+      | | | | | | |-RestoreDraftReqDto.cs
+      | | | | | | |-RestorePublishedReqDto.cs
+      | | | | | | |-SchemaChangeResDto.cs
+      | | | | | | |-SchemaForkDtos.cs
+      | | | | | | |-SchemaPublishedVersionResDto.cs
+      | | | | | | |-SchemaStateResDto.cs
+      | | | | | | |-UpdateDraftColumnReqDto.cs
+      | | | | | | \-UpdateDraftTableReqDto.cs
       | | | | | |-TableSchemaDto.cs
       | | | | | |-TableSchemaForPromptDto.cs
+      | | | | | |-TableUiDto.cs
       | | | | | \-UpdateDatabaseReqDto.cs
+      | | | | |-Integrations
+      | | | | | |-IntegrationConnectionResDto.cs
+      | | | | | |-IntegrationConnectionWithContextResDto.cs
+      | | | | | |-StartIntegrationConnectResDto.cs
+      | | | | | |-TelegramWebhookUpdateDto.cs
+      | | | | | \-UpdateIntegrationConnectionReqDto.cs
       | | | | |-Message
       | | | | | |-CreateMessageReqDto.cs
       | | | | | |-MessagePartResDto.cs
@@ -76,60 +141,129 @@ context:
       | | | | | |-OrganizationMemberResDto.cs
       | | | | | |-OrganizationReqDto.cs
       | | | | | \-OrganizationResDto.cs
-      | | | | \-Project
-      | | | |   |-CreateProjectReqDto.cs
-      | | | |   |-ProjectMemberResDto.cs
-      | | | |   \-ProjectResDto.cs
+      | | | | |-Profile
+      | | | | | |-GetMyProfileResDto.cs
+      | | | | | |-UpdateMyProfileReqDto.cs
+      | | | | | |-UpdateMyProfileResDto.cs
+      | | | | | |-UploadMyAvatarReqDto.cs
+      | | | | | \-UploadMyAvatarResDto.cs
+      | | | | |-Project
+      | | | | | |-CreateProjectReqDto.cs
+      | | | | | |-ProjectMemberResDto.cs
+      | | | | | \-ProjectResDto.cs
+      | | | | |-SavedScript
+      | | | | | |-CreateSavedScriptReqDto.cs
+      | | | | | |-CreateSavedScriptResDto.cs
+      | | | | | |-GetScriptsOverviewReqDto.cs
+      | | | | | |-GetScriptsOverviewResDto.cs
+      | | | | | |-RunSavedScriptReqDto.cs
+      | | | | | |-RunSavedScriptResDto.cs
+      | | | | | |-ScriptAccessRow.cs
+      | | | | | |-SearchSavedScriptsReqDto.cs
+      | | | | | |-SearchSavedScriptsResDto.cs
+      | | | | | |-ShareSavedScriptReqDto.cs
+      | | | | | |-ShareSavedScriptResDto.cs
+      | | | | | |-UpdateSavedScriptReqDto.cs
+      | | | | | \-UpdateSavedScriptResDto.cs
+      | | | | |-Subscription
+      | | | | | |-CreateSubscriptionFromMessageReqDto.cs
+      | | | | | |-CreateSubscriptionReqDto.cs
+      | | | | | |-SubscriptionResDto.cs
+      | | | | | |-SubscriptionRunResDto.cs
+      | | | | | |-SubscriptionSafeResDto.cs
+      | | | | | \-UpdateSubscriptionReqDto.cs
+      | | | | \-TelegramConnections
+      | | | |   \-TelegramConnectionResDto.cs
       | | | |-Interfaces
       | | | | |-IAccessGuard.cs
       | | | | |-IAuthService.cs
+      | | | | |-IBoardService.cs
+      | | | | |-IBoardWidgetService.cs
       | | | | |-IChatMessageProcessor.cs
       | | | | |-IChatService.cs
+      | | | | |-IChatSummaryService.cs
       | | | | |-IColumnRepository.cs
       | | | | |-IConnectionStringBuilder.cs
       | | | | |-IConnectionStringBuilderFactory.cs
       | | | | |-IDatabaseService.cs
       | | | | |-IGenericRepository.cs
       | | | | |-IHashIdEncoder.cs
+      | | | | |-IIntegrationsService.cs
       | | | | |-IMessageService.cs
       | | | | |-IOrganizationService.cs
       | | | | |-IPasswordEncryptor.cs
+      | | | | |-IProfileService.cs
       | | | | |-IProjectRepository.cs
       | | | | |-IProjectService.cs
       | | | | |-IPromptBuilder.cs
       | | | | |-IQueryEngine.cs
+      | | | | |-IRefreshTokenRepository.cs
       | | | | |-ISchemaReader.cs
       | | | | |-ISchemaReaderFactory.cs
+      | | | | |-ISchemaRevisionService.cs
+      | | | | |-IScriptRepository.cs
+      | | | | |-IScriptService.cs
       | | | | |-ISqlExecutor.cs
+      | | | | |-ISubscriptionClaimService.cs
+      | | | | |-ISubscriptionQueryExecutor.cs
+      | | | | |-ISubscriptionRunner.cs
+      | | | | |-ISubscriptionScheduleCalculator.cs
+      | | | | |-ISubscriptionService.cs
       | | | | |-ITableRepository.cs
+      | | | | |-ITelegramConnectionBridge.cs
+      | | | | |-ITelegramConnectionService.cs
+      | | | | |-ITelegramProviderClient.cs
+      | | | | |-ITelegramSender.cs
+      | | | | |-ITelegramWebhookHandler.cs
       | | | | |-ITokenService.cs
       | | | | |-IUserRepository.cs
       | | | | \-IUserService.cs
       | | | |-Mappings
+      | | | | |-AvatarUrlResolver.cs
       | | | | |-OrganizationIdHashResolver.cs
       | | | | |-ProjectIdHashResolver.cs
       | | | | \-ProjectMappingProfile.cs
       | | | |-Orchestration
       | | | | \-StepModels.cs
-      | | | \-Services
-      | | |   |-AccessGuard.cs
-      | | |   |-AuthService.cs
-      | | |   |-ChatMessageProcessor.cs
-      | | |   |-ChatService.cs
-      | | |   |-DatabaseService.cs
-      | | |   |-HashIdEncoder.cs
-      | | |   |-MessageService.cs
-      | | |   |-OrganizationService.cs
-      | | |   |-PasswordEncryptor.cs
-      | | |   |-ProjectService.cs
-      | | |   |-PromptBuilder.cs
-      | | |   |-TokenService.cs
-      | | |   \-UserService.cs
+      | | | |-Services
+      | | | | |-AccessGuard.cs
+      | | | | |-AuthService.cs
+      | | | | |-BoardService.cs
+      | | | | |-BoardWidgetService.cs
+      | | | | |-ChatMessageProcessor.cs
+      | | | | |-ChatService.cs
+      | | | | |-ChatSummaryService.cs
+      | | | | |-DatabaseService.cs
+      | | | | |-HashIdEncoder.cs
+      | | | | |-IntegrationsService.cs
+      | | | | |-MessageService.cs
+      | | | | |-OrganizationService.cs
+      | | | | |-PasswordEncryptor.cs
+      | | | | |-ProfileService.cs
+      | | | | |-ProjectService.cs
+      | | | | |-PromptBuilder.cs
+      | | | | |-SchemaDraftApplier.cs
+      | | | | |-SchemaRevisionService.cs
+      | | | | |-ScriptService.cs
+      | | | | |-SubscriptionScheduleCalculator.cs
+      | | | | |-SubscriptionService.cs
+      | | | | |-TelegramConnectionBridge.cs
+      | | | | |-TelegramConnectionService.cs
+      | | | | |-TelegramWebhookHandler.cs
+      | | | | |-TokenService.cs
+      | | | | \-UserService.cs
+      | | | \-Utils
+      | | |   \-TableDataCompactor.cs
       | | |-Domain
       | | | |-Entities
+      | | | | |-Board.cs
+      | | | | |-BoardWidget.cs
       | | | | |-Chat.cs
+      | | | | |-ChatSummary.cs
       | | | | |-Column.cs
       | | | | |-Database.cs
+      | | | | |-IntegrationConnectSession.cs
+      | | | | |-IntegrationConnection.cs
       | | | | |-Message.cs
       | | | | |-MessagePart.cs
       | | | | |-MessageStep.cs
@@ -137,18 +271,43 @@ context:
       | | | | |-OrganizationMember.cs
       | | | | |-Project.cs
       | | | | |-ProjectMember.cs
+      | | | | |-RefreshToken.cs
+      | | | | |-SavedScript.cs
+      | | | | |-SavedScriptResult.cs
+      | | | | |-SavedScriptShare.cs
+      | | | | |-SchemaChange.cs
+      | | | | |-SchemaEntityCheckpoint.cs
+      | | | | |-SchemaFork.cs
+      | | | | |-SchemaLayoutDraft.cs
+      | | | | |-SchemaLayoutPublished.cs
+      | | | | |-SchemaPublishedVersion.cs
       | | | | |-SharedChatAccess.cs
+      | | | | |-Subscription.cs
+      | | | | |-SubscriptionRun.cs
       | | | | |-Table.cs
       | | | | |-TableResult.cs
+      | | | | |-TelegramConnection.cs
       | | | | |-UpdateStatusDto.cs
       | | | | \-User.cs
       | | | |-Enums
       | | | | |-AiModel.cs
+      | | | | |-BoardWidgetType.cs
       | | | | |-ChatAccessType.cs
       | | | | |-ChatRole.cs
       | | | | |-DatabaseType.cs
+      | | | | |-IntegrationConnectSessionStatus.cs
+      | | | | |-IntegrationConnectionStatus.cs
+      | | | | |-IntegrationProvider.cs
       | | | | |-MessagePartType.cs
       | | | | |-MessageStatus.cs
+      | | | | |-SavedScriptAccessLevel.cs
+      | | | | |-SavedScriptVisibility.cs
+      | | | | |-SchemaChangeProperty.cs
+      | | | | |-SchemaChangeScope.cs
+      | | | | |-SchemaChangeTargetType.cs
+      | | | | |-SubscriptionRunSentAs.cs
+      | | | | |-SubscriptionRunStatus.cs
+      | | | | |-SubscriptionScheduleType.cs
       | | | | \-UserRole.cs
       | | | \-ValueObjects
       | | |   \-Email.cs
@@ -159,26 +318,40 @@ context:
       | | | | |-DeepSeekProvider.cs
       | | | | |-GeminiProvider.cs
       | | | | |-IAiProvider.cs
+      | | | | |-IAiProviderFactory.cs
       | | | | \-OpenAiProvider.cs
       | | | |-DbContexts
       | | | | \-AppDbContext.cs
+      | | | |-FileExport
+      | | | | \-CsvExporter.cs
+      | | | |-Integrations
+      | | | | |-TelegramProviderClient.cs
+      | | | | \-TelegramSender.cs
       | | | |-Repositories
       | | | | |-ColumnRepository.cs
       | | | | |-GenericRepository.cs
       | | | | |-ProjectRepository.cs
+      | | | | |-RefreshTokenRepository.cs
+      | | | | |-ScriptRepository.cs
       | | | | |-TableRepository.cs
       | | | | \-UserRepository.cs
       | | | |-Seed
       | | | | \-BotUserSeeder.cs
-      | | | \-SqlEngines
-      | | |   |-ConnectionStringBuilderFactory.cs
-      | | |   |-PostgresConnectionStringBuilder.cs
-      | | |   |-PostgresExecutor.cs
-      | | |   |-PostgresQueryEngine.cs
-      | | |   |-PostgresSchemaReader.cs
-      | | |   |-SchemaReaderFactory.cs
-      | | |   |-SqlExecutor.cs
-      | | |   \-SqlExecutorFactory.cs
+      | | | |-SqlEngines
+      | | | | |-ConnectionStringBuilderFactory.cs
+      | | | | |-MySqlExecutor.cs
+      | | | | |-PostgresConnectionStringBuilder.cs
+      | | | | |-PostgresExecutor.cs
+      | | | | |-PostgresQueryEngine.cs
+      | | | | |-PostgresSchemaReader.cs
+      | | | | |-SchemaReaderFactory.cs
+      | | | | |-SqlExecutor.cs
+      | | | | \-SqlExecutorFactory.cs
+      | | | \-Subscriptions
+      | | |   |-SubscriptionClaimService.cs
+      | | |   |-SubscriptionQueryExecutor.cs
+      | | |   |-SubscriptionRunner.cs
+      | | |   \-SubscriptionSchedulerWorker.cs
       | | \-Shared
       | |   |-Errors
       | |   | |-CustomError.cs
@@ -188,39 +361,56 @@ context:
       | |   \-Utils
       | |     |-ClaimsPrincipalExtensions.cs
       | |     \-SqlGuard.cs
+      | |-.codex
+      | | \-agent.yaml
       | |-.gitignore
-      | |-appsettings.Development.json
-      | |-appsettings.json
       | |-MindIxDb.csproj
       | |-MindIxDb.http
-      | \-Program.cs
+      | |-Program.cs
+      | |-appsettings.Development.json
+      | \-appsettings.json
       |-MindIxDb.Tests
-      |-src
+      | |-MindIxDb.Tests.csproj
+      | |-AccessGuardTests.cs
+      | |-BoardFeatureTests.cs
+      | |-ChatSummaryServiceTests.cs
+      | |-FakeAiProviderFactory.cs
+      | |-HandlerCompactionTests.cs
+      | |-IntegrationTests.cs
+      | |-PromptBuilderTests.cs
+      | |-SchemaDraftChangeHistoryTests.cs
+      | |-SchemaForkDraftTests.cs
+      | |-SchemaRevisionTests.cs
+      | |-ScriptOverviewTests.cs
+      | |-ScriptServiceTests.cs
+      | |-SubscriptionTests.cs
+      | |-TableDataCompactorTests.cs
+      | \-TestDbFactory.cs
+      |-docs
+      | |-chat-memory-audit.md
+      | |-chat-memory-implementation.md
+      | \-subscriptions_backend_report.md
       |-.gitignore
       |-AGENTS.md
-      |-global.json
+      |-CLAUDE.md
       |-MindIxDb.sln
-      |-MindIxDb.sln.DotSettings.user
-      \-README.md
+      |-README.md
+      \-global.json
   layer_responsibilities:
     - Api: HTTP/SignalR entrypoints, middleware, DI wiring, app host configuration.
     - Application: use cases, orchestration, DTOs, interfaces, domain service logic.
     - Domain: core entities, enums, value objects.
     - Infrastructure: external integrations (AI providers, SQL engines), repositories, EF DbContext, seeding.
-    - Persistence: EF migrations/snapshots.
+    - Persistence: EF migrations and snapshots.
     - Shared: cross-cutting errors/exceptions/utils.
-    - Tests: test project placeholder (no source files detected).
+    - Tests: unit/integration tests under MindIxDb.Tests.
   layer_map_with_subcategories: |
-    
+
     Layer Map With Subcategories
-    
+
     Api
-    
-    - Controllers: MindIxDb/src/Api/Controllers/AuthController.cs, MindIxDb/src/Api/
-      Controllers/ChatsController.cs, MindIxDb/src/Api/Controllers/
-      OrganizationsController.cs, MindIxDb/src/Api/Controllers/
-      ProjectDatabasesController.cs, MindIxDb/src/Api/Controllers/
-      ProjectsController.cs
+
+    - Controllers: MindIxDb/src/Api/Controllers/AuthController.cs, MindIxDb/src/Api/Controllers/BoardWidgetsController.cs, MindIxDb/src/Api/Controllers/BoardsController.cs, MindIxDb/src/Api/Controllers/ChatsController.cs, MindIxDb/src/Api/Controllers/IntegrationsController.cs, MindIxDb/src/Api/Controllers/OrganizationsController.cs, MindIxDb/src/Api/Controllers/ProfileController.cs, MindIxDb/src/Api/Controllers/ProjectDatabasesController.cs, MindIxDb/src/Api/Controllers/ProjectSubscriptionsController.cs, MindIxDb/src/Api/Controllers/ProjectTelegramConnectionsController.cs, MindIxDb/src/Api/Controllers/ProjectsController.cs, MindIxDb/src/Api/Controllers/PublicBoardsController.cs, MindIxDb/src/Api/Controllers/SavedScriptsController.cs
     - Services: None
     - Interfaces: None
     - DTOs: None
@@ -230,131 +420,66 @@ context:
     - Middlewares: MindIxDb/src/Api/Middlewares/ExceptionHandlingMiddleware.cs
     - Enums: None
     - ValueObjects: None
-    - Utils: MindIxDb/src/Api/Extensions/AiModelExtensions.cs, MindIxDb/src/Api/
-      Extensions/ServiceCollectionExtensions.cs, MindIxDb/src/Api/Extensions/
-      SwaggerServiceExtensions.cs, MindIxDb/src/Api/Hubs/ChatHub.cs, MindIxDb/
-      Program.cs, MindIxDb/Properties/launchSettings.json, MindIxDb/MindIxDb.http,
-      MindIxDb/appsettings.json, MindIxDb/appsettings.Development.json, MindIxDb/
-      MindIxDb.csproj
-    
+    - Utils: MindIxDb/src/Api/Extensions/AiModelExtensions.cs, MindIxDb/src/Api/Extensions/ServiceCollectionExtensions.cs, MindIxDb/src/Api/Extensions/SwaggerServiceExtensions.cs, MindIxDb/src/Api/Hubs/ChatHub.cs, MindIxDb/Program.cs, MindIxDb/Properties/launchSettings.json, MindIxDb/MindIxDb.http, MindIxDb/appsettings.json, MindIxDb/appsettings.Development.json, MindIxDb/MindIxDb.csproj
+
     Application
-    
+
     - Controllers: None
-    - Services: MindIxDb/src/Application/Services/AccessGuard.cs, MindIxDb/src/
-      Application/Services/AuthService.cs, MindIxDb/src/Application/Services/
-      ChatMessageProcessor.cs, MindIxDb/src/Application/Services/ChatService.cs,
-      MindIxDb/src/Application/Services/DatabaseService.cs, MindIxDb/src/
-      Application/Services/HashIdEncoder.cs, MindIxDb/src/Application/Services/
-      MessageService.cs, MindIxDb/src/Application/Services/OrganizationService.cs,
-      MindIxDb/src/Application/Services/PasswordEncryptor.cs, MindIxDb/src/
-      Application/Services/ProjectService.cs, MindIxDb/src/Application/Services/
-      PromptBuilder.cs, MindIxDb/src/Application/Services/TokenService.cs, MindIxDb/
-      src/Application/Services/UserService.cs, MindIxDb/src/Application/Actions/
-      AnswerHandler.cs, MindIxDb/src/Application/Actions/ExecuteSqlHandler.cs,
-      MindIxDb/src/Application/Actions/ExplainHandler.cs, MindIxDb/src/Application/
-      Actions/SummarizeHandler.cs
-    - Interfaces: MindIxDb/src/Application/Interfaces/IAccessGuard.cs, MindIxDb/src/
-      Application/Interfaces/IAuthService.cs, MindIxDb/src/Application/Interfaces/
-      IChatMessageProcessor.cs, MindIxDb/src/Application/Interfaces/IChatService.cs,
-      MindIxDb/src/Application/Interfaces/IColumnRepository.cs, MindIxDb/src/
-      Application/Interfaces/IConnectionStringBuilder.cs, MindIxDb/src/Application/
-      Interfaces/IConnectionStringBuilderFactory.cs, MindIxDb/src/Application/
-      Interfaces/IDatabaseService.cs, MindIxDb/src/Application/Interfaces/
-      IGenericRepository.cs, MindIxDb/src/Application/Interfaces/IHashIdEncoder.cs,
-      MindIxDb/src/Application/Interfaces/IMessageService.cs, MindIxDb/src/
-      Application/Interfaces/IOrganizationService.cs, MindIxDb/src/Application/
-      Interfaces/IPasswordEncryptor.cs, MindIxDb/src/Application/Interfaces/
-      IProjectRepository.cs, MindIxDb/src/Application/Interfaces/IProjectService.cs,
-      MindIxDb/src/Application/Interfaces/IPromptBuilder.cs, MindIxDb/src/
-      Application/Interfaces/IQueryEngine.cs, MindIxDb/src/Application/Interfaces/
-      ISchemaReader.cs, MindIxDb/src/Application/Interfaces/ISchemaReaderFactory.cs,
-      MindIxDb/src/Application/Interfaces/ISqlExecutor.cs, MindIxDb/src/Application/
-      Interfaces/ITableRepository.cs, MindIxDb/src/Application/Interfaces/
-      ITokenService.cs, MindIxDb/src/Application/Interfaces/IUserRepository.cs,
-      MindIxDb/src/Application/Interfaces/IUserService.cs
-    - DTOs: MindIxDb/src/Application/DTOs/Auth/AuthResDto.cs, MindIxDb/src/
-      Application/DTOs/Auth/ForgotPasswordReqDto.cs, MindIxDb/src/Application/DTOs/
-      Auth/LoginReqDto.cs, MindIxDb/src/Application/DTOs/Auth/RegisterReqDto.cs,
-      MindIxDb/src/Application/DTOs/Auth/UpdatePasswordReqDto.cs, MindIxDb/src/
-      Application/DTOs/Chat/CreateChatReqDto.cs, MindIxDb/src/Application/DTOs/
-      Common/PagedResult.cs, MindIxDb/src/Application/DTOs/Database/
-      ColumnSchemaDto.cs, MindIxDb/src/Application/DTOs/Database/
-      ColumnSchemaForPromptDto.cs, MindIxDb/src/Application/DTOs/Database/
-      DatabaseReqDto.cs, MindIxDb/src/Application/DTOs/Database/DatabaseResDto.cs,
-      MindIxDb/src/Application/DTOs/Database/TableSchemaDto.cs, MindIxDb/src/
-      Application/DTOs/Database/TableSchemaForPromptDto.cs, MindIxDb/src/
-      Application/DTOs/Database/UpdateDatabaseReqDto.cs, MindIxDb/src/Application/
-      DTOs/Message/CreateMessageReqDto.cs, MindIxDb/src/Application/DTOs/Message/
-      MessagePartResDto.cs, MindIxDb/src/Application/DTOs/Message/MessageResDto.cs,
-      MindIxDb/src/Application/DTOs/Message/MessageStepDto.cs, MindIxDb/src/
-      Application/DTOs/Organization/OrganizationMemberResDto.cs, MindIxDb/src/
-      Application/DTOs/Organization/OrganizationReqDto.cs, MindIxDb/src/Application/
-      DTOs/Organization/OrganizationResDto.cs, MindIxDb/src/Application/DTOs/
-      Project/CreateProjectReqDto.cs, MindIxDb/src/Application/DTOs/Project/
-      ProjectMemberResDto.cs, MindIxDb/src/Application/DTOs/Project/ProjectResDto.cs
+    - Services: MindIxDb/src/Application/Services/AccessGuard.cs, MindIxDb/src/Application/Services/AuthService.cs, MindIxDb/src/Application/Services/BoardService.cs, MindIxDb/src/Application/Services/BoardWidgetService.cs, MindIxDb/src/Application/Services/ChatMessageProcessor.cs, MindIxDb/src/Application/Services/ChatService.cs, MindIxDb/src/Application/Services/ChatSummaryService.cs, MindIxDb/src/Application/Services/DatabaseService.cs, MindIxDb/src/Application/Services/HashIdEncoder.cs, MindIxDb/src/Application/Services/IntegrationsService.cs, MindIxDb/src/Application/Services/MessageService.cs, MindIxDb/src/Application/Services/OrganizationService.cs, MindIxDb/src/Application/Services/PasswordEncryptor.cs, MindIxDb/src/Application/Services/ProfileService.cs, MindIxDb/src/Application/Services/ProjectService.cs, MindIxDb/src/Application/Services/PromptBuilder.cs, MindIxDb/src/Application/Services/SchemaDraftApplier.cs, MindIxDb/src/Application/Services/SchemaRevisionService.cs, MindIxDb/src/Application/Services/ScriptService.cs, MindIxDb/src/Application/Services/SubscriptionScheduleCalculator.cs, MindIxDb/src/Application/Services/SubscriptionService.cs, MindIxDb/src/Application/Services/TelegramConnectionBridge.cs, MindIxDb/src/Application/Services/TelegramConnectionService.cs, MindIxDb/src/Application/Services/TelegramWebhookHandler.cs, MindIxDb/src/Application/Services/TokenService.cs, MindIxDb/src/Application/Services/UserService.cs, MindIxDb/src/Application/Actions/AnswerHandler.cs, MindIxDb/src/Application/Actions/BuildChartHandler.cs, MindIxDb/src/Application/Actions/ExecuteSqlHandler.cs, MindIxDb/src/Application/Actions/ExplainHandler.cs, MindIxDb/src/Application/Actions/SummarizeHandler.cs
+    - Interfaces: MindIxDb/src/Application/Interfaces/IAccessGuard.cs, MindIxDb/src/Application/Interfaces/IAuthService.cs, MindIxDb/src/Application/Interfaces/IBoardService.cs, MindIxDb/src/Application/Interfaces/IBoardWidgetService.cs, MindIxDb/src/Application/Interfaces/IChatMessageProcessor.cs, MindIxDb/src/Application/Interfaces/IChatService.cs, MindIxDb/src/Application/Interfaces/IChatSummaryService.cs, MindIxDb/src/Application/Interfaces/IColumnRepository.cs, MindIxDb/src/Application/Interfaces/IConnectionStringBuilder.cs, MindIxDb/src/Application/Interfaces/IConnectionStringBuilderFactory.cs, MindIxDb/src/Application/Interfaces/IDatabaseService.cs, MindIxDb/src/Application/Interfaces/IGenericRepository.cs, MindIxDb/src/Application/Interfaces/IHashIdEncoder.cs, MindIxDb/src/Application/Interfaces/IIntegrationsService.cs, MindIxDb/src/Application/Interfaces/IMessageService.cs, MindIxDb/src/Application/Interfaces/IOrganizationService.cs, MindIxDb/src/Application/Interfaces/IPasswordEncryptor.cs, MindIxDb/src/Application/Interfaces/IProfileService.cs, MindIxDb/src/Application/Interfaces/IProjectRepository.cs, MindIxDb/src/Application/Interfaces/IProjectService.cs, MindIxDb/src/Application/Interfaces/IPromptBuilder.cs, MindIxDb/src/Application/Interfaces/IQueryEngine.cs, MindIxDb/src/Application/Interfaces/IRefreshTokenRepository.cs, MindIxDb/src/Application/Interfaces/ISchemaReader.cs, MindIxDb/src/Application/Interfaces/ISchemaReaderFactory.cs, MindIxDb/src/Application/Interfaces/ISchemaRevisionService.cs, MindIxDb/src/Application/Interfaces/IScriptRepository.cs, MindIxDb/src/Application/Interfaces/IScriptService.cs, MindIxDb/src/Application/Interfaces/ISqlExecutor.cs, MindIxDb/src/Application/Interfaces/ISubscriptionClaimService.cs, MindIxDb/src/Application/Interfaces/ISubscriptionQueryExecutor.cs, MindIxDb/src/Application/Interfaces/ISubscriptionRunner.cs, MindIxDb/src/Application/Interfaces/ISubscriptionScheduleCalculator.cs, MindIxDb/src/Application/Interfaces/ISubscriptionService.cs, MindIxDb/src/Application/Interfaces/ITableRepository.cs, MindIxDb/src/Application/Interfaces/ITelegramConnectionBridge.cs, MindIxDb/src/Application/Interfaces/ITelegramConnectionService.cs, MindIxDb/src/Application/Interfaces/ITelegramProviderClient.cs, MindIxDb/src/Application/Interfaces/ITelegramSender.cs, MindIxDb/src/Application/Interfaces/ITelegramWebhookHandler.cs, MindIxDb/src/Application/Interfaces/ITokenService.cs, MindIxDb/src/Application/Interfaces/IUserRepository.cs, MindIxDb/src/Application/Interfaces/IUserService.cs
+    - DTOs: MindIxDb/src/Application/DTOs/Auth/AuthResDto.cs, MindIxDb/src/Application/DTOs/Auth/ForgotPasswordReqDto.cs, MindIxDb/src/Application/DTOs/Auth/LoginReqDto.cs, MindIxDb/src/Application/DTOs/Auth/RefreshTokenReqDto.cs, MindIxDb/src/Application/DTOs/Auth/RegisterReqDto.cs, MindIxDb/src/Application/DTOs/Auth/UpdatePasswordReqDto.cs, MindIxDb/src/Application/DTOs/Board/BoardDetailsResDto.cs, MindIxDb/src/Application/DTOs/Board/BoardResDto.cs, MindIxDb/src/Application/DTOs/Board/BoardWidgetResDto.cs, MindIxDb/src/Application/DTOs/Board/CreateBoardReqDto.cs, MindIxDb/src/Application/DTOs/Board/CreateTextWidgetReqDto.cs, MindIxDb/src/Application/DTOs/Board/PlaceWidgetReqDto.cs, MindIxDb/src/Application/DTOs/Board/SendFromMessageReqDto.cs, MindIxDb/src/Application/DTOs/Board/UpdateBoardPublicReqDto.cs, MindIxDb/src/Application/DTOs/Board/UpdateBoardReqDto.cs, MindIxDb/src/Application/DTOs/Board/UpdateLayoutBatchReqDto.cs, MindIxDb/src/Application/DTOs/Board/UpdateLayoutItemReqDto.cs, MindIxDb/src/Application/DTOs/Board/UpdateTextWidgetReqDto.cs, MindIxDb/src/Application/DTOs/Chat/ChatResDto.cs, MindIxDb/src/Application/DTOs/Chat/CreateChatReqDto.cs, MindIxDb/src/Application/DTOs/Common/PagedResult.cs, MindIxDb/src/Application/DTOs/Database/ColumnSchemaDto.cs, MindIxDb/src/Application/DTOs/Database/ColumnSchemaForPromptDto.cs, MindIxDb/src/Application/DTOs/Database/DatabaseReqDto.cs, MindIxDb/src/Application/DTOs/Database/DatabaseResDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/AddColumnReferenceReqDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/DraftChangeItemResDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/LayoutDtos.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/PublishSchemaReqDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/ReferenceChangeDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/RestoreDraftReqDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/RestorePublishedReqDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/SchemaChangeResDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/SchemaForkDtos.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/SchemaPublishedVersionResDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/SchemaStateResDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/UpdateDraftColumnReqDto.cs, MindIxDb/src/Application/DTOs/Database/SchemaRevision/UpdateDraftTableReqDto.cs, MindIxDb/src/Application/DTOs/Database/TableSchemaDto.cs, MindIxDb/src/Application/DTOs/Database/TableSchemaForPromptDto.cs, MindIxDb/src/Application/DTOs/Database/TableUiDto.cs, MindIxDb/src/Application/DTOs/Database/UpdateDatabaseReqDto.cs, MindIxDb/src/Application/DTOs/Integrations/IntegrationConnectionResDto.cs, MindIxDb/src/Application/DTOs/Integrations/IntegrationConnectionWithContextResDto.cs, MindIxDb/src/Application/DTOs/Integrations/StartIntegrationConnectResDto.cs, MindIxDb/src/Application/DTOs/Integrations/TelegramWebhookUpdateDto.cs, MindIxDb/src/Application/DTOs/Integrations/UpdateIntegrationConnectionReqDto.cs, MindIxDb/src/Application/DTOs/Message/CreateMessageReqDto.cs, MindIxDb/src/Application/DTOs/Message/MessagePartResDto.cs, MindIxDb/src/Application/DTOs/Message/MessageResDto.cs, MindIxDb/src/Application/DTOs/Message/MessageStepDto.cs, MindIxDb/src/Application/DTOs/Organization/OrganizationMemberResDto.cs, MindIxDb/src/Application/DTOs/Organization/OrganizationReqDto.cs, MindIxDb/src/Application/DTOs/Organization/OrganizationResDto.cs, MindIxDb/src/Application/DTOs/Profile/GetMyProfileResDto.cs, MindIxDb/src/Application/DTOs/Profile/UpdateMyProfileReqDto.cs, MindIxDb/src/Application/DTOs/Profile/UpdateMyProfileResDto.cs, MindIxDb/src/Application/DTOs/Profile/UploadMyAvatarReqDto.cs, MindIxDb/src/Application/DTOs/Profile/UploadMyAvatarResDto.cs, MindIxDb/src/Application/DTOs/Project/CreateProjectReqDto.cs, MindIxDb/src/Application/DTOs/Project/ProjectMemberResDto.cs, MindIxDb/src/Application/DTOs/Project/ProjectResDto.cs, MindIxDb/src/Application/DTOs/SavedScript/CreateSavedScriptReqDto.cs, MindIxDb/src/Application/DTOs/SavedScript/CreateSavedScriptResDto.cs, MindIxDb/src/Application/DTOs/SavedScript/GetScriptsOverviewReqDto.cs, MindIxDb/src/Application/DTOs/SavedScript/GetScriptsOverviewResDto.cs, MindIxDb/src/Application/DTOs/SavedScript/RunSavedScriptReqDto.cs, MindIxDb/src/Application/DTOs/SavedScript/RunSavedScriptResDto.cs, MindIxDb/src/Application/DTOs/SavedScript/ScriptAccessRow.cs, MindIxDb/src/Application/DTOs/SavedScript/SearchSavedScriptsReqDto.cs, MindIxDb/src/Application/DTOs/SavedScript/SearchSavedScriptsResDto.cs, MindIxDb/src/Application/DTOs/SavedScript/ShareSavedScriptReqDto.cs, MindIxDb/src/Application/DTOs/SavedScript/ShareSavedScriptResDto.cs, MindIxDb/src/Application/DTOs/SavedScript/UpdateSavedScriptReqDto.cs, MindIxDb/src/Application/DTOs/SavedScript/UpdateSavedScriptResDto.cs, MindIxDb/src/Application/DTOs/Subscription/CreateSubscriptionFromMessageReqDto.cs, MindIxDb/src/Application/DTOs/Subscription/CreateSubscriptionReqDto.cs, MindIxDb/src/Application/DTOs/Subscription/SubscriptionResDto.cs, MindIxDb/src/Application/DTOs/Subscription/SubscriptionRunResDto.cs, MindIxDb/src/Application/DTOs/Subscription/SubscriptionSafeResDto.cs, MindIxDb/src/Application/DTOs/Subscription/UpdateSubscriptionReqDto.cs, MindIxDb/src/Application/DTOs/TelegramConnections/TelegramConnectionResDto.cs
     - Entities: None
     - Repositories: None
     - Validators: None
     - Middlewares: None
     - Enums: None
     - ValueObjects: None
-    - Utils: MindIxDb/src/Application/Mappings/OrganizationIdHashResolver.cs,
-      MindIxDb/src/Application/Mappings/ProjectIdHashResolver.cs, MindIxDb/src/
-      Application/Mappings/ProjectMappingProfile.cs, MindIxDb/src/Application/
-      Orchestration/StepModels.cs
-    
+    - Utils: MindIxDb/src/Application/Mappings/AvatarUrlResolver.cs, MindIxDb/src/Application/Mappings/OrganizationIdHashResolver.cs, MindIxDb/src/Application/Mappings/ProjectIdHashResolver.cs, MindIxDb/src/Application/Mappings/ProjectMappingProfile.cs, MindIxDb/src/Application/Orchestration/StepModels.cs, MindIxDb/src/Application/Utils/TableDataCompactor.cs
+
     Domain
-    
+
     - Controllers: None
     - Services: None
     - Interfaces: None
     - DTOs: None
-    - Entities: MindIxDb/src/Domain/Entities/Chat.cs, MindIxDb/src/Domain/Entities/
-      Column.cs, MindIxDb/src/Domain/Entities/Database.cs, MindIxDb/src/Domain/
-      Entities/Message.cs, MindIxDb/src/Domain/Entities/MessagePart.cs, MindIxDb/
-      src/Domain/Entities/MessageStep.cs, MindIxDb/src/Domain/Entities/
-      Organization.cs, MindIxDb/src/Domain/Entities/OrganizationMember.cs, MindIxDb/
-      src/Domain/Entities/Project.cs, MindIxDb/src/Domain/Entities/ProjectMember.cs,
-      MindIxDb/src/Domain/Entities/SharedChatAccess.cs, MindIxDb/src/Domain/
-      Entities/Table.cs, MindIxDb/src/Domain/Entities/TableResult.cs, MindIxDb/src/
-      Domain/Entities/UpdateStatusDto.cs, MindIxDb/src/Domain/Entities/User.cs
+    - Entities: MindIxDb/src/Domain/Entities/Board.cs, MindIxDb/src/Domain/Entities/BoardWidget.cs, MindIxDb/src/Domain/Entities/Chat.cs, MindIxDb/src/Domain/Entities/ChatSummary.cs, MindIxDb/src/Domain/Entities/Column.cs, MindIxDb/src/Domain/Entities/Database.cs, MindIxDb/src/Domain/Entities/IntegrationConnectSession.cs, MindIxDb/src/Domain/Entities/IntegrationConnection.cs, MindIxDb/src/Domain/Entities/Message.cs, MindIxDb/src/Domain/Entities/MessagePart.cs, MindIxDb/src/Domain/Entities/MessageStep.cs, MindIxDb/src/Domain/Entities/Organization.cs, MindIxDb/src/Domain/Entities/OrganizationMember.cs, MindIxDb/src/Domain/Entities/Project.cs, MindIxDb/src/Domain/Entities/ProjectMember.cs, MindIxDb/src/Domain/Entities/RefreshToken.cs, MindIxDb/src/Domain/Entities/SavedScript.cs, MindIxDb/src/Domain/Entities/SavedScriptResult.cs, MindIxDb/src/Domain/Entities/SavedScriptShare.cs, MindIxDb/src/Domain/Entities/SchemaChange.cs, MindIxDb/src/Domain/Entities/SchemaEntityCheckpoint.cs, MindIxDb/src/Domain/Entities/SchemaFork.cs, MindIxDb/src/Domain/Entities/SchemaLayoutDraft.cs, MindIxDb/src/Domain/Entities/SchemaLayoutPublished.cs, MindIxDb/src/Domain/Entities/SchemaPublishedVersion.cs, MindIxDb/src/Domain/Entities/SharedChatAccess.cs, MindIxDb/src/Domain/Entities/Subscription.cs, MindIxDb/src/Domain/Entities/SubscriptionRun.cs, MindIxDb/src/Domain/Entities/Table.cs, MindIxDb/src/Domain/Entities/TableResult.cs, MindIxDb/src/Domain/Entities/TelegramConnection.cs, MindIxDb/src/Domain/Entities/UpdateStatusDto.cs, MindIxDb/src/Domain/Entities/User.cs
     - Repositories: None
     - Validators: None
     - Middlewares: None
-    - Enums: MindIxDb/src/Domain/Enums/AiModel.cs, MindIxDb/src/Domain/Enums/
-      ChatAccessType.cs, MindIxDb/src/Domain/Enums/ChatRole.cs, MindIxDb/src/Domain/
-      Enums/DatabaseType.cs, MindIxDb/src/Domain/Enums/MessagePartType.cs, MindIxDb/
-      src/Domain/Enums/MessageStatus.cs, MindIxDb/src/Domain/Enums/UserRole.cs
+    - Enums: MindIxDb/src/Domain/Enums/AiModel.cs, MindIxDb/src/Domain/Enums/BoardWidgetType.cs, MindIxDb/src/Domain/Enums/ChatAccessType.cs, MindIxDb/src/Domain/Enums/ChatRole.cs, MindIxDb/src/Domain/Enums/DatabaseType.cs, MindIxDb/src/Domain/Enums/IntegrationConnectSessionStatus.cs, MindIxDb/src/Domain/Enums/IntegrationConnectionStatus.cs, MindIxDb/src/Domain/Enums/IntegrationProvider.cs, MindIxDb/src/Domain/Enums/MessagePartType.cs, MindIxDb/src/Domain/Enums/MessageStatus.cs, MindIxDb/src/Domain/Enums/SavedScriptAccessLevel.cs, MindIxDb/src/Domain/Enums/SavedScriptVisibility.cs, MindIxDb/src/Domain/Enums/SchemaChangeProperty.cs, MindIxDb/src/Domain/Enums/SchemaChangeScope.cs, MindIxDb/src/Domain/Enums/SchemaChangeTargetType.cs, MindIxDb/src/Domain/Enums/SubscriptionRunSentAs.cs, MindIxDb/src/Domain/Enums/SubscriptionRunStatus.cs, MindIxDb/src/Domain/Enums/SubscriptionScheduleType.cs, MindIxDb/src/Domain/Enums/UserRole.cs
     - ValueObjects: MindIxDb/src/Domain/ValueObjects/Email.cs
     - Utils: None
-    
+
     Infrastructure
-    
+
     - Controllers: None
-    - Services: MindIxDb/src/Infrastructure/AI/AiProviderFactory.cs, MindIxDb/src/
-      Infrastructure/AI/DeepSeekProvider.cs, MindIxDb/src/Infrastructure/AI/
-      GeminiProvider.cs, MindIxDb/src/Infrastructure/AI/OpenAiProvider.cs, MindIxDb/
-      src/Infrastructure/SqlEngines/ConnectionStringBuilderFactory.cs, MindIxDb/src/
-      Infrastructure/SqlEngines/PostgresConnectionStringBuilder.cs, MindIxDb/src/
-      Infrastructure/SqlEngines/PostgresExecutor.cs, MindIxDb/src/Infrastructure/
-      SqlEngines/PostgresQueryEngine.cs, MindIxDb/src/Infrastructure/SqlEngines/
-      PostgresSchemaReader.cs, MindIxDb/src/Infrastructure/SqlEngines/
-      SchemaReaderFactory.cs, MindIxDb/src/Infrastructure/SqlEngines/SqlExecutor.cs,
-      MindIxDb/src/Infrastructure/SqlEngines/SqlExecutorFactory.cs, MindIxDb/src/
-      Infrastructure/Seed/BotUserSeeder.cs
-    - Interfaces: MindIxDb/src/Infrastructure/AI/IAiProvider.cs
+    - Services: MindIxDb/src/Infrastructure/AI/AiProviderFactory.cs, MindIxDb/src/Infrastructure/AI/DeepSeekProvider.cs, MindIxDb/src/Infrastructure/AI/GeminiProvider.cs, MindIxDb/src/Infrastructure/AI/OpenAiProvider.cs, MindIxDb/src/Infrastructure/FileExport/CsvExporter.cs, MindIxDb/src/Infrastructure/Integrations/TelegramProviderClient.cs, MindIxDb/src/Infrastructure/Integrations/TelegramSender.cs, MindIxDb/src/Infrastructure/Seed/BotUserSeeder.cs, MindIxDb/src/Infrastructure/SqlEngines/ConnectionStringBuilderFactory.cs, MindIxDb/src/Infrastructure/SqlEngines/MySqlExecutor.cs, MindIxDb/src/Infrastructure/SqlEngines/PostgresConnectionStringBuilder.cs, MindIxDb/src/Infrastructure/SqlEngines/PostgresExecutor.cs, MindIxDb/src/Infrastructure/SqlEngines/PostgresQueryEngine.cs, MindIxDb/src/Infrastructure/SqlEngines/PostgresSchemaReader.cs, MindIxDb/src/Infrastructure/SqlEngines/SchemaReaderFactory.cs, MindIxDb/src/Infrastructure/SqlEngines/SqlExecutor.cs, MindIxDb/src/Infrastructure/SqlEngines/SqlExecutorFactory.cs, MindIxDb/src/Infrastructure/Subscriptions/SubscriptionClaimService.cs, MindIxDb/src/Infrastructure/Subscriptions/SubscriptionQueryExecutor.cs, MindIxDb/src/Infrastructure/Subscriptions/SubscriptionRunner.cs, MindIxDb/src/Infrastructure/Subscriptions/SubscriptionSchedulerWorker.cs
+    - Interfaces: MindIxDb/src/Infrastructure/AI/IAiProvider.cs, MindIxDb/src/Infrastructure/AI/IAiProviderFactory.cs
     - DTOs: MindIxDb/src/Infrastructure/AI/AiProviderRequest.cs
     - Entities: None
-    - Repositories: MindIxDb/src/Infrastructure/Repositories/ColumnRepository.cs,
-      MindIxDb/src/Infrastructure/Repositories/GenericRepository.cs, MindIxDb/src/
-      Infrastructure/Repositories/ProjectRepository.cs, MindIxDb/src/Infrastructure/
-      Repositories/TableRepository.cs, MindIxDb/src/Infrastructure/Repositories/
-      UserRepository.cs
+    - Repositories: MindIxDb/src/Infrastructure/Repositories/ColumnRepository.cs, MindIxDb/src/Infrastructure/Repositories/GenericRepository.cs, MindIxDb/src/Infrastructure/Repositories/ProjectRepository.cs, MindIxDb/src/Infrastructure/Repositories/RefreshTokenRepository.cs, MindIxDb/src/Infrastructure/Repositories/ScriptRepository.cs, MindIxDb/src/Infrastructure/Repositories/TableRepository.cs, MindIxDb/src/Infrastructure/Repositories/UserRepository.cs
     - Validators: None
     - Middlewares: None
     - Enums: None
     - ValueObjects: None
     - Utils: MindIxDb/src/Infrastructure/DbContexts/AppDbContext.cs
+
+    Persistence
+
+    - Controllers: None
+    - Services: None
+    - Interfaces: None
+    - DTOs: None
+    - Entities: None
+    - Repositories: None
+    - Validators: None
+    - Middlewares: None
+    - Enums: None
+    - ValueObjects: None
+    - Utils: MindIxDb/Migrations/20250616181504_InitialCreate.cs, MindIxDb/Migrations/20250616181504_InitialCreate.Designer.cs, MindIxDb/Migrations/20250702120000_AddSavedScripts.cs, MindIxDb/Migrations/20250702120000_AddSavedScripts.Designer.cs, MindIxDb/Migrations/20250702121500_AddSavedScriptOverviewIndexes.cs, MindIxDb/Migrations/20250702121500_AddSavedScriptOverviewIndexes.Designer.cs, MindIxDb/Migrations/20250703120000_AddSchemaRevisions.cs, MindIxDb/Migrations/20250703120000_AddSchemaRevisions.Designer.cs, MindIxDb/Migrations/20250708120000_AddIntegrations.cs, MindIxDb/Migrations/20250708120000_AddIntegrations.Designer.cs, MindIxDb/Migrations/20250710120000_AddSubscriptions.cs, MindIxDb/Migrations/20250710120000_AddSubscriptions.Designer.cs, MindIxDb/Migrations/20250715120000_AddTelegramConnectionIntegrationLink.cs, MindIxDb/Migrations/20250715120000_AddTelegramConnectionIntegrationLink.Designer.cs, MindIxDb/Migrations/20250718120000_AddChatSummaries.cs, MindIxDb/Migrations/20250718120000_AddChatSummaries.Designer.cs, MindIxDb/Migrations/AppDbContextModelSnapshot.cs
+
+    Shared
+
     - Controllers: None
     - Services: None
     - Interfaces: None
@@ -366,7 +491,20 @@ context:
     - Enums: MindIxDb/src/Shared/Errors/ErrorCode.cs
     - ValueObjects: None
     - Utils: MindIxDb/src/Shared/Errors/CustomError.cs, MindIxDb/src/Shared/Exceptions/CustomException.cs, MindIxDb/src/Shared/Utils/ClaimsPrincipalExtensions.cs, MindIxDb/src/Shared/Utils/SqlGuard.cs
-    - AGENTS.md, README.md, global.json, MindIxDb.sln, MindIxDb.sln.DotSettings.user, .gitignore, root src/.gitignore
+
+    Tests
+
+    - Controllers: None
+    - Services: None
+    - Interfaces: None
+    - DTOs: None
+    - Entities: None
+    - Repositories: None
+    - Validators: None
+    - Middlewares: None
+    - Enums: None
+    - ValueObjects: None
+    - Utils: MindIxDb.Tests/AccessGuardTests.cs, MindIxDb.Tests/BoardFeatureTests.cs, MindIxDb.Tests/ChatSummaryServiceTests.cs, MindIxDb.Tests/FakeAiProviderFactory.cs, MindIxDb.Tests/HandlerCompactionTests.cs, MindIxDb.Tests/IntegrationTests.cs, MindIxDb.Tests/MindIxDb.Tests.csproj, MindIxDb.Tests/PromptBuilderTests.cs, MindIxDb.Tests/SchemaDraftChangeHistoryTests.cs, MindIxDb.Tests/SchemaForkDraftTests.cs, MindIxDb.Tests/SchemaRevisionTests.cs, MindIxDb.Tests/ScriptOverviewTests.cs, MindIxDb.Tests/ScriptServiceTests.cs, MindIxDb.Tests/SubscriptionTests.cs, MindIxDb.Tests/TableDataCompactorTests.cs, MindIxDb.Tests/TestDbFactory.cs
   conventions:
     - DTO suffixes: ReqDto / ResDto
     - User Id type: Guid
