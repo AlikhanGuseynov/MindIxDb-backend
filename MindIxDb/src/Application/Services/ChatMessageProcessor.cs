@@ -1,9 +1,11 @@
 using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using MindixDb.Application.DTOs;
 using MindIxDb.Application.Orchestration;
 using MindixDb.Domain.Entities;
+using MindIxDb.Infrastructure.Observability;
 using mindixdb.Infrastructure.DbContexts;
 
 public class ChatMessageProcessor : IChatMessageProcessor
@@ -19,6 +21,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly IHubContext<ChatHub> _hub;
     private readonly IPromptBuilder _promptBuilder;
     private readonly ISqlExecutor _sqlExecutor;
+    private readonly LangfuseTracing _tracing;
 
     public ChatMessageProcessor(
         AppDbContext db,
@@ -28,7 +31,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
         IConfiguration config,
         ISqlExecutor sqlExecutor,
         IChatSummaryService chatSummaryService,
-        IEnumerable<IActionHandler> handlers)
+        IEnumerable<IActionHandler> handlers,
+        LangfuseTracing tracing)
     {
         _db = db;
         _hub = hub;
@@ -39,10 +43,23 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _sqlExecutor = sqlExecutor;
         _chatSummaryService = chatSummaryService;
         _handlers = handlers;
+        _tracing = tracing;
     }
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
     {
+        using var activity = _tracing.StartChatMessageActivity();
+        if (activity != null)
+        {
+            activity.SetTag("user.id", senderId.ToString());
+            activity.SetTag("chat.id", chatId);
+            activity.SetTag("message.length", text?.Length ?? 0);
+            if (_tracing.EffectiveLogPayloads)
+            {
+                activity.SetTag("input.text", text);
+            }
+        }
+
         var userMessage = await SaveUserMessageAsync(chatId, senderId, text);
         await SendToClientsAsync(chatId, userMessage);
 
@@ -90,6 +107,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         {
             var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
             var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
+            await AddChatContextTagsAsync(projectId, databaseId);
 
             var intro = _promptBuilder.BuildIntro();
             var schema = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
@@ -194,6 +212,27 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _db.SaveChangesAsync();
         await UpdateMessage(botMessage);
         return botMessage;
+    }
+
+    private async Task AddChatContextTagsAsync(long projectId, long databaseId)
+    {
+        var activity = Activity.Current;
+        if (activity == null)
+        {
+            return;
+        }
+
+        activity.SetTag("project.id", projectId);
+        var databaseType = await _db.Databases
+            .AsNoTracking()
+            .Where(database => database.Id == databaseId)
+            .Select(database => (DatabaseType?)database.Type)
+            .FirstOrDefaultAsync();
+
+        if (databaseType.HasValue)
+        {
+            activity.SetTag("db.type", databaseType.Value.ToString());
+        }
     }
 
     /// <summary>

@@ -7,9 +7,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MindIxDb.Api.Extensions;
 using MindIxDb.Api.Middlewares;
+using MindIxDb.Infrastructure.Observability;
 using mindixdb.Infrastructure.DbContexts;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
+var langfuseConfig = new ConfigurationBuilder()
+    .SetBasePath(builder.Environment.ContentRootPath)
+    .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
+    .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
+    .Build();
 
 // Добавляем Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -17,6 +26,29 @@ builder.Services.AddSwaggerWithJwtAuth();
 builder.Services.AddApplicationServices();
 builder.Services.AddHostedService<SubscriptionSchedulerWorker>();
 builder.Services.AddHttpClient();
+builder.Services.Configure<LangfuseOptions>(langfuseConfig.GetSection("Langfuse"));
+builder.Services.AddSingleton<LangfuseTracing>();
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("MindIxDb.Backend"))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddSource(LangfuseTracing.ActivitySourceName);
+
+        var options = langfuseConfig.GetSection("Langfuse").Get<LangfuseOptions>() ?? new LangfuseOptions();
+        if (options.Enabled && options.HasCredentials() && !string.IsNullOrWhiteSpace(options.Host))
+        {
+            var authValue = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{options.PublicKey}:{options.SecretKey}"));
+            tracing.AddOtlpExporter(exporter =>
+            {
+                exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
+                exporter.Endpoint = new Uri($"{options.Host.TrimEnd('/')}/api/public/otel");
+                exporter.Headers = $"Authorization=Basic {authValue}";
+            });
+        }
+    });
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendPolicy", policy =>
