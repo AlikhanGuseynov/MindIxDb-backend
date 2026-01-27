@@ -1,7 +1,7 @@
 ---
 description: Update the structure of the codebase.
 agent: build
-model: anthropic/claude-3-5-sonnet-20241022
+model: openai/gpt-5.2-codex
 ---
 
 You are working in the repository root. Your task is to refresh and correct the Codex agent config file at:
