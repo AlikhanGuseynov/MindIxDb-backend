@@ -10,7 +10,7 @@ public class PromptBuilder : IPromptBuilder
         _schemaRevisionService = schemaRevisionService;
     }
 
-    public string BuildIntro()
+    public string BuildIntro()                     
     {
         return """
 Ты — эксперт по базам данных и бизнес аналитик со стажем 10 лет, специализируешься на генерации корректных SQL-запросов по запросу пользователя.
@@ -50,31 +50,6 @@ public class PromptBuilder : IPromptBuilder
         var schema = await _schemaRevisionService.GetSchemaForPromptAsync(projectId, databaseId, userId);
 
         return BuildSchemaDescriptionFromTable(schema);
-    }
-
-    public string BuildInstructions(string userQuestion)
-    {
-        return $$$"""
-                  Пользователь задал вопрос:
-                  "{{{userQuestion}}}"
-                  Твоя задача — сгенерировать корректный SQL-запрос на PostgreSQL, чтобы ответить на этот вопрос.
-                  Если это вопрос, связанный с данными (например, "покажи продажи за неделю", "какой был средний чек"), ответь в формате:
-                  {{
-                    "query": "SQL с реальными переносами строк, без экранирования",
-                    "explanation": "Пояснение к SQL",
-                    "answer": "Если это обычный вопрос (например, про настройки проекта, доступ, объяснение терминов)"
-                  }}
-                  Правила:
-                  1. Используй только таблицы и поля из схемы.
-                  2. Не выдумывай сущности, которых нет.
-                  3. Запрос должен быть валидным SQL под PostgreSQL.
-                  4. Разрешены только запросы на чтение (`SELECT`). 
-                  5. Не генерируй `DELETE`, `UPDATE`, `INSERT`, `DROP`, `TRUNCATE` или другие команды, изменяющие данные.
-                  6. Если нужно — добавь фильтрацию, сортировку, группировку и агрегации.
-                  7. Верни только SQL-запрос, без пояснений.
-                  8. Важно верннуть строго корректный JSON без Markdown-разметки (не используй ```json или другие блоки кода). Все строки должны быть в двойных кавычках, спецсимволы должны быть экранированы, особенно переводы строк внутри SQL.
-                  9. Если вопрос на анализ, то пойми какие данные могут тебе понмдобится, и вызови их
-                  """;
     }
 
     public string BuildOrchestrationPrompt(string userQuestion, string intro, string schema, string rules, string? chatSummaryText)
