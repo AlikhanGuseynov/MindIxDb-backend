@@ -24,15 +24,27 @@ public class DeepSeekProvider : IAiProvider
     public async Task<string> GenerateAnswerAsync(string prompt, CancellationToken cancellationToken = default)
     {
         using var activity = _tracing.StartLlmCallActivity();
+
+        // Mark this observation as a generation (important for usage/cost tracking)
+        activity?.SetTag("langfuse.observation.type", "generation");
+        activity?.SetTag("gen_ai.request.model", _model);
+        activity?.SetTag("gen_ai.system", "deepseek");
+
+        // Optional (can keep for your own filtering)
         activity?.SetTag("llm.provider", "deepseek");
         activity?.SetTag("llm.model", _model);
+
+        // INPUT (correct keys)
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("prompt.text", prompt);
+            activity?.SetTag("langfuse.observation.input", prompt);
+            activity?.SetTag("input.value", prompt); // OpenInference-compatible
         }
         else
         {
-            activity?.SetTag("prompt.hash", _tracing.ComputeSha256(prompt));
+            var h = _tracing.ComputeSha256(prompt);
+            activity?.SetTag("langfuse.observation.input", h);
+            activity?.SetTag("input.value", h);
         }
 
         var endpoint = "https://api.deepseek.com/chat/completions";
@@ -40,10 +52,7 @@ public class DeepSeekProvider : IAiProvider
         var body = new
         {
             model = _model,
-            messages = new[]
-            {
-                new { role = "user", content = prompt }
-            }
+            messages = new[] { new { role = "user", content = prompt } }
         };
 
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -53,39 +62,52 @@ public class DeepSeekProvider : IAiProvider
         var stopwatch = Stopwatch.StartNew();
         var response = await _http.SendAsync(request, cancellationToken);
         stopwatch.Stop();
+
         activity?.SetTag("llm.latency.ms", stopwatch.ElapsedMilliseconds);
+
+        response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
+
         using var doc = JsonDocument.Parse(json);
 
         var content = doc.RootElement
             .GetProperty("choices")[0]
             .GetProperty("message")
             .GetProperty("content")
-            .GetString()!;
+            .GetString() ?? string.Empty;
+
+        // OUTPUT (correct keys)
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("output.text", content);
+            activity?.SetTag("langfuse.observation.output", content);
+            activity?.SetTag("output.value", content);
         }
         else
         {
-            activity?.SetTag("output.hash", _tracing.ComputeSha256(content));
+            var h = _tracing.ComputeSha256(content);
+            activity?.SetTag("langfuse.observation.output", h);
+            activity?.SetTag("output.value", h);
         }
 
+        // TOKENS (GenAI semantic conventions)
         if (doc.RootElement.TryGetProperty("usage", out var usage))
         {
-            if (usage.TryGetProperty("prompt_tokens", out var promptTokens))
+            if (usage.TryGetProperty("prompt_tokens", out var promptTokensEl))
             {
-                activity?.SetTag("llm.tokens.prompt", promptTokens.GetInt32());
+                var v = promptTokensEl.GetInt32();
+                activity?.SetTag("gen_ai.usage.input_tokens", v);
             }
 
-            if (usage.TryGetProperty("completion_tokens", out var completionTokens))
+            if (usage.TryGetProperty("completion_tokens", out var completionTokensEl))
             {
-                activity?.SetTag("llm.tokens.completion", completionTokens.GetInt32());
+                var v = completionTokensEl.GetInt32();
+                activity?.SetTag("gen_ai.usage.output_tokens", v);
             }
 
-            if (usage.TryGetProperty("total_tokens", out var totalTokens))
+            if (usage.TryGetProperty("total_tokens", out var totalTokensEl))
             {
-                activity?.SetTag("llm.tokens.total", totalTokens.GetInt32());
+                var v = totalTokensEl.GetInt32();
+                activity?.SetTag("gen_ai.usage.total_tokens", v);
             }
         }
 

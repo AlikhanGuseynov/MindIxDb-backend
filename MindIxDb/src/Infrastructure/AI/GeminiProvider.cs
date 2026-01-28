@@ -23,15 +23,27 @@ public class GeminiProvider : IAiProvider
     public async Task<string> GenerateAnswerAsync(string prompt, CancellationToken cancellationToken = default)
     {
         using var activity = _tracing.StartLlmCallActivity();
-        activity?.SetTag("llm.provider", "gemini");
+
+        // Mark this observation as a generation (important for usage/cost tracking)
+        activity?.SetTag("langfuse.observation.type", "generation");
+        activity?.SetTag("gen_ai.request.model", _model);
+        activity?.SetTag("gen_ai.system", "gemini");
+
+        // Optional (can keep for your own filtering)
+        activity?.SetTag("llm.provider", "openai");
         activity?.SetTag("llm.model", _model);
+
+        // INPUT (correct keys)
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("prompt.text", prompt);
+            activity?.SetTag("langfuse.observation.input", prompt);
+            activity?.SetTag("input.value", prompt); // OpenInference-compatible
         }
         else
         {
-            activity?.SetTag("prompt.hash", _tracing.ComputeSha256(prompt));
+            var h = _tracing.ComputeSha256(prompt);
+            activity?.SetTag("langfuse.observation.input", h);
+            activity?.SetTag("input.value", h);
         }
 
         var endpoint =
@@ -59,40 +71,52 @@ public class GeminiProvider : IAiProvider
         var stopwatch = Stopwatch.StartNew();
         var response = await _http.SendAsync(request, cancellationToken);
         stopwatch.Stop();
+
         activity?.SetTag("llm.latency.ms", stopwatch.ElapsedMilliseconds);
+
+        response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
+
         using var doc = JsonDocument.Parse(json);
 
         var content = doc.RootElement
-            .GetProperty("candidates")[0]
+            .GetProperty("choices")[0]
+            .GetProperty("message")
             .GetProperty("content")
-            .GetProperty("parts")[0]
-            .GetProperty("text")
-            .GetString()!;
+            .GetString() ?? string.Empty;
+
+        // OUTPUT (correct keys)
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("output.text", content);
+            activity?.SetTag("langfuse.observation.output", content);
+            activity?.SetTag("output.value", content);
         }
         else
         {
-            activity?.SetTag("output.hash", _tracing.ComputeSha256(content));
+            var h = _tracing.ComputeSha256(content);
+            activity?.SetTag("langfuse.observation.output", h);
+            activity?.SetTag("output.value", h);
         }
 
-        if (doc.RootElement.TryGetProperty("usageMetadata", out var usage))
+        // TOKENS (GenAI semantic conventions)
+        if (doc.RootElement.TryGetProperty("usage", out var usage))
         {
-            if (usage.TryGetProperty("promptTokenCount", out var promptTokens))
+            if (usage.TryGetProperty("prompt_tokens", out var promptTokensEl))
             {
-                activity?.SetTag("llm.tokens.prompt", promptTokens.GetInt32());
+                var v = promptTokensEl.GetInt32();
+                activity?.SetTag("gen_ai.usage.input_tokens", v);
             }
 
-            if (usage.TryGetProperty("candidatesTokenCount", out var completionTokens))
+            if (usage.TryGetProperty("completion_tokens", out var completionTokensEl))
             {
-                activity?.SetTag("llm.tokens.completion", completionTokens.GetInt32());
+                var v = completionTokensEl.GetInt32();
+                activity?.SetTag("gen_ai.usage.output_tokens", v);
             }
 
-            if (usage.TryGetProperty("totalTokenCount", out var totalTokens))
+            if (usage.TryGetProperty("total_tokens", out var totalTokensEl))
             {
-                activity?.SetTag("llm.tokens.total", totalTokens.GetInt32());
+                var v = totalTokensEl.GetInt32();
+                activity?.SetTag("gen_ai.usage.total_tokens", v);
             }
         }
 
