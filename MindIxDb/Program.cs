@@ -41,6 +41,9 @@ builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("MindIxDb.Backend"))
     .WithTracing(tracing =>
     {
+        // Явно указываем AlwaysOnSampler для гарантии создания Activities
+        tracing.SetSampler(new AlwaysOnSampler());
+
         tracing
             .AddSource(LangfuseTracing.ActivitySourceName);
 
