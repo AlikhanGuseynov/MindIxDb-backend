@@ -48,16 +48,14 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
     {
-        using var activity = _tracing.StartSessionActivity();
-        if (activity != null)
-        {
-            activity.SetTag("session.id", chatId);
-            activity.SetTag("chat.id", chatId);
-            activity.SetTag("user.id", senderId.ToString());
-            activity.SetTag("session.type", "chat");
-        }
-
         var userMessage = await SaveUserMessageAsync(chatId, senderId, text);
+        var traceName = $"chat:{chatId} msg:{userMessage.Id}";
+        using var activity = _tracing.StartRootSessionActivity(
+            chatId.ToString(),
+            chatId,
+            senderId,
+            userMessage.Id,
+            traceName);
         await SendToClientsAsync(chatId, userMessage);
 
         var botMessage = await GenerateBotReplyAsync(userMessage);
@@ -220,6 +218,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         }
 
         activity.SetTag("project.id", projectId);
+        activity.SetTag("db.id", databaseId);
         var databaseType = await _db.Databases
             .AsNoTracking()
             .Where(database => database.Id == databaseId)

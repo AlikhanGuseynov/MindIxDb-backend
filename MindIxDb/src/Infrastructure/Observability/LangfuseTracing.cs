@@ -20,6 +20,42 @@ public sealed class LangfuseTracing
 
     public bool EffectiveLogPayloads => _effectiveLogPayloads;
 
+    public Activity? StartRootSessionActivity(
+        string sessionId,
+        long chatId,
+        Guid userId,
+        Guid? messageId = null,
+        string? traceName = null)
+    {
+        StepCounter.Value = 0;
+
+        var activity = Source.StartActivity("ai.session", ActivityKind.Server, default(ActivityContext));
+        if (activity == null)
+        {
+            return null;
+        }
+
+        activity.SetTag("session.id", sessionId);
+        activity.SetTag("chat.id", chatId);
+        activity.SetTag("user.id", userId.ToString());
+        activity.SetTag("session.type", "chat");
+
+        if (messageId.HasValue)
+        {
+            activity.SetTag("message.id", messageId.Value.ToString());
+        }
+
+        if (!string.IsNullOrWhiteSpace(traceName))
+        {
+            activity.DisplayName = traceName;
+            activity.SetTag("trace.name", traceName);
+            activity.SetTag("langfuse.trace.name", traceName);
+        }
+
+        activity.SetTag("langfuse.session.name", $"chat:{chatId}");
+        return activity;
+    }
+
     public Activity? StartSessionActivity()
     {
         StepCounter.Value = 0;
