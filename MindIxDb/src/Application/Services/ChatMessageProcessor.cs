@@ -49,13 +49,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
     {
         var userMessage = await SaveUserMessageAsync(chatId, senderId, text);
-        var traceName = $"chat:{chatId} msg:{userMessage.Id}";
         using var activity = _tracing.StartRootSessionActivity(
             chatId.ToString(),
             chatId,
             senderId,
-            userMessage.Id,
-            traceName);
+            userMessage.Id);
         await SendToClientsAsync(chatId, userMessage);
 
         var botMessage = await GenerateBotReplyAsync(userMessage);

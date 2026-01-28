@@ -11,11 +11,13 @@ public sealed class LangfuseTracing
     private static readonly ActivitySource Source = new(ActivitySourceName);
     private static readonly AsyncLocal<int> StepCounter = new();
     private readonly bool _effectiveLogPayloads;
+    private readonly IHashIdEncoder _hashIdEncoder;
 
-    public LangfuseTracing(IOptions<LangfuseOptions> options, IWebHostEnvironment environment)
+    public LangfuseTracing(IOptions<LangfuseOptions> options, IWebHostEnvironment environment, IHashIdEncoder hashIdEncoder)
     {
         var config = options.Value ?? new LangfuseOptions();
         _effectiveLogPayloads = !environment.IsProduction() && config.LogPayloads;
+        _hashIdEncoder = hashIdEncoder;
     }
 
     public bool EffectiveLogPayloads => _effectiveLogPayloads;
@@ -24,8 +26,7 @@ public sealed class LangfuseTracing
         string sessionId,
         long chatId,
         Guid userId,
-        Guid? messageId = null,
-        string? traceName = null)
+        Guid? messageId = null)
     {
         StepCounter.Value = 0;
 
@@ -35,8 +36,11 @@ public sealed class LangfuseTracing
             return null;
         }
 
+        var encodedChatId = _hashIdEncoder.Encode(chatId);
+        var traceName = $"chat:{encodedChatId} msg:{messageId}";
+
         activity.SetTag("session.id", sessionId);
-        activity.SetTag("chat.id", chatId);
+        activity.SetTag("chat.id", encodedChatId);
         activity.SetTag("user.id", userId.ToString());
         activity.SetTag("session.type", "chat");
 
@@ -52,7 +56,7 @@ public sealed class LangfuseTracing
             activity.SetTag("langfuse.trace.name", traceName);
         }
 
-        activity.SetTag("langfuse.session.name", $"chat:{chatId}");
+        activity.SetTag("langfuse.session.name", $"chat:{encodedChatId}");
         return activity;
     }
 
