@@ -15,22 +15,29 @@ public class OpenAiProvider : IAiProvider
     {
         _model = model;
         _http = factory.CreateClient();
-        _apiKey = config["OpenAI:ApiKey"]!;
+        _apiKey = config["OpenAI:ApiKey"] ?? throw new Exception("OpenAI API key not configured");
         _tracing = tracing;
     }
 
     public async Task<string> GenerateAnswerAsync(string prompt, CancellationToken cancellationToken = default)
     {
         using var activity = _tracing.StartLlmCallActivity();
+
+        // Provider/model tags
         activity?.SetTag("llm.provider", "openai");
         activity?.SetTag("llm.model", _model);
+
+        // INPUT: set BOTH langfuse.* and input.value for compatibility
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("prompt.text", prompt);
+            activity?.SetTag("langfuse.input", prompt);
+            activity?.SetTag("input.value", prompt);
         }
         else
         {
-            activity?.SetTag("prompt.hash", _tracing.ComputeSha256(prompt));
+            var h = _tracing.ComputeSha256(prompt);
+            activity?.SetTag("langfuse.input", h);
+            activity?.SetTag("input.value", h);
         }
 
         var body = new
@@ -46,37 +53,55 @@ public class OpenAiProvider : IAiProvider
         var stopwatch = Stopwatch.StartNew();
         var response = await _http.SendAsync(request, cancellationToken);
         stopwatch.Stop();
+
         activity?.SetTag("llm.latency.ms", stopwatch.ElapsedMilliseconds);
+
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
         using var doc = JsonDocument.Parse(json);
-        var content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content")
-            .GetString()!;
+
+        var content = doc.RootElement
+            .GetProperty("choices")[0]
+            .GetProperty("message")
+            .GetProperty("content")
+            .GetString() ?? string.Empty;
+
+        // OUTPUT: set BOTH langfuse.* and output.value for compatibility
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("output.text", content);
+            activity?.SetTag("langfuse.output", content);
+            activity?.SetTag("output.value", content);
         }
         else
         {
-            activity?.SetTag("output.hash", _tracing.ComputeSha256(content));
+            var h = _tracing.ComputeSha256(content);
+            activity?.SetTag("langfuse.output", h);
+            activity?.SetTag("output.value", h);
         }
 
+        // Tokens: keep your existing + add gen_ai.* aliases for compatibility
         if (doc.RootElement.TryGetProperty("usage", out var usage))
         {
-            if (usage.TryGetProperty("prompt_tokens", out var promptTokens))
+            if (usage.TryGetProperty("prompt_tokens", out var promptTokensEl))
             {
-                activity?.SetTag("llm.tokens.prompt", promptTokens.GetInt32());
+                var v = promptTokensEl.GetInt32();
+                activity?.SetTag("llm.tokens.prompt", v);
+                activity?.SetTag("gen_ai.usage.input_tokens", v);
             }
 
-            if (usage.TryGetProperty("completion_tokens", out var completionTokens))
+            if (usage.TryGetProperty("completion_tokens", out var completionTokensEl))
             {
-                activity?.SetTag("llm.tokens.completion", completionTokens.GetInt32());
+                var v = completionTokensEl.GetInt32();
+                activity?.SetTag("llm.tokens.completion", v);
+                activity?.SetTag("gen_ai.usage.output_tokens", v);
             }
 
-            if (usage.TryGetProperty("total_tokens", out var totalTokens))
+            if (usage.TryGetProperty("total_tokens", out var totalTokensEl))
             {
-                activity?.SetTag("llm.tokens.total", totalTokens.GetInt32());
+                var v = totalTokensEl.GetInt32();
+                activity?.SetTag("llm.tokens.total", v);
+                activity?.SetTag("gen_ai.usage.total_tokens", v);
             }
         }
 
