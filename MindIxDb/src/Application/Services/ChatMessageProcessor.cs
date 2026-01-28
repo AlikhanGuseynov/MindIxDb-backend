@@ -119,8 +119,13 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var raw = await ai.GenerateAnswerAsync(prompt);
             botMessage.AiAnswer = raw;
 
-            var doc = JsonDocument.Parse(raw);
-            var stepsEl = doc.RootElement.GetProperty("steps");
+            using var doc = JsonDocument.Parse(raw);
+
+            if (!doc.RootElement.TryGetProperty("steps", out var stepsEl) ||
+                stepsEl.ValueKind != JsonValueKind.Array)
+            {
+                throw new Exception("AI orchestration JSON missing 'steps' array.");
+            }
 
             var ctx = new OrchestrationContext
             {
@@ -141,18 +146,59 @@ public class ChatMessageProcessor : IChatMessageProcessor
             {
                 await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
 
+                // ✅ КЛЮЧЕВОЙ ФИКС:
+                // Step "Answer" — это готовый текст, его нельзя генерировать повторно через LLM.
+                // Просто берём текст из args и пушим как Text-part.
+                if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase))
+                {
+                    var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
+
+                    var answerText = ExtractAnswerText(step.Args);
+
+                    var result = new StepResult(
+                        StepId: step.Id,
+                        Type: "Answer",
+                        Text: answerText,
+                        Data: null
+                    );
+
+                    ctx.Results[step.Id] = result;
+
+                    await PersistStepFinishAsync(persisted, "Success", result, null);
+
+                    await EmitResultAsMessagePartAsync(
+                        botMessage,
+                        step,
+                        result,
+                        userMessage.Question,
+                        projectId,
+                        databaseId
+                    );
+
+                    await _hub.Clients.Group("chat_" + botMessage.ChatId)
+                        .SendAsync("stepCompleted", new
+                        {
+                            messageId = botMessage.Id,
+                            stepId = step.Id,
+                            type = step.Type,
+                            status = "Success"
+                        });
+
+                    continue;
+                }
+
                 var handler = _handlers.FirstOrDefault(h =>
                                   string.Equals(h.Type, step.Type, StringComparison.OrdinalIgnoreCase))
                               ?? throw new Exception($"No handler for type {step.Type}");
 
-                var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
+                var persistedStep = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
 
                 try
                 {
                     var result = await handler.HandleAsync(step, ctx, CancellationToken.None);
                     ctx.Results[step.Id] = result;
 
-                    await PersistStepFinishAsync(persisted, "Success", result, null);
+                    await PersistStepFinishAsync(persistedStep, "Success", result, null);
 
                     // Отправка блока ответа (Text/Table/Chart) в UI
                     await EmitResultAsMessagePartAsync(
@@ -175,7 +221,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 }
                 catch (Exception ex)
                 {
-                    await PersistStepFinishAsync(persisted, "Failed", null, ex.Message);
+                    await PersistStepFinishAsync(persistedStep, "Failed", null, ex.Message);
 
                     await AddAndEmitPartAsync(
                         botMessage.ChatId,
@@ -190,6 +236,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
             botMessage.Status = MessageStatus.Success;
 
+            // Итоговый answer: сначала Summarize, иначе последний непустой Text.
+            // (Если в плане был Answer-step — он попадёт сюда как последняя Text-часть и станет answer.)
             botMessage.Answer =
                 ctx.Results.Values
                     .LastOrDefault(r => string.Equals(r.Type, "Summarize", StringComparison.OrdinalIgnoreCase))?.Text
@@ -207,16 +255,31 @@ public class ChatMessageProcessor : IChatMessageProcessor
         return botMessage;
     }
 
+    private static string ExtractAnswerText(JsonElement args)
+    {
+        // Поддержка обоих вариантов:
+        // - правильный: args.text
+        // - текущий у тебя: args.question
+        if (args.ValueKind != JsonValueKind.Object)
+            return string.Empty;
+
+        if (args.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
+            return textEl.GetString() ?? string.Empty;
+
+        if (args.TryGetProperty("question", out var qEl) && qEl.ValueKind == JsonValueKind.String)
+            return qEl.GetString() ?? string.Empty;
+
+        return string.Empty;
+    }
+
     private async Task AddChatContextTagsAsync(long projectId, long databaseId)
     {
         var activity = Activity.Current;
-        if (activity == null)
-        {
-            return;
-        }
+        if (activity == null) return;
 
         activity.SetTag("project.id", projectId);
         activity.SetTag("db.id", databaseId);
+
         var databaseType = await _db.Databases
             .AsNoTracking()
             .Where(database => database.Id == databaseId)
@@ -224,14 +287,12 @@ public class ChatMessageProcessor : IChatMessageProcessor
             .FirstOrDefaultAsync();
 
         if (databaseType.HasValue)
-        {
             activity.SetTag("db.type", databaseType.Value.ToString());
-        }
     }
 
     /// <summary>
-    ///     Превращает StepResult в MessagePart и пушит в UI.
-    ///     Формат Table payload: { stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }
+    /// Превращает StepResult в MessagePart и пушит в UI.
+    /// Формат Table payload: { stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }
     /// </summary>
     private async Task EmitResultAsMessagePartAsync(
         Message botMessage,
@@ -299,6 +360,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             });
 
             await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Chart", payloadJson);
+
             if (!string.IsNullOrWhiteSpace(result.Text))
             {
                 var textPayload = JsonSerializer.Serialize(new
@@ -309,9 +371,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                 await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text", textPayload);
             }
+
             return;
         }
 
+        // 3) Любой текстовый результат (включая Answer)
         if (!string.IsNullOrWhiteSpace(result.Text))
         {
             var payloadJson = JsonSerializer.Serialize(new
@@ -327,22 +391,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
         // 4) Пусто -> ничего не отправляем
     }
 
-    private static string BuildTableTitle(string? userQuestion, string stepId)
-    {
-        return $"Result ({stepId})";
-    }
-
-    private static string BuildChartTitle(string? userQuestion, string stepId)
-    {
-        return $"Chart ({stepId})";
-    }
+    private static string BuildTableTitle(string? userQuestion, string stepId) => $"Result ({stepId})";
+    private static string BuildChartTitle(string? userQuestion, string stepId) => $"Chart ({stepId})";
 
     /// <summary>
-    ///     1) Парсит tableJson: { columns, rows, rowCount, truncated }
-    ///     2) Создаёт preview (первые N строк)
-    ///     3) Сохраняет TableResult (для resultId)
-    ///     4) Возвращает payloadJson для MessagePart типа Table:
-    ///     { stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }
+    /// 1) Парсит tableJson: { columns, rows, rowCount, truncated }
+    /// 2) Создаёт preview (первые N строк)
+    /// 3) Сохраняет TableResult (для resultId)
+    /// 4) Возвращает payloadJson для MessagePart типа Table:
+    /// { stepId, title, columns, tableRef { resultId, preview, previewLimit, rowCount, truncated } }
     /// </summary>
     private async Task<string> BuildAndPersistTableRefPayloadAsync(
         Message botMessage,
@@ -369,23 +426,21 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     ? rowsEl.GetArrayLength()
                     : 0;
 
-        var truncated =
-            (root.TryGetProperty("truncated", out var trEl) && trEl.ValueKind == JsonValueKind.True)
-            || (trEl.ValueKind == JsonValueKind.False ? false : false);
+        // ✅ Упростил и сделал безопасно
+        var truncated = root.TryGetProperty("truncated", out var trEl) && trEl.ValueKind == JsonValueKind.True;
 
         // preview: List<object?[]>
         var preview = new List<object?[]>(previewLimit);
 
         if (rowsEl.ValueKind == JsonValueKind.Array)
+        {
             foreach (var row in rowsEl.EnumerateArray().Take(previewLimit))
             {
-                // row is JSON array -> object?[]
                 var arr = JsonSerializer.Deserialize<object?[]>(row.GetRawText()) ?? Array.Empty<object?>();
                 preview.Add(arr);
             }
+        }
 
-        // Persist result for resultId
-        // IMPORTANT: TableResult entity should exist in your domain + DbSet in AppDbContext
         var tableResult = new TableResult
         {
             Id = Guid.NewGuid(),
@@ -395,7 +450,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             DatabaseId = databaseId,
             StepId = step.Id,
             ColumnsJson = columnsEl.GetRawText(),
-            RowsJson = rowsEl.GetRawText(), // NOTE: can be huge; later you can switch to paging/cache strategy
+            RowsJson = rowsEl.GetRawText(),
             RowCount = rowCount,
             Truncated = truncated,
             CreatedAt = DateTime.UtcNow,
@@ -405,7 +460,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _db.Set<TableResult>().Add(tableResult);
         await _db.SaveChangesAsync();
 
-        // Build payload (no double serialization of preview)
         var payload = new
         {
             stepId = step.Id,
