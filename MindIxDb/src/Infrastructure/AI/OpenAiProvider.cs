@@ -35,8 +35,9 @@ public class OpenAiProvider : IAiProvider
         // INPUT (correct keys)
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("langfuse.observation.input", prompt);
-            activity?.SetTag("input.value", prompt); // OpenInference-compatible
+            var safePrompt = LangfusePayloadRedactor.Redact(prompt);
+            activity?.SetTag("langfuse.observation.input", safePrompt);
+            activity?.SetTag("input.value", safePrompt); // OpenInference-compatible
         }
         else
         {
@@ -75,8 +76,9 @@ public class OpenAiProvider : IAiProvider
         // OUTPUT (correct keys)
         if (_tracing.EffectiveLogPayloads)
         {
-            activity?.SetTag("langfuse.observation.output", content);
-            activity?.SetTag("output.value", content);
+            var safeContent = LangfusePayloadRedactor.Redact(content);
+            activity?.SetTag("langfuse.observation.output", safeContent);
+            activity?.SetTag("output.value", safeContent);
         }
         else
         {
