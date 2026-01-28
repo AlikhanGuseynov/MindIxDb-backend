@@ -49,18 +49,27 @@ public class ChatMessageProcessor : IChatMessageProcessor
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
     {
         var userMessage = await SaveUserMessageAsync(chatId, senderId, text);
-        using var activity = _tracing.StartRootSessionActivity(
-            chatId.ToString(),
-            chatId,
-            senderId,
-            userMessage.Id);
-        await SendToClientsAsync(chatId, userMessage);
+        try
+        {
+            using var activity = _tracing.StartRootSessionActivity(
+                chatId.ToString(),
+                chatId,
+                senderId,
+                userMessage.Id);
+            await SendToClientsAsync(chatId, userMessage);
 
-        var botMessage = await GenerateBotReplyAsync(userMessage);
-        await UpdateMessage(botMessage);
+            var botMessage = await GenerateBotReplyAsync(userMessage);
+            await UpdateMessage(botMessage);
 
-        // возвращаем botMessage, чтобы клиент знал messageId контейнера ответа
-        return botMessage;
+            // возвращаем botMessage, чтобы клиент знал messageId контейнера ответа
+            return botMessage;
+        }
+        finally
+        {
+            // Prevent Activity.Current from leaking to subsequent SignalR hub invocations.
+            // Without this, the next user message would inherit the current activity context.
+            LangfuseTracing.ClearActivityContext();
+        }
     }
 
     private async Task<Message> SaveUserMessageAsync(long chatId, Guid senderId, string text)

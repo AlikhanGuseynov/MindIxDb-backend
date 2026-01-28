@@ -36,6 +36,48 @@ public class LangfuseTracingTests
         Assert.NotEqual(first!.TraceId, second!.TraceId);
     }
 
+    [Fact]
+    public void ClearActivityContext_SetsActivityCurrentToNull()
+    {
+        using var activity = new Activity("test").Start();
+        Activity.Current = activity;
+
+        LangfuseTracing.ClearActivityContext();
+
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
+    public void MultipleMessages_EachGetsIsolatedRootTrace()
+    {
+        // Simulates SignalR scenario: multiple messages without browser refresh
+        var tracing = new LangfuseTracing(Options.Create(new LangfuseOptions()), new FakeHostEnvironment(), new FakeHashIdEncoder());
+        var traceIds = new List<ActivityTraceId>();
+
+        for (int i = 0; i < 3; i++)
+        {
+            try
+            {
+                using var activity = tracing.StartRootSessionActivity(
+                    "chat1",
+                    1,
+                    Guid.NewGuid(),
+                    Guid.NewGuid());
+
+                Assert.NotNull(activity);
+                Assert.Equal(default(ActivitySpanId), activity!.ParentSpanId);
+                traceIds.Add(activity.TraceId);
+            }
+            finally
+            {
+                LangfuseTracing.ClearActivityContext();
+            }
+        }
+
+        // Each message should have its own unique trace
+        Assert.Equal(3, traceIds.Distinct().Count());
+    }
+
     private sealed class FakeHostEnvironment : IWebHostEnvironment
     {
         public string ApplicationName { get; set; } = "MindIxDb.Tests";

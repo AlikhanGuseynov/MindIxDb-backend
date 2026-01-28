@@ -30,7 +30,12 @@ public sealed class LangfuseTracing
     {
         StepCounter.Value = 0;
 
-        var activity = Source.StartActivity("ai.session", ActivityKind.Server, default(ActivityContext));
+        // Clear any inherited Activity.Current from SignalR's AsyncLocal context.
+        // Without this, OpenTelemetry SDK may use the existing activity as implicit parent,
+        // causing multiple user messages to share a single trace.
+        Activity.Current = null;
+
+        var activity = Source.StartActivity("ai.session", ActivityKind.Server);
         if (activity == null)
         {
             return null;
@@ -95,5 +100,14 @@ public sealed class LangfuseTracing
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Clears Activity.Current to prevent trace context leaking across SignalR hub invocations.
+    /// Call this in a finally block after message processing completes.
+    /// </summary>
+    public static void ClearActivityContext()
+    {
+        Activity.Current = null;
     }
 }
