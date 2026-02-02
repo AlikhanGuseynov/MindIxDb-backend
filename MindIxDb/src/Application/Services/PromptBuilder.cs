@@ -21,24 +21,41 @@ public class PromptBuilder : IPromptBuilder
     {
         var sb = new StringBuilder();
         sb.AppendLine("Схема базы:");
+        sb.AppendLine();
 
         foreach (var table in schema)
         {
-            var columns = table.Columns
+            var tableHeader = table.Name;
+            if (!string.IsNullOrWhiteSpace(table.DisplayName))
+                tableHeader += $" ({table.DisplayName})";
+            if (!string.IsNullOrWhiteSpace(table.Description))
+                tableHeader += $": {table.Description}";
+
+            sb.AppendLine(tableHeader);
+
+            var sortedColumns = table.Columns
                 .OrderByDescending(c => c.IsPrimaryKey)
                 .ThenByDescending(c => c.IsForeignKey)
-                .ThenBy(c => c.Name)
-                .Select(col =>
-                {
-                    var attributes = new List<string>();
-                    if (col.IsPrimaryKey) attributes.Add("PK");
-                    if (col.IsForeignKey) attributes.Add("FK");
-                    if (!string.IsNullOrWhiteSpace(col.Type)) attributes.Add(col.Type);
+                .ThenBy(c => c.Name);
 
-                    return $"{col.Name} [{string.Join(", ", attributes)}]";
-                });
+            foreach (var col in sortedColumns)
+            {
+                var attributes = new List<string>();
+                if (col.IsPrimaryKey) attributes.Add("PK");
+                if (col.IsForeignKey) attributes.Add("FK");
+                if (!string.IsNullOrWhiteSpace(col.Type)) attributes.Add(col.Type);
 
-            sb.AppendLine($"{table.Name}: {string.Join(", ", columns)}");
+                var colLine = $"  - {col.Name}";
+                if (!string.IsNullOrWhiteSpace(col.DisplayName))
+                    colLine += $" ({col.DisplayName})";
+                colLine += $" [{string.Join(", ", attributes)}]";
+                if (!string.IsNullOrWhiteSpace(col.Description))
+                    colLine += $": {col.Description}";
+
+                sb.AppendLine(colLine);
+            }
+
+            sb.AppendLine();
         }
 
         return sb.ToString();
