@@ -94,6 +94,21 @@ public class BoardWidgetsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPut("{widgetId}/title")]
+    public async Task<ActionResult<BoardWidgetResDto>> UpdateTitle(
+        string orgId,
+        string boardId,
+        string widgetId,
+        [FromBody] UpdateWidgetTitleReqDto dto)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var organizationId = _hash.Decode(orgId);
+        var bid = _hash.Decode(boardId);
+        var wid = _hash.Decode(widgetId);
+        var result = await _widgetService.UpdateTitleAsync(organizationId, bid, wid, dto, userId);
+        return Ok(result);
+    }
+
     [HttpDelete("{widgetId}")]
     public async Task<IActionResult> Delete(string orgId, string boardId, string widgetId)
     {

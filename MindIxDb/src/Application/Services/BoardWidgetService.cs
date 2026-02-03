@@ -233,6 +233,23 @@ public class BoardWidgetService : IBoardWidgetService
         return ToResDto(widget);
     }
 
+    public async Task<BoardWidgetResDto> UpdateTitleAsync(long organizationId, long boardId, long widgetId, UpdateWidgetTitleReqDto dto, Guid userId)
+    {
+        var board = await GetBoardAsync(organizationId, boardId, userId);
+
+        var widget = await _db.BoardWidgets.FirstOrDefaultAsync(w => w.Id == widgetId && w.BoardId == boardId);
+        if (widget == null)
+            throw new CustomException(ErrorCode.BoardWidgetNotFound);
+
+        widget.Title = NormalizeTitle(dto.Title);
+        widget.UpdatedAt = DateTime.UtcNow;
+        board.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+
+        return ToResDto(widget);
+    }
+
     public async Task DeleteAsync(long organizationId, long boardId, long widgetId, Guid userId)
     {
         var board = await GetBoardAsync(organizationId, boardId, userId);
