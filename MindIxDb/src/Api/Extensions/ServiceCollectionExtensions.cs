@@ -2,10 +2,13 @@
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Orchestration;
 using MindIxDb.Application.Services;
+using MindIxDb.Infrastructure.Email;
 using MindIxDb.Infrastructure.Repositories;
 using mindixdb.Infrastructure.SqlEngines;
 using MindIxDb.Infrastructure.SqlEngines;
 using mindixdb.Infrastructure.Subscriptions;
+using Microsoft.Extensions.Options;
+using System.Net.Http.Headers;
 
 namespace MindIxDb.Api.Extensions;
 
@@ -75,6 +78,24 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IActionHandler, SummarizeHandler>();
         services.AddScoped<IActionHandler, AnswerHandler>();
         services.AddScoped<IActionHandler, BuildChartHandler>();
+
+        services.AddOptions<ResendOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+            {
+                configuration.GetSection("Email:Resend").Bind(options);
+                if (string.IsNullOrWhiteSpace(options.BaseUrl)) options.BaseUrl = "https://api.resend.com";
+            });
+        services.AddHttpClient<ResendEmailSender>((sp, client) =>
+        {
+            var options = sp.GetRequiredService<IOptions<ResendOptions>>().Value;
+            var baseUrl = string.IsNullOrWhiteSpace(options.BaseUrl) ? "https://api.resend.com" : options.BaseUrl;
+            client.BaseAddress = new Uri($"{baseUrl.TrimEnd('/')}/");
+            client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        });
+        services.AddScoped<IEmailSender>(sp => sp.GetRequiredService<ResendEmailSender>());
+        services.AddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();
+        services.AddSingleton<IEmailTemplateProvider, FileEmailTemplateProvider>();
+        services.AddScoped<AuthEmailService>();
 
         return services;
     }
