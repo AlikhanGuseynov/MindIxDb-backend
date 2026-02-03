@@ -32,5 +32,11 @@
     IntegrationSessionExpired = 128,
     IntegrationConnectionNotFound = 129,
     TelegramSendFailed = 130,
-    MessageHasNoSql = 131
+    MessageHasNoSql = 131,
+    PasswordResetCodeInvalid = 132,
+    PasswordResetCodeExpired = 133,
+    PasswordResetCodeUsed = 134,
+    PasswordResetAttemptsExceeded = 135,
+    PasswordTooWeak = 136,
+    PasswordSameAsOld = 137
 }

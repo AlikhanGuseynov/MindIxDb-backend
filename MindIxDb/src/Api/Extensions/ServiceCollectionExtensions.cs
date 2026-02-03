@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IPasswordResetCodeRepository, PasswordResetCodeRepository>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
@@ -61,6 +62,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHashIdEncoder, HashIdEncoder>();
         services.AddAutoMapper(typeof(ProjectMappingProfile));
         services.AddHttpContextAccessor();
+        services.AddMemoryCache();
         services.AddScoped<IAiProviderFactory, AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();

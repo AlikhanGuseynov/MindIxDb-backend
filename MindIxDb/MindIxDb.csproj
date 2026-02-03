@@ -35,6 +35,7 @@
 
     <ItemGroup>
         <None Include="src\Infrastructure\Email\Templates\auth-otp.html" CopyToOutputDirectory="PreserveNewest" TargetPath="EmailTemplates\auth-otp.html" />
+        <None Include="src\Infrastructure\Email\Templates\password-reset-otp.html" CopyToOutputDirectory="PreserveNewest" TargetPath="EmailTemplates\password-reset-otp.html" />
     </ItemGroup>
 
     <ItemGroup>

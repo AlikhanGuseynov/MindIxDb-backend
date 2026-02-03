@@ -36,6 +36,20 @@ public class AuthController : ControllerBase
         return Ok();
     }
 
+    [HttpPost("verify-reset-code")]
+    public async Task<IActionResult> VerifyResetCode(VerifyResetCodeReqDto dto)
+    {
+        await _auth.VerifyResetCodeAsync(dto);
+        return Ok();
+    }
+
+    [HttpPost("reset-password-by-code")]
+    public async Task<IActionResult> ResetPasswordByCode(ResetPasswordByCodeReqDto dto)
+    {
+        await _auth.ResetPasswordByCodeAsync(dto);
+        return Ok();
+    }
+
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword(UpdatePasswordReqDto dto)
     {
