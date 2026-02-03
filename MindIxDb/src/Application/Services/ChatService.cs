@@ -123,4 +123,35 @@ public class ChatService : IChatService
 
         return items;
     }
+
+    public async Task<List<UserChatListItemResDto>> GetAllForUserAsync(Guid userId, int page, int limit)
+    {
+        if (page < 1) page = 1;
+        if (limit < 1) limit = 20;
+        var offset = (page - 1) * limit;
+
+        var items = await _db.Chats
+            .AsNoTracking()
+            .Include(c => c.Project)
+                .ThenInclude(p => p.Organization)
+            .Where(c => c.OwnerId == userId)
+            .OrderByDescending(c => c.CreatedAt)
+            .Skip(offset)
+            .Take(limit)
+            .Select(chat => new UserChatListItemResDto
+            {
+                Id = _hashId.Encode(chat.Id),
+                Name = chat.Name,
+                AccessType = chat.AccessType,
+                CreatedAt = chat.CreatedAt,
+                DatabaseId = chat.DatabaseId.HasValue ? _hashId.Encode(chat.DatabaseId.Value) : null,
+                OrganizationId = _hashId.Encode(chat.Project.OrganizationId),
+                OrganizationName = chat.Project.Organization.Name,
+                ProjectId = _hashId.Encode(chat.ProjectId),
+                ProjectName = chat.Project.Name
+            })
+            .ToListAsync();
+
+        return items;
+    }
 }

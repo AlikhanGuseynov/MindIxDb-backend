@@ -51,6 +51,14 @@ public class ChatsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("my")]
+    public async Task<IActionResult> GetMyChats([FromQuery] int page = 1, [FromQuery] int limit = 20)
+    {
+        var userId = _userService.GetCurrentUserId();
+        var result = await _chatService.GetAllForUserAsync(userId, page, limit);
+        return Ok(result);
+    }
+
     [HttpGet("by-organization/{orgId}")]
     public async Task<IActionResult> GetByOrganization(
         string orgId,

@@ -9,4 +9,5 @@ public interface IChatService
         int limit,
         long? projectId,
         long? databaseId);
+    Task<List<UserChatListItemResDto>> GetAllForUserAsync(Guid userId, int page, int limit);
 }
