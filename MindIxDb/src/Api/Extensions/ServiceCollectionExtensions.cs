@@ -2,7 +2,6 @@
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Orchestration;
 using MindIxDb.Application.Services;
-using MindIxDb.Infrastructure.Email;
 using MindIxDb.Infrastructure.Repositories;
 using mindixdb.Infrastructure.SqlEngines;
 using MindIxDb.Infrastructure.SqlEngines;
