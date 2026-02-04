@@ -38,5 +38,13 @@
     PasswordResetCodeUsed = 134,
     PasswordResetAttemptsExceeded = 135,
     PasswordTooWeak = 136,
-    PasswordSameAsOld = 137
+    PasswordSameAsOld = 137,
+    EmailNotConfirmed = 138,
+    EmailConfirmationCodeInvalid = 139,
+    EmailConfirmationCodeExpired = 140,
+    EmailConfirmationCodeUsed = 141,
+    EmailConfirmationAttemptsExceeded = 142,
+    LoginRateLimited = 143,
+    EmailConfirmationRateLimited = 144,
+    EmailAlreadyConfirmed = 145
 }

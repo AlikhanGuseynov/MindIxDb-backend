@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
@@ -29,6 +30,19 @@ public class AuthController : ControllerBase
         return Ok(await _auth.RefreshTokenAsync(dto));
     }
 
+    [HttpPost("confirm-email")]
+    public async Task<IActionResult> ConfirmEmail(ConfirmEmailReqDto dto)
+    {
+        return Ok(await _auth.ConfirmEmailAsync(dto));
+    }
+
+    [HttpPost("resend-confirm-email")]
+    public async Task<IActionResult> ResendConfirmEmail(ResendConfirmEmailReqDto dto)
+    {
+        await _auth.ResendConfirmEmailAsync(dto);
+        return Ok();
+    }
+
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordReqDto dto)
     {
@@ -51,6 +65,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [Authorize]
     public async Task<IActionResult> ResetPassword(UpdatePasswordReqDto dto)
     {
         await _auth.ResetPasswordAsync(dto);

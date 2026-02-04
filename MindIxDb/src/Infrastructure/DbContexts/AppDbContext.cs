@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
+    public DbSet<EmailConfirmationCode> EmailConfirmationCodes => Set<EmailConfirmationCode>();
 
     public DbSet<Database> Databases => Set<Database>();
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
@@ -245,6 +246,22 @@ public class AppDbContext : DbContext
             b.Property(x => x.JobTitle).HasMaxLength(100);
             b.Property(x => x.Company).HasMaxLength(100);
             b.Property(x => x.Bio).HasMaxLength(500);
+            b.Property(x => x.EmailConfirmed).HasDefaultValue(false);
+        });
+
+        modelBuilder.Entity<EmailConfirmationCode>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CodeHash).HasMaxLength(256).IsRequired();
+            e.Property(x => x.RequestedIp).HasMaxLength(64);
+            e.Property(x => x.RequestedUa).HasMaxLength(256);
+            e.HasIndex(x => new { x.UserId, x.CodeHash });
+            e.HasIndex(x => x.ExpiresAt);
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TableResult>(b =>
