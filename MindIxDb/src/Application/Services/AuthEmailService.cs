@@ -86,7 +86,7 @@ public class AuthEmailService
         await _emailSender.SendAsync(message, ct);
     }
 
-    public async Task SendPasswordResetAsync(string toEmail, string otpCode, string magicLink, CancellationToken ct)
+    public async Task SendPasswordResetAsync(string toEmail, string otpCode, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(toEmail))
         {
@@ -98,19 +98,13 @@ public class AuthEmailService
             throw new ValidationException("OTP code is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(magicLink))
-        {
-            throw new ValidationException("Magic link is required.");
-        }
-
         var template = await _templateProvider.GetTemplateAsync(PasswordResetTemplateName, ct);
         var html = _templateRenderer.Render(template, new Dictionary<string, string>
         {
-            ["OTP_CODE"] = otpCode,
-            ["MAGIC_LINK"] = magicLink
+            ["OTP_CODE"] = otpCode
         });
 
-        var textBody = $"Your password reset code is {otpCode}. Use this link to continue: {magicLink}";
+        var textBody = $"Your password reset code is {otpCode}.";
         var message = new EmailMessage(toEmail, "Reset your MindIxDb password", html, textBody);
         message.Validate();
 

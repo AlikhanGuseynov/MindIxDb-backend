@@ -226,8 +226,7 @@ public class AuthService : IAuthService
 
         await _passwordResetCodes.CreateAsync(resetCode);
 
-        var magicLink = BuildResetLink(user.Email, code);
-        await _authEmailService.SendPasswordResetAsync(user.Email, code, magicLink, CancellationToken.None);
+        await _authEmailService.SendPasswordResetAsync(user.Email, code, CancellationToken.None);
         _logger.LogInformation("Password reset code sent for user {UserId}", user.Id);
     }
 
