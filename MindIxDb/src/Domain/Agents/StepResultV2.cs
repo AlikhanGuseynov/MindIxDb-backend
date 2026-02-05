@@ -4,6 +4,8 @@ namespace MindixDb.Domain.Agents;
 
 public sealed class StepResultV2
 {
+    [JsonPropertyName("stepId")]
+    public string? StepId { get; set; }
     [JsonPropertyName("rowCount")]
     public int RowCount { get; set; }
 

@@ -164,6 +164,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var doneCriteria = BuildDoneCriteria();
             var plan = BuildPlan(steps);
             var planHistory = new PlanHistory();
+            var stepResults = new List<StepResultV2>();
             var replanCount = 0;
             ControllerDecision? lastDecision = null;
             string? askUserText = null;
@@ -217,6 +218,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     ctx.Results[step.Id] = result;
 
                     var v2 = StepResultAdapter.FromStepResult(result, null);
+                    stepResults.Add(v2);
                     await PersistStepFinishAsync(persisted, "Success", v2, null);
 
                     await EmitResultAsMessagePartAsync(
@@ -299,6 +301,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     ctx.Results[step.Id] = result;
 
                     var v2 = StepResultAdapter.FromStepResult(result, null);
+                    stepResults.Add(v2);
                     await PersistStepFinishAsync(persistedStep, "Success", v2, null);
 
                     // Отправка блока ответа (Text/Table/Chart) в UI
@@ -370,6 +373,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 catch (Exception ex)
                 {
                     var v2 = StepResultAdapter.FromStepResult(null, ex);
+                    stepResults.Add(v2);
                     await PersistStepFinishAsync(persistedStep, "Failed", v2, ex.Message);
 
                     if (planStep is not null)
@@ -398,6 +402,28 @@ public class ChatMessageProcessor : IChatMessageProcessor
             }
 
             botMessage.Status = MessageStatus.Success;
+
+            if (lastDecision?.Decision != ControllerDecisionType.AskUser)
+            {
+                var finalCheck = FinalCheckEvaluator.Evaluate(goal, doneCriteria, plan, planHistory, stepResults);
+                var finalAnswer = BuildFinalAnswer(finalCheck);
+                botMessage.AiAnswer = ControllerDecisionStore.UpdateFinalCheck(
+                    botMessage.AiAnswer,
+                    plan,
+                    planHistory,
+                    finalCheck,
+                    AgentState.Completed);
+                if (!string.IsNullOrWhiteSpace(finalAnswer))
+                {
+                    botMessage.Answer = finalAnswer;
+                    await AddAndEmitPartAsync(
+                        botMessage.ChatId,
+                        botMessage.Id,
+                        "Text",
+                        JsonSerializer.Serialize(new { stepId = "final", text = finalAnswer })
+                    );
+                }
+            }
 
             if (lastDecision?.Decision == ControllerDecisionType.AskUser && !string.IsNullOrWhiteSpace(askUserText))
                 botMessage.Answer = askUserText;
@@ -596,15 +622,25 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 plan,
                 planHistory,
                 stopDecision);
-            updatedAiAnswer = ControllerDecisionStore.UpdateAskUserState(
+            var finalCheck = FinalCheckEvaluator.Evaluate(BuildGoal(userMessage.Question), BuildDoneCriteria(), plan, planHistory, new List<StepResultV2>());
+            updatedAiAnswer = ControllerDecisionStore.UpdateFinalCheck(
                 updatedAiAnswer,
                 plan,
                 planHistory,
-                AgentState.Completed,
-                null,
-                cycles);
+                finalCheck,
+                AgentState.Completed);
 
-            await UpdateBotMessageAsync(botMessage.Id, updatedAiAnswer, botMessage.Answer);
+            var finalAnswer = BuildFinalAnswer(finalCheck);
+            await UpdateBotMessageAsync(botMessage.Id, updatedAiAnswer, finalAnswer);
+            if (!string.IsNullOrWhiteSpace(finalAnswer))
+            {
+                await AddAndEmitPartAsync(
+                    botMessage.ChatId,
+                    botMessage.Id,
+                    "Text",
+                    JsonSerializer.Serialize(new { stepId = "final", text = finalAnswer })
+                );
+            }
             await AddAndEmitPartAsync(
                 botMessage.ChatId,
                 botMessage.Id,
@@ -700,6 +736,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
     {
         var botMessage = await _db.Messages.FirstAsync(m => m.Id == botMessageId);
         var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
+        var stepResults = new List<StepResultV2>();
 
         var ctx = new OrchestrationContext
         {
@@ -739,6 +776,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 var result = new StepResult(step.Id, "Answer", answerText);
                 ctx.Results[step.Id] = result;
                 var v2 = StepResultAdapter.FromStepResult(result, null);
+                stepResults.Add(v2);
                 await PersistStepFinishAsync(persisted, "Success", v2, null);
                 await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question, projectId, databaseId);
                 if (planStep is not null)
@@ -755,6 +793,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 var result = await handler.HandleAsync(step, ctx, CancellationToken.None);
                 ctx.Results[step.Id] = result;
                 var v2 = StepResultAdapter.FromStepResult(result, null);
+                stepResults.Add(v2);
                 await PersistStepFinishAsync(persistedStep, "Success", v2, null);
                 await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question, projectId, databaseId);
                 if (planStep is not null)
@@ -763,6 +802,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             catch (Exception ex)
             {
                 var v2 = StepResultAdapter.FromStepResult(null, ex);
+                stepResults.Add(v2);
                 await PersistStepFinishAsync(persistedStep, "Failed", v2, ex.Message);
                 if (planStep is not null)
                     planStep.Status = PlanStepStatus.Failed;
@@ -777,6 +817,24 @@ public class ChatMessageProcessor : IChatMessageProcessor
         }
 
         botMessage.Status = MessageStatus.Success;
+        var finalCheck = FinalCheckEvaluator.Evaluate(BuildGoal(userMessage.Question), BuildDoneCriteria(), plan, planHistory, stepResults);
+        var finalAnswer = BuildFinalAnswer(finalCheck);
+        botMessage.AiAnswer = ControllerDecisionStore.UpdateFinalCheck(
+            botMessage.AiAnswer,
+            plan,
+            planHistory,
+            finalCheck,
+            AgentState.Completed);
+        if (!string.IsNullOrWhiteSpace(finalAnswer))
+        {
+            botMessage.Answer = finalAnswer;
+            await AddAndEmitPartAsync(
+                botMessage.ChatId,
+                botMessage.Id,
+                "Text",
+                JsonSerializer.Serialize(new { stepId = "final", text = finalAnswer })
+            );
+        }
         await _db.SaveChangesAsync();
         await UpdateMessage(botMessage);
     }
@@ -1100,6 +1158,17 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private static string BuildAskUserText(ControllerDecision decision)
     {
         return $"Нужно уточнение: {decision.Reason}";
+    }
+
+    private static string BuildFinalAnswer(FinalCheck finalCheck)
+    {
+        return finalCheck.Status switch
+        {
+            FinalCheckStatus.Complete => "Задача выполнена. Критерии подтверждены.",
+            FinalCheckStatus.Partial => "Задача выполнена частично. Некоторые критерии не подтверждены.",
+            FinalCheckStatus.Blocked => "Задача заблокирована: недостаточно данных или возникли ошибки.",
+            _ => "Готово."
+        };
     }
 
     private static AskUserQuestion BuildAskUserQuestion(ControllerDecision decision, string stepId)

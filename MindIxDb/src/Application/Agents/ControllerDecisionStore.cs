@@ -12,6 +12,7 @@ public sealed class ControllerDecisionEnvelope
     public AgentState State { get; set; } = AgentState.Running;
     public AskUserQuestion? AskUserQuestion { get; set; }
     public int AskUserCycles { get; set; }
+    public FinalCheck? FinalCheck { get; set; }
 }
 
 public static class ControllerDecisionStore
@@ -102,6 +103,21 @@ public static class ControllerDecisionStore
         envelope.State = state;
         envelope.AskUserQuestion = question;
         envelope.AskUserCycles = cycles;
+        return JsonSerializer.Serialize(envelope, AgentJsonOptions.Default);
+    }
+
+    public static string UpdateFinalCheck(
+        string? aiAnswer,
+        Plan plan,
+        PlanHistory planHistory,
+        FinalCheck finalCheck,
+        AgentState state)
+    {
+        var envelope = TryGetEnvelope(aiAnswer) ?? new ControllerDecisionEnvelope();
+        envelope.Plan = plan;
+        envelope.PlanHistory = planHistory;
+        envelope.FinalCheck = finalCheck;
+        envelope.State = state;
         return JsonSerializer.Serialize(envelope, AgentJsonOptions.Default);
     }
 

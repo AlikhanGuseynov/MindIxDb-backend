@@ -9,6 +9,13 @@ public sealed class DoneCriteriaEvaluation
     public bool HasEvidence { get; init; }
 }
 
+public sealed class DoneCriterionEvaluation
+{
+    public string Item { get; init; } = string.Empty;
+    public bool IsMet { get; init; }
+    public string? Reason { get; init; }
+}
+
 public static class DoneCriteriaEvaluator
 {
     public static DoneCriteriaEvaluation Evaluate(DoneCriteria criteria, StepResultV2 result)
@@ -45,6 +52,38 @@ public static class DoneCriteriaEvaluator
             Incomplete = incomplete,
             HasEvidence = hasEvidence
         };
+    }
+
+    public static List<DoneCriterionEvaluation> EvaluateDetailed(
+        DoneCriteria criteria,
+        IReadOnlyList<StepResultV2> results)
+    {
+        var evidence = results.SelectMany(CollectEvidence).ToList();
+        var evaluations = new List<DoneCriterionEvaluation>();
+
+        foreach (var item in criteria.Items)
+        {
+            var tokens = ExtractTokens(item);
+            var matched = tokens.Count > 0 && tokens.All(token =>
+                evidence.Any(e => e.Contains(token, StringComparison.OrdinalIgnoreCase)));
+
+            if (!matched && results.Any(r => r.RowCount > 0))
+            {
+                matched = item.Contains("row", StringComparison.OrdinalIgnoreCase)
+                          || item.Contains("rows", StringComparison.OrdinalIgnoreCase)
+                          || item.Contains("строк", StringComparison.OrdinalIgnoreCase)
+                          || item.Contains("запис", StringComparison.OrdinalIgnoreCase);
+            }
+
+            evaluations.Add(new DoneCriterionEvaluation
+            {
+                Item = item,
+                IsMet = matched,
+                Reason = matched ? null : "No matching evidence found."
+            });
+        }
+
+        return evaluations;
     }
 
     private static List<string> CollectEvidence(StepResultV2 result)

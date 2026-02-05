@@ -15,6 +15,7 @@ public static class StepResultAdapter
         if (result is null)
         {
             var errorResult = CreateEmptyResult();
+            errorResult.StepId = null;
             errorResult.QualityFlags = StepResultQualityEvaluator.Evaluate(errorResult, hasError: true);
             return errorResult;
         }
@@ -23,6 +24,7 @@ public static class StepResultAdapter
             return BuildFromTableResult(result, exception);
 
         var fallback = CreateEmptyResult();
+        fallback.StepId = result.StepId;
         fallback.QualityFlags = StepResultQualityEvaluator.Evaluate(fallback, hasError);
         return fallback;
     }
@@ -53,6 +55,7 @@ public static class StepResultAdapter
 
         var resultV2 = new StepResultV2
         {
+            StepId = result.StepId,
             RowCount = rowCount,
             Schema = schema,
             DataVolume = rowCount > LargeDataThreshold
@@ -76,6 +79,7 @@ public static class StepResultAdapter
     {
         return new StepResultV2
         {
+            StepId = null,
             RowCount = 0,
             Schema = new List<StepResultColumnSchema>(),
             PreviewRows = new List<object?[]>(),
