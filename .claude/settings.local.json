@@ -2,7 +2,13 @@
   "permissions": {
     "allow": [
       "Bash(dotnet ef migrations:*)",
-      "Bash(dotnet ef database update:*)"
+      "Bash(dotnet ef database update:*)",
+      "Bash(dotnet test:*)",
+      "Bash(grep:*)",
+      "Bash(for file in MindIxDb.Tests/AskUserAnswerResolverTests.cs MindIxDb.Tests/ControllerV1Tests.cs MindIxDb.Tests/FinalCheckEvaluatorTests.cs MindIxDb.Tests/ReplanMechanicsTests.cs MindIxDb.Tests/StepResultV2Tests.cs)",
+      "Bash(do sed -i 's/MindIxDb\\\\.Application\\\\.Agents/MindixDb.Application.Agents/g' \"$file\")",
+      "Bash(done)",
+      "Bash(dotnet build:*)"
     ]
   }
 }

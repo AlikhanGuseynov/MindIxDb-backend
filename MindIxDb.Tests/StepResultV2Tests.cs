@@ -1,5 +1,5 @@
 using System.Text.Json;
-using MindIxDb.Application.Agents;
+using MindixDb.Application.Agents;
 using MindIxDb.Application.Orchestration;
 using MindixDb.Domain.Agents;
 using Xunit;

@@ -1,4 +1,4 @@
-using MindIxDb.Application.Agents;
+using MindixDb.Application.Agents;
 using MindixDb.Domain.Agents;
 using Xunit;
 

@@ -240,7 +240,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     if (planStep is not null)
                         planStep.Status = PlanStepStatus.Done;
 
-                    lastDecision = await EvaluateControllerDecisionAsync(
+                    (lastDecision, askUserText) = await EvaluateControllerDecisionAsync(
                         botMessage,
                         goal,
                         doneCriteria,
@@ -248,8 +248,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         planHistory,
                         step,
                         v2,
-                        replanCount,
-                        out askUserText);
+                        replanCount);
 
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
@@ -324,7 +323,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     if (planStep is not null)
                         planStep.Status = PlanStepStatus.Done;
 
-                    lastDecision = await EvaluateControllerDecisionAsync(
+                    (lastDecision, askUserText) = await EvaluateControllerDecisionAsync(
                         botMessage,
                         goal,
                         doneCriteria,
@@ -332,8 +331,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         planHistory,
                         step,
                         v2,
-                        replanCount,
-                        out askUserText);
+                        replanCount);
 
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
@@ -393,7 +391,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         JsonSerializer.Serialize(new { stepId = step.Id, message = ex.Message })
                     );
 
-                    await EvaluateControllerDecisionAsync(
+                    _ = await EvaluateControllerDecisionAsync(
                         botMessage,
                         goal,
                         doneCriteria,
@@ -401,8 +399,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         planHistory,
                         step,
                         v2,
-                        replanCount,
-                        out _);
+                        replanCount);
 
                     throw;
                 }
@@ -700,14 +697,14 @@ public class ChatMessageProcessor : IChatMessageProcessor
             plan = mutation.UpdatedPlan;
         }
 
-        var updatedAiAnswer = ControllerDecisionStore.UpdateAskUserState(
+        var resumedAiAnswer = ControllerDecisionStore.UpdateAskUserState(
             botMessage.AiAnswer,
             plan,
             planHistory,
             AgentState.Resumed,
             null,
             cycles + 1);
-        await UpdateBotMessageAsync(botMessage.Id, updatedAiAnswer, botMessage.Answer);
+        await UpdateBotMessageAsync(botMessage.Id, resumedAiAnswer, botMessage.Answer);
 
         var stepArgsMap = await _db.MessageSteps
             .AsNoTracking()
@@ -1037,7 +1034,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         };
     }
 
-    private async Task<ControllerDecision> EvaluateControllerDecisionAsync(
+    private async Task<(ControllerDecision Decision, string? AskUserText)> EvaluateControllerDecisionAsync(
         Message botMessage,
         Goal goal,
         DoneCriteria doneCriteria,
@@ -1045,9 +1042,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
         PlanHistory planHistory,
         Step step,
         StepResultV2 lastResult,
-        int replanCount,
-        out string? askUserText)
+        int replanCount)
     {
+        string? askUserText = null;
         var input = new ControllerInput
         {
             Goal = goal,
@@ -1116,11 +1113,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 });
 
                 await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text", payloadJson);
-                return decision;
+                return (decision, askUserText);
             }
         }
 
-        return decision;
+        return (decision, askUserText);
     }
 
     private static Goal BuildGoal(string? question)

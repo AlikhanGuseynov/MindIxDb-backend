@@ -1,4 +1,4 @@
-﻿using MindIxDb.Application.Agents;
+﻿using MindixDb.Application.Agents;
 using MindIxDb.Application.Interfaces;
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Orchestration;
@@ -68,6 +68,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();
         services.AddScoped<ControllerV1>();
+        services.AddScoped<ControllerV2>();
         services.AddScoped<ControllerPromptBuilderV2>();
         services.AddScoped<ControllerResponseValidator>();
         services.AddScoped<IController, ControllerV2>();
