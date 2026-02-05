@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using MindixDb.Domain.Agents;
 
 namespace MindixDb.Application.Agents;
@@ -7,8 +8,29 @@ namespace MindixDb.Application.Agents;
 public sealed class ControllerPromptBuilderV2
 {
     private const int MaxHistoryOps = 3;
+    private const int TokenCharRatio = 4;
+    private readonly int _maxPromptTokens;
+
+    public ControllerPromptBuilderV2(IConfiguration config)
+    {
+        _maxPromptTokens = config.GetValue("Chat:ControllerMaxPromptTokens", 800);
+    }
 
     public string BuildPrompt(ControllerInput input)
+    {
+        var previewRows = input.LastStepResult.PreviewRows;
+        var previewLimits = new[] { 120, 60, 30, 10, 0 };
+        foreach (var limit in previewLimits)
+        {
+            var prompt = BuildPromptWithLimit(input, previewRows, limit);
+            if (EstimateTokens(prompt) <= _maxPromptTokens)
+                return prompt;
+        }
+
+        throw new ControlledException("controller_prompt_limit_exceeded");
+    }
+
+    private string BuildPromptWithLimit(ControllerInput input, List<object?[]>? previewRows, int previewLimit)
     {
         var planSteps = input.Plan.Steps.Select(step => new
         {
@@ -44,7 +66,7 @@ public sealed class ControllerPromptBuilderV2
                 input.LastStepResult.RowCount,
                 input.LastStepResult.Schema,
                 input.LastStepResult.SummaryTables,
-                input.LastStepResult.PreviewRows,
+                PreviewRows = TrimPreviewRows(previewRows, previewLimit),
                 input.LastStepResult.QualityFlags,
                 input.LastStepResult.DataVolume,
                 input.LastStepResult.LlmPayload
@@ -76,5 +98,22 @@ public sealed class ControllerPromptBuilderV2
         prompt.AppendLine(payloadJson);
 
         return prompt.ToString();
+    }
+
+    private static List<object?[]>? TrimPreviewRows(List<object?[]>? previewRows, int previewLimit)
+    {
+        if (previewRows == null)
+            return null;
+        if (previewLimit <= 0)
+            return null;
+        if (previewRows.Count <= previewLimit)
+            return previewRows;
+
+        return previewRows.Take(previewLimit).ToList();
+    }
+
+    private static int EstimateTokens(string prompt)
+    {
+        return Math.Max(1, prompt.Length / TokenCharRatio);
     }
 }

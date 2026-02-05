@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using MindixDb.Application.Agents;
 using MindixDb.Application.DTOs;
@@ -18,7 +19,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly IChatSummaryService _chatSummaryService;
     private readonly Guid _botUserId;
     private readonly IConfiguration _config;
-    private readonly IController _controller;
+    private readonly ControllerV1 _controllerV1;
+    private readonly ControllerV2 _controllerV2;
+    private readonly ILogger<ChatMessageProcessor> _logger;
     private readonly AppDbContext _db;
     private readonly IEnumerable<IActionHandler> _handlers;
     private readonly IHubContext<ChatHub> _hub;
@@ -36,7 +39,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
         IChatSummaryService chatSummaryService,
         IEnumerable<IActionHandler> handlers,
         LangfuseTracing tracing,
-        IController controller)
+        ControllerV1 controllerV1,
+        ControllerV2 controllerV2,
+        ILogger<ChatMessageProcessor> logger)
     {
         _db = db;
         _hub = hub;
@@ -48,7 +53,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _chatSummaryService = chatSummaryService;
         _handlers = handlers;
         _tracing = tracing;
-        _controller = controller;
+        _controllerV1 = controllerV1;
+        _controllerV2 = controllerV2;
+        _logger = logger;
     }
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
@@ -1014,6 +1021,22 @@ public class ChatMessageProcessor : IChatMessageProcessor
         };
     }
 
+    private string GetControllerMode()
+    {
+        var mode = _config.GetValue<string>("Chat:ControllerMode");
+        return string.IsNullOrWhiteSpace(mode) ? "v1" : mode.Trim().ToLowerInvariant();
+    }
+
+    private IController ResolveController(string mode)
+    {
+        return mode switch
+        {
+            "v2" => _controllerV2,
+            "auto" => _controllerV2,
+            _ => _controllerV1
+        };
+    }
+
     private async Task<ControllerDecision> EvaluateControllerDecisionAsync(
         Message botMessage,
         Goal goal,
@@ -1035,7 +1058,18 @@ public class ChatMessageProcessor : IChatMessageProcessor
             RecentFindings = BuildRecentFindings(lastResult)
         };
 
-        var decision = _controller.Decide(input);
+        var controllerMode = GetControllerMode();
+        Activity.Current?.SetTag("controller.mode", controllerMode);
+        _logger.LogInformation("controller_mode={ControllerMode}", controllerMode);
+
+        var controller = ResolveController(controllerMode);
+        var decision = controller.Decide(input);
+        if (controller is ControllerV1)
+        {
+            Activity.Current?.SetTag("controller.decision_source", "v1");
+            Activity.Current?.SetTag("controller.decision", decision.Decision.ToString());
+            _logger.LogInformation("decision_source=v1 decision={Decision}", decision.Decision);
+        }
         if (decision.Decision == ControllerDecisionType.Replan && replanCount >= 2)
         {
             decision = BuildReplanLimitDecision(step.Id);
