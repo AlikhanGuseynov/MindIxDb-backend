@@ -874,7 +874,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
         StepResultV2 lastResult,
         ControllerDecision decision)
     {
-        var ops = ReplanStrategyV1.BuildOps(decision, lastResult, plan);
+        var ops = decision.ReplanOps != null && decision.ReplanOps.Count > 0
+            ? decision.ReplanOps
+            : ReplanStrategyV1.BuildOps(decision, lastResult, plan);
         if (ops.Count == 0)
         {
             return new ReplanApplyResult
@@ -1028,6 +1030,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             Goal = goal,
             DoneCriteria = doneCriteria,
             Plan = plan,
+            PlanHistory = planHistory,
             LastStepResult = lastResult,
             RecentFindings = BuildRecentFindings(lastResult)
         };
@@ -1062,7 +1065,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             }
             else
             {
-                var question = BuildAskUserQuestion(decision, step.Id);
+                var question = EnsureAskUserQuestion(decision, step.Id);
                 askUserText = question.Text;
                 botMessage.AiAnswer = ControllerDecisionStore.UpdateAskUserState(
                     botMessage.AiAnswer,
@@ -1074,7 +1077,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                 var payloadJson = JsonSerializer.Serialize(new
                 {
-                    stepId = step.Id,
+                    stepId = question.RelatedStepId,
                     text = askUserText
                 });
 
@@ -1187,6 +1190,22 @@ public class ChatMessageProcessor : IChatMessageProcessor
             RelatedStepId = stepId,
             CreatedAtUtc = DateTime.UtcNow
         };
+    }
+
+    private static AskUserQuestion EnsureAskUserQuestion(ControllerDecision decision, string stepId)
+    {
+        if (decision.AskUser != null && !string.IsNullOrWhiteSpace(decision.AskUser.Text))
+        {
+            if (string.IsNullOrWhiteSpace(decision.AskUser.QuestionId))
+                decision.AskUser.QuestionId = Guid.NewGuid().ToString();
+            if (string.IsNullOrWhiteSpace(decision.AskUser.RelatedStepId))
+                decision.AskUser.RelatedStepId = stepId;
+            if (decision.AskUser.CreatedAtUtc == default)
+                decision.AskUser.CreatedAtUtc = DateTime.UtcNow;
+            return decision.AskUser;
+        }
+
+        return BuildAskUserQuestion(decision, stepId);
     }
 
     private static ControllerDecision BuildAskUserLimitDecision(string stepId)

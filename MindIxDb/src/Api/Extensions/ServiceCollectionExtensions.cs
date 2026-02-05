@@ -67,7 +67,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiProviderFactory, AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();
-        services.AddScoped<IController, ControllerV1>();
+        services.AddScoped<ControllerV1>();
+        services.AddScoped<ControllerPromptBuilderV2>();
+        services.AddScoped<ControllerResponseValidator>();
+        services.AddScoped<IController, ControllerV2>();
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();
