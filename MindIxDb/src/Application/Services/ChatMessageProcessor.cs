@@ -2,8 +2,10 @@ using System.Text.Json;
 using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using MindixDb.Application.Agents;
 using MindixDb.Application.DTOs;
 using MindIxDb.Application.Orchestration;
+using MindixDb.Domain.Agents;
 using MindixDb.Domain.Entities;
 using MindIxDb.Infrastructure.Observability;
 using mindixdb.Infrastructure.DbContexts;
@@ -16,6 +18,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly IChatSummaryService _chatSummaryService;
     private readonly Guid _botUserId;
     private readonly IConfiguration _config;
+    private readonly IController _controller;
     private readonly AppDbContext _db;
     private readonly IEnumerable<IActionHandler> _handlers;
     private readonly IHubContext<ChatHub> _hub;
@@ -32,7 +35,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
         ISqlExecutor sqlExecutor,
         IChatSummaryService chatSummaryService,
         IEnumerable<IActionHandler> handlers,
-        LangfuseTracing tracing)
+        LangfuseTracing tracing,
+        IController controller)
     {
         _db = db;
         _hub = hub;
@@ -44,6 +48,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _chatSummaryService = chatSummaryService;
         _handlers = handlers;
         _tracing = tracing;
+        _controller = controller;
     }
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
@@ -57,6 +62,10 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 senderId,
                 userMessage.Id);
             await SendToClientsAsync(chatId, userMessage);
+
+            var resumed = await TryResumeAskUserAsync(userMessage, text);
+            if (resumed != null)
+                return resumed;
 
             var botMessage = await GenerateBotReplyAsync(userMessage);
             await UpdateMessage(botMessage);
@@ -151,9 +160,43 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 ))
                 .ToList();
 
-            foreach (var step in steps)
+            var goal = BuildGoal(userMessage.Question);
+            var doneCriteria = BuildDoneCriteria();
+            var plan = BuildPlan(steps);
+            var planHistory = new PlanHistory();
+            var replanCount = 0;
+            ControllerDecision? lastDecision = null;
+            string? askUserText = null;
+
+            for (var index = 0; index < steps.Count; index++)
             {
+                var step = steps[index];
                 await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
+                var planStep = FindPlanStep(plan, step.Id);
+                if (planStep is not null)
+                    planStep.Status = PlanStepStatus.InProgress;
+
+                if (planStep?.Status == PlanStepStatus.Skipped)
+                    continue;
+
+                if (IsReplanPlaceholderStep(step))
+                {
+                    if (planStep is not null)
+                        planStep.Status = PlanStepStatus.Skipped;
+
+                    await AddAndEmitPartAsync(
+                        botMessage.ChatId,
+                        botMessage.Id,
+                        "Error",
+                        JsonSerializer.Serialize(new
+                        {
+                            stepId = step.Id,
+                            message = "Replan placeholder step cannot be executed without SQL."
+                        })
+                    );
+
+                    continue;
+                }
 
                 // ✅ КЛЮЧЕВОЙ ФИКС:
                 // Step "Answer" — это готовый текст, его нельзя генерировать повторно через LLM.
@@ -173,7 +216,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                     ctx.Results[step.Id] = result;
 
-                    await PersistStepFinishAsync(persisted, "Success", result, null);
+                    var v2 = StepResultAdapter.FromStepResult(result, null);
+                    await PersistStepFinishAsync(persisted, "Success", v2, null);
 
                     await EmitResultAsMessagePartAsync(
                         botMessage,
@@ -184,6 +228,20 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         databaseId
                     );
 
+                    if (planStep is not null)
+                        planStep.Status = PlanStepStatus.Done;
+
+                    lastDecision = await EvaluateControllerDecisionAsync(
+                        botMessage,
+                        goal,
+                        doneCriteria,
+                        plan,
+                        planHistory,
+                        step,
+                        v2,
+                        replanCount,
+                        out askUserText);
+
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
                         {
@@ -192,6 +250,39 @@ public class ChatMessageProcessor : IChatMessageProcessor
                             type = step.Type,
                             status = "Success"
                         });
+
+                    if (lastDecision.Decision == ControllerDecisionType.Replan)
+                    {
+                        replanCount++;
+                        var replanResult = await ApplyReplanAsync(
+                            botMessage,
+                            plan,
+                            planHistory,
+                            steps,
+                            step,
+                            index,
+                            v2,
+                            lastDecision);
+
+                        if (!string.IsNullOrWhiteSpace(replanResult.Error))
+                        {
+                            await AddAndEmitPartAsync(
+                                botMessage.ChatId,
+                                botMessage.Id,
+                                "Error",
+                                JsonSerializer.Serialize(new { stepId = step.Id, message = replanResult.Error })
+                            );
+                            break;
+                        }
+
+                        plan = replanResult.Plan;
+                        steps = replanResult.Steps;
+                        index = replanResult.CurrentIndex;
+                    }
+
+                    if (lastDecision.Decision is ControllerDecisionType.AskUser
+                        or ControllerDecisionType.Stop)
+                        break;
 
                     continue;
                 }
@@ -207,7 +298,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     var result = await handler.HandleAsync(step, ctx, CancellationToken.None);
                     ctx.Results[step.Id] = result;
 
-                    await PersistStepFinishAsync(persistedStep, "Success", result, null);
+                    var v2 = StepResultAdapter.FromStepResult(result, null);
+                    await PersistStepFinishAsync(persistedStep, "Success", v2, null);
 
                     // Отправка блока ответа (Text/Table/Chart) в UI
                     await EmitResultAsMessagePartAsync(
@@ -219,6 +311,20 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         databaseId
                     );
 
+                    if (planStep is not null)
+                        planStep.Status = PlanStepStatus.Done;
+
+                    lastDecision = await EvaluateControllerDecisionAsync(
+                        botMessage,
+                        goal,
+                        doneCriteria,
+                        plan,
+                        planHistory,
+                        step,
+                        v2,
+                        replanCount,
+                        out askUserText);
+
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
                         {
@@ -227,10 +333,47 @@ public class ChatMessageProcessor : IChatMessageProcessor
                             type = step.Type,
                             status = "Success"
                         });
+
+                    if (lastDecision.Decision == ControllerDecisionType.Replan)
+                    {
+                        replanCount++;
+                        var replanResult = await ApplyReplanAsync(
+                            botMessage,
+                            plan,
+                            planHistory,
+                            steps,
+                            step,
+                            index,
+                            v2,
+                            lastDecision);
+
+                        if (!string.IsNullOrWhiteSpace(replanResult.Error))
+                        {
+                            await AddAndEmitPartAsync(
+                                botMessage.ChatId,
+                                botMessage.Id,
+                                "Error",
+                                JsonSerializer.Serialize(new { stepId = step.Id, message = replanResult.Error })
+                            );
+                            break;
+                        }
+
+                        plan = replanResult.Plan;
+                        steps = replanResult.Steps;
+                        index = replanResult.CurrentIndex;
+                    }
+
+                    if (lastDecision.Decision is ControllerDecisionType.AskUser
+                        or ControllerDecisionType.Stop)
+                        break;
                 }
                 catch (Exception ex)
                 {
-                    await PersistStepFinishAsync(persistedStep, "Failed", null, ex.Message);
+                    var v2 = StepResultAdapter.FromStepResult(null, ex);
+                    await PersistStepFinishAsync(persistedStep, "Failed", v2, ex.Message);
+
+                    if (planStep is not null)
+                        planStep.Status = PlanStepStatus.Failed;
 
                     await AddAndEmitPartAsync(
                         botMessage.ChatId,
@@ -239,19 +382,36 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         JsonSerializer.Serialize(new { stepId = step.Id, message = ex.Message })
                     );
 
+                    await EvaluateControllerDecisionAsync(
+                        botMessage,
+                        goal,
+                        doneCriteria,
+                        plan,
+                        planHistory,
+                        step,
+                        v2,
+                        replanCount,
+                        out _);
+
                     throw;
                 }
             }
 
             botMessage.Status = MessageStatus.Success;
 
+            if (lastDecision?.Decision == ControllerDecisionType.AskUser && !string.IsNullOrWhiteSpace(askUserText))
+                botMessage.Answer = askUserText;
+
             // Итоговый answer: сначала Summarize, иначе последний непустой Text.
             // (Если в плане был Answer-step — он попадёт сюда как последняя Text-часть и станет answer.)
-            botMessage.Answer =
-                ctx.Results.Values
-                    .LastOrDefault(r => string.Equals(r.Type, "Summarize", StringComparison.OrdinalIgnoreCase))?.Text
-                ?? ctx.Results.Values.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Text))?.Text
-                ?? "Готово.";
+            if (string.IsNullOrWhiteSpace(botMessage.Answer))
+            {
+                botMessage.Answer =
+                    ctx.Results.Values
+                        .LastOrDefault(r => string.Equals(r.Type, "Summarize", StringComparison.OrdinalIgnoreCase))?.Text
+                    ?? ctx.Results.Values.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Text))?.Text
+                    ?? "Готово.";
+            }
         }
         catch (Exception ex)
         {
@@ -403,6 +563,573 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private static string BuildTableTitle(string? userQuestion, string stepId) => $"Result ({stepId})";
     private static string BuildChartTitle(string? userQuestion, string stepId) => $"Chart ({stepId})";
 
+    private async Task<Message?> TryResumeAskUserAsync(Message userMessage, string userAnswer)
+    {
+        var botMessage = await _db.Messages
+            .AsNoTracking()
+            .Where(m => m.ChatId == userMessage.ChatId && m.SenderId == _botUserId)
+            .OrderByDescending(m => m.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (botMessage == null)
+            return null;
+
+        var envelope = ControllerDecisionStore.TryGetEnvelope(botMessage.AiAnswer);
+        if (envelope == null || envelope.State != AgentState.WaitingForUser || envelope.AskUserQuestion == null)
+            return null;
+
+        var plan = envelope.Plan ?? new Plan();
+        var planHistory = envelope.PlanHistory ?? new PlanHistory();
+        var cycles = envelope.AskUserCycles;
+
+        if (cycles >= 2)
+        {
+            var stopDecision = new ControllerDecision
+            {
+                Decision = ControllerDecisionType.Stop,
+                Reason = "ask_user_limit",
+                TriggerStepId = envelope.AskUserQuestion.RelatedStepId
+            };
+
+            var updatedAiAnswer = ControllerDecisionStore.AppendDecision(
+                botMessage.AiAnswer,
+                plan,
+                planHistory,
+                stopDecision);
+            updatedAiAnswer = ControllerDecisionStore.UpdateAskUserState(
+                updatedAiAnswer,
+                plan,
+                planHistory,
+                AgentState.Completed,
+                null,
+                cycles);
+
+            await UpdateBotMessageAsync(botMessage.Id, updatedAiAnswer, botMessage.Answer);
+            await AddAndEmitPartAsync(
+                botMessage.ChatId,
+                botMessage.Id,
+                "Error",
+                JsonSerializer.Serialize(new { stepId = envelope.AskUserQuestion.RelatedStepId, message = "ask_user_limit" })
+            );
+
+            return await ReloadBotMessageAsync(botMessage.Id);
+        }
+
+        var resolution = AskUserAnswerResolver.Resolve(envelope.AskUserQuestion, userAnswer, plan);
+        if (resolution.FollowUpQuestion != null)
+        {
+            var followUpCycles = cycles + 1;
+            var updated = ControllerDecisionStore.UpdateAskUserState(
+                botMessage.AiAnswer,
+                plan,
+                planHistory,
+                AgentState.WaitingForUser,
+                resolution.FollowUpQuestion,
+                followUpCycles);
+
+            await UpdateBotMessageAsync(botMessage.Id, updated, botMessage.Answer);
+
+            await AddAndEmitPartAsync(
+                botMessage.ChatId,
+                botMessage.Id,
+                "Text",
+                JsonSerializer.Serialize(new { stepId = resolution.FollowUpQuestion.RelatedStepId, text = resolution.FollowUpQuestion.Text })
+            );
+
+            return await ReloadBotMessageAsync(botMessage.Id);
+        }
+
+        foreach (var op in resolution.Ops)
+        {
+            planHistory.Ops.Add(op);
+            var mutation = PlanMutator.Apply(plan, op);
+            if (mutation.Error != null || mutation.UpdatedPlan == null)
+            {
+                await AddAndEmitPartAsync(
+                    botMessage.ChatId,
+                    botMessage.Id,
+                    "Error",
+                    JsonSerializer.Serialize(new { stepId = envelope.AskUserQuestion.RelatedStepId, message = mutation.Error ?? "plan_mutation_failed" })
+                );
+                return await ReloadBotMessageAsync(botMessage.Id);
+            }
+
+            plan = mutation.UpdatedPlan;
+        }
+
+        var updatedAiAnswer = ControllerDecisionStore.UpdateAskUserState(
+            botMessage.AiAnswer,
+            plan,
+            planHistory,
+            AgentState.Resumed,
+            null,
+            cycles + 1);
+        await UpdateBotMessageAsync(botMessage.Id, updatedAiAnswer, botMessage.Answer);
+
+        var stepArgsMap = await _db.MessageSteps
+            .AsNoTracking()
+            .Where(s => s.MessageId == botMessage.Id)
+            .ToDictionaryAsync(s => s.StepId, s => s.ArgsJson);
+
+        var existingSteps = new Dictionary<string, Step>(StringComparer.OrdinalIgnoreCase);
+        foreach (var planStep in plan.Steps)
+        {
+            if (stepArgsMap.TryGetValue(planStep.StepId, out var argsJson) && !string.IsNullOrWhiteSpace(argsJson))
+            {
+                using var doc = JsonDocument.Parse(argsJson);
+                existingSteps[planStep.StepId] = new Step(planStep.StepId, planStep.Type, doc.RootElement.Clone());
+            }
+        }
+
+        var steps = BuildExecutionSteps(plan, existingSteps, envelope.AskUserQuestion.RelatedStepId);
+        var startIndex = steps.FindIndex(step => string.Equals(step.Id, envelope.AskUserQuestion.RelatedStepId, StringComparison.OrdinalIgnoreCase));
+        if (startIndex < 0)
+            startIndex = 0;
+
+        await ContinueExecutionAsync(botMessage.Id, userMessage, plan, planHistory, steps, startIndex);
+        return await ReloadBotMessageAsync(botMessage.Id);
+    }
+
+    private async Task ContinueExecutionAsync(
+        Guid botMessageId,
+        Message userMessage,
+        Plan plan,
+        PlanHistory planHistory,
+        List<Step> steps,
+        int startIndex)
+    {
+        var botMessage = await _db.Messages.FirstAsync(m => m.Id == botMessageId);
+        var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
+
+        var ctx = new OrchestrationContext
+        {
+            ProjectId = projectId,
+            DatabaseId = databaseId,
+            UserId = userMessage.SenderId
+        };
+
+        for (var index = startIndex; index < steps.Count; index++)
+        {
+            var step = steps[index];
+            var planStep = FindPlanStep(plan, step.Id);
+            if (planStep?.Status == PlanStepStatus.Skipped)
+                continue;
+
+            await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
+
+            if (IsReplanPlaceholderStep(step))
+            {
+                if (planStep is not null)
+                    planStep.Status = PlanStepStatus.Skipped;
+
+                await AddAndEmitPartAsync(
+                    botMessage.ChatId,
+                    botMessage.Id,
+                    "Error",
+                    JsonSerializer.Serialize(new { stepId = step.Id, message = "Replan placeholder step cannot be executed without SQL." })
+                );
+
+                continue;
+            }
+
+            if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase))
+            {
+                var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
+                var answerText = ExtractAnswerText(step.Args);
+                var result = new StepResult(step.Id, "Answer", answerText);
+                ctx.Results[step.Id] = result;
+                var v2 = StepResultAdapter.FromStepResult(result, null);
+                await PersistStepFinishAsync(persisted, "Success", v2, null);
+                await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question, projectId, databaseId);
+                if (planStep is not null)
+                    planStep.Status = PlanStepStatus.Done;
+                continue;
+            }
+
+            var handler = _handlers.FirstOrDefault(h => string.Equals(h.Type, step.Type, StringComparison.OrdinalIgnoreCase))
+                          ?? throw new Exception($"No handler for type {step.Type}");
+
+            var persistedStep = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
+            try
+            {
+                var result = await handler.HandleAsync(step, ctx, CancellationToken.None);
+                ctx.Results[step.Id] = result;
+                var v2 = StepResultAdapter.FromStepResult(result, null);
+                await PersistStepFinishAsync(persistedStep, "Success", v2, null);
+                await EmitResultAsMessagePartAsync(botMessage, step, result, userMessage.Question, projectId, databaseId);
+                if (planStep is not null)
+                    planStep.Status = PlanStepStatus.Done;
+            }
+            catch (Exception ex)
+            {
+                var v2 = StepResultAdapter.FromStepResult(null, ex);
+                await PersistStepFinishAsync(persistedStep, "Failed", v2, ex.Message);
+                if (planStep is not null)
+                    planStep.Status = PlanStepStatus.Failed;
+                await AddAndEmitPartAsync(
+                    botMessage.ChatId,
+                    botMessage.Id,
+                    "Error",
+                    JsonSerializer.Serialize(new { stepId = step.Id, message = ex.Message })
+                );
+                break;
+            }
+        }
+
+        botMessage.Status = MessageStatus.Success;
+        await _db.SaveChangesAsync();
+        await UpdateMessage(botMessage);
+    }
+
+    private async Task UpdateBotMessageAsync(Guid messageId, string aiAnswer, string? answer)
+    {
+        var botMessage = await _db.Messages.FirstAsync(m => m.Id == messageId);
+        botMessage.AiAnswer = aiAnswer;
+        if (!string.IsNullOrWhiteSpace(answer))
+            botMessage.Answer = answer;
+        await _db.SaveChangesAsync();
+        await UpdateMessage(botMessage);
+    }
+
+    private async Task<Message> ReloadBotMessageAsync(Guid messageId)
+    {
+        return await _db.Messages
+            .Include(m => m.Parts)
+            .FirstAsync(m => m.Id == messageId);
+    }
+
+    private sealed class ReplanApplyResult
+    {
+        public Plan Plan { get; init; } = new();
+        public List<Step> Steps { get; init; } = new();
+        public int CurrentIndex { get; init; }
+        public string? Error { get; init; }
+    }
+
+    private async Task<ReplanApplyResult> ApplyReplanAsync(
+        Message botMessage,
+        Plan plan,
+        PlanHistory planHistory,
+        List<Step> steps,
+        Step currentStep,
+        int currentIndex,
+        StepResultV2 lastResult,
+        ControllerDecision decision)
+    {
+        var ops = ReplanStrategyV1.BuildOps(decision, lastResult, plan);
+        if (ops.Count == 0)
+        {
+            return new ReplanApplyResult
+            {
+                Plan = plan,
+                Steps = steps,
+                CurrentIndex = currentIndex
+            };
+        }
+
+        foreach (var op in ops)
+        {
+            planHistory.Ops.Add(op);
+            var mutation = PlanMutator.Apply(plan, op);
+            if (mutation.Error != null || mutation.UpdatedPlan == null)
+            {
+                return new ReplanApplyResult
+                {
+                    Plan = plan,
+                    Steps = steps,
+                    CurrentIndex = currentIndex,
+                    Error = mutation.Error ?? "Plan mutation failed."
+                };
+            }
+
+            plan = mutation.UpdatedPlan;
+        }
+
+        var stepMap = steps.ToDictionary(step => step.Id, StringComparer.OrdinalIgnoreCase);
+        var updatedSteps = BuildExecutionSteps(plan, stepMap, decision.TriggerStepId);
+        var newIndex = updatedSteps.FindIndex(step => string.Equals(step.Id, currentStep.Id, StringComparison.OrdinalIgnoreCase));
+        if (newIndex < 0)
+            newIndex = currentIndex;
+
+        botMessage.AiAnswer = ControllerDecisionStore.UpdatePlanSnapshot(
+            botMessage.AiAnswer,
+            plan,
+            planHistory);
+
+        return new ReplanApplyResult
+        {
+            Plan = plan,
+            Steps = updatedSteps,
+            CurrentIndex = newIndex
+        };
+    }
+
+    private static List<Step> BuildExecutionSteps(
+        Plan plan,
+        IReadOnlyDictionary<string, Step> existingSteps,
+        string? triggerStepId)
+    {
+        var steps = new List<Step>();
+
+        foreach (var planStep in plan.Steps)
+        {
+            if (existingSteps.TryGetValue(planStep.StepId, out var existing))
+            {
+                steps.Add(existing);
+                continue;
+            }
+
+            var args = BuildReplanArgs(planStep, triggerStepId);
+            steps.Add(new Step(planStep.StepId, planStep.Type, args));
+        }
+
+        return steps;
+    }
+
+    private static JsonElement BuildReplanArgs(PlanStep planStep, string? triggerStepId)
+    {
+        if (string.Equals(planStep.Type, "Explain", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.SerializeToElement(new
+            {
+                sourceStepId = triggerStepId ?? planStep.DependsOn?.FirstOrDefault()
+            });
+        }
+
+        if (string.Equals(planStep.Type, "Summarize", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.SerializeToElement(new
+            {
+                use = triggerStepId == null ? Array.Empty<string>() : new[] { triggerStepId }
+            });
+        }
+
+        if (string.Equals(planStep.Type, "Answer", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.SerializeToElement(new
+            {
+                text = "Уточнение будет получено в следующем сообщении."
+            });
+        }
+
+        if (string.Equals(planStep.Type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.SerializeToElement(new
+            {
+                replanPlaceholder = true
+            });
+        }
+
+        return JsonSerializer.SerializeToElement(new { });
+    }
+
+    private static PlanStep? FindPlanStep(Plan plan, string stepId)
+    {
+        return plan.Steps.FirstOrDefault(step =>
+            string.Equals(step.StepId, stepId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsReplanPlaceholderStep(Step step)
+    {
+        if (!string.Equals(step.Type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (step.Args.TryGetProperty("replanPlaceholder", out var placeholder)
+            && placeholder.ValueKind == JsonValueKind.True)
+            return true;
+
+        if (!step.Args.TryGetProperty("sql", out var sqlEl))
+            return true;
+
+        return sqlEl.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(sqlEl.GetString());
+    }
+
+    private static ControllerDecision BuildReplanLimitDecision(string stepId)
+    {
+        return new ControllerDecision
+        {
+            Decision = ControllerDecisionType.Stop,
+            Reason = "replanning_limit",
+            TriggerStepId = stepId
+        };
+    }
+
+    private async Task<ControllerDecision> EvaluateControllerDecisionAsync(
+        Message botMessage,
+        Goal goal,
+        DoneCriteria doneCriteria,
+        Plan plan,
+        PlanHistory planHistory,
+        Step step,
+        StepResultV2 lastResult,
+        int replanCount,
+        out string? askUserText)
+    {
+        var input = new ControllerInput
+        {
+            Goal = goal,
+            DoneCriteria = doneCriteria,
+            Plan = plan,
+            LastStepResult = lastResult,
+            RecentFindings = BuildRecentFindings(lastResult)
+        };
+
+        var decision = _controller.Decide(input);
+        if (decision.Decision == ControllerDecisionType.Replan && replanCount >= 2)
+        {
+            decision = BuildReplanLimitDecision(step.Id);
+        }
+        if (string.IsNullOrWhiteSpace(decision.TriggerStepId))
+            decision.TriggerStepId = step.Id;
+
+        botMessage.AiAnswer = ControllerDecisionStore.AppendDecision(
+            botMessage.AiAnswer,
+            plan,
+            planHistory,
+            decision);
+
+        askUserText = null;
+        if (decision.Decision == ControllerDecisionType.AskUser)
+        {
+            var envelope = ControllerDecisionStore.TryGetEnvelope(botMessage.AiAnswer);
+            var cycles = envelope?.AskUserCycles ?? 0;
+            if (cycles >= 2)
+            {
+                decision = BuildAskUserLimitDecision(step.Id);
+                botMessage.AiAnswer = ControllerDecisionStore.AppendDecision(
+                    botMessage.AiAnswer,
+                    plan,
+                    planHistory,
+                    decision);
+            }
+            else
+            {
+                var question = BuildAskUserQuestion(decision, step.Id);
+                askUserText = question.Text;
+                botMessage.AiAnswer = ControllerDecisionStore.UpdateAskUserState(
+                    botMessage.AiAnswer,
+                    plan,
+                    planHistory,
+                    AgentState.WaitingForUser,
+                    question,
+                    cycles + 1);
+
+                var payloadJson = JsonSerializer.Serialize(new
+                {
+                    stepId = step.Id,
+                    text = askUserText
+                });
+
+                await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text", payloadJson);
+                return decision;
+            }
+        }
+
+        return decision;
+    }
+
+    private static Goal BuildGoal(string? question)
+    {
+        return new Goal
+        {
+            Text = string.IsNullOrWhiteSpace(question)
+                ? "Ответить на вопрос пользователя."
+                : question.Trim()
+        };
+    }
+
+    private static DoneCriteria BuildDoneCriteria()
+    {
+        return new DoneCriteria
+        {
+            Items = new List<string>
+            {
+                "Ответить на вопрос пользователя",
+                "Указать ключевые показатели при наличии данных",
+                "Сообщить об ограничениях данных при необходимости"
+            }
+        };
+    }
+
+    private static Plan BuildPlan(IEnumerable<Step> steps)
+    {
+        return new Plan
+        {
+            Steps = steps.Select(step => new PlanStep
+            {
+                StepId = step.Id,
+                Type = step.Type,
+                Title = $"{step.Type} ({step.Id})",
+                Intent = $"Execute {step.Type}",
+                ExpectedOutput = GetExpectedOutput(step.Type),
+                Status = PlanStepStatus.Pending
+            }).ToList()
+        };
+    }
+
+    private static string GetExpectedOutput(string type)
+    {
+        if (string.Equals(type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
+            return "table";
+        if (string.Equals(type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+            return "chart";
+        return "text";
+    }
+
+    private static List<string> BuildRecentFindings(StepResultV2 result)
+    {
+        var findings = new List<string>();
+
+        if (result.LlmPayload?.KeyFindings != null)
+            findings.AddRange(result.LlmPayload.KeyFindings);
+
+        var topValues = result.SummaryTables?.FirstOrDefault(
+            table => string.Equals(table.Name, "topValues", StringComparison.OrdinalIgnoreCase));
+        if (topValues != null)
+        {
+            foreach (var row in topValues.Rows.Take(3))
+            {
+                if (row.Length >= 3)
+                    findings.Add($"{row[0]}: {row[1]} ({row[2]})");
+            }
+        }
+
+        return findings;
+    }
+
+    private static string BuildAskUserText(ControllerDecision decision)
+    {
+        return $"Нужно уточнение: {decision.Reason}";
+    }
+
+    private static AskUserQuestion BuildAskUserQuestion(ControllerDecision decision, string stepId)
+    {
+        var reason = decision.Reason.Contains("ambiguous", StringComparison.OrdinalIgnoreCase)
+            ? "ambiguous"
+            : decision.Reason.Contains("missing", StringComparison.OrdinalIgnoreCase)
+                ? "missing_data"
+                : "clarification";
+
+        return new AskUserQuestion
+        {
+            QuestionId = Guid.NewGuid().ToString(),
+            Text = $"Уточните параметр для шага {stepId} (одно значение).",
+            Reason = reason,
+            RelatedStepId = stepId,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    private static ControllerDecision BuildAskUserLimitDecision(string stepId)
+    {
+        return new ControllerDecision
+        {
+            Decision = ControllerDecisionType.Stop,
+            Reason = "ask_user_limit",
+            TriggerStepId = stepId
+        };
+    }
+
     /// <summary>
     /// 1) Парсит tableJson: { columns, rows, rowCount, truncated }
     /// 2) Создаёт preview (первые N строк)
@@ -549,11 +1276,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
         return ms;
     }
 
-    private async Task PersistStepFinishAsync(MessageStep ms, string status, StepResult? result, string? error)
+    private async Task PersistStepFinishAsync(
+        MessageStep ms,
+        string status,
+        StepResultV2 result,
+        string? error)
     {
         ms.Status = status;
         ms.FinishedAt = DateTime.UtcNow;
-        ms.OutputJson = result is null ? null : JsonSerializer.Serialize(result);
+        ms.OutputJson = JsonSerializer.Serialize(result, AgentJsonOptions.Default);
         ms.Error = error;
 
         _db.MessageSteps.Update(ms);

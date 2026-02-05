@@ -1,4 +1,5 @@
-﻿using MindIxDb.Application.Interfaces;
+﻿using MindIxDb.Application.Agents;
+using MindIxDb.Application.Interfaces;
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Orchestration;
 using MindIxDb.Application.Services;
@@ -66,6 +67,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiProviderFactory, AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();
+        services.AddScoped<IController, ControllerV1>();
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();
