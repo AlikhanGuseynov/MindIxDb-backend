@@ -105,8 +105,18 @@ public class ChatMessageProcessor : IChatMessageProcessor
         return message;
     }
 
+    /// <summary>
+    /// Генерирует ответ бота на сообщение пользователя.
+    /// Основной метод оркестрации: AI создаёт план шагов, затем каждый шаг выполняется последовательно.
+    /// </summary>
     private async Task<Message> GenerateBotReplyAsync(Message userMessage)
     {
+        // ═══════════════════════════════════════════════════════════════════════════════════════
+        // ШАГ 1: СОЗДАНИЕ СООБЩЕНИЯ-КОНТЕЙНЕРА БОТА
+        // ═══════════════════════════════════════════════════════════════════════════════════════
+        // Создаём пустое сообщение бота со статусом "Answering" (отвечаю).
+        // Это сообщение будет контейнером для всех частей ответа (таблицы, графики, текст).
+        // Сразу отправляем клиенту, чтобы UI показал индикатор загрузки.
         var botMessage = new Message
         {
             Id = Guid.NewGuid(),
@@ -119,14 +129,22 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         _db.Messages.Add(botMessage);
         await _db.SaveChangesAsync();
-        await SendToClientsAsync(botMessage.ChatId, botMessage);
+        await SendToClientsAsync(botMessage.ChatId, botMessage);  // SignalR: "newMessage" - UI показывает спиннер
 
         try
         {
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ШАГ 2: ПОДГОТОВКА КОНТЕКСТА ДЛЯ AI
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // Получаем AI-провайдер и собираем всю информацию, нужную для генерации плана:
+            // - схема базы данных (таблицы, колонки, типы)
+            // - история чата (summary предыдущих сообщений)
+            // - правила безопасности (только SELECT, всегда LIMIT)
             var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
             var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
-            await AddChatContextTagsAsync(projectId, databaseId);
+            await AddChatContextTagsAsync(projectId, databaseId);  // Добавляем теги для трейсинга (Langfuse)
 
+            // Собираем промпт из частей: вступление + схема БД + правила + история чата
             var intro = _promptBuilder.BuildIntro();
             var schema = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
             var rules = "Только SELECT; всегда LIMIT; JSON строго по схеме;";
@@ -141,9 +159,19 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 chatSummary
             );
 
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ШАГ 3: AI ГЕНЕРИРУЕТ ПЛАН ВЫПОЛНЕНИЯ
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // AI возвращает JSON с массивом шагов (steps), например:
+            // { "steps": [
+            //     { "id": "s1", "type": "ExecuteSql", "args": { "sql": "SELECT..." } },
+            //     { "id": "s2", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "bar" } },
+            //     { "id": "s3", "type": "Answer", "args": { "text": "Вот результаты..." } }
+            // ]}
             var raw = await ai.GenerateAnswerAsync(prompt);
-            botMessage.AiAnswer = raw;
+            botMessage.AiAnswer = raw;  // Сохраняем сырой ответ AI для отладки и истории
 
+            // Парсим JSON и валидируем структуру
             using var doc = JsonDocument.Parse(raw);
 
             if (!doc.RootElement.TryGetProperty("steps", out var stepsEl) ||
@@ -152,6 +180,12 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 throw new Exception("AI orchestration JSON missing 'steps' array.");
             }
 
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ШАГ 4: СОЗДАНИЕ КОНТЕКСТА ОРКЕСТРАЦИИ
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // OrchestrationContext - это "память" между шагами. Каждый шаг может:
+            // - читать результаты предыдущих шагов (ctx.Results["s1"])
+            // - использовать projectId/databaseId для доступа к нужной БД
             var ctx = new OrchestrationContext
             {
                 ProjectId = projectId,
@@ -159,6 +193,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 UserId = userMessage.SenderId
             };
 
+            // Преобразуем JSON-шаги в типизированные объекты Step(id, type, args)
             var steps = stepsEl.EnumerateArray()
                 .Select(e => new Step(
                     e.GetProperty("id").GetString()!,
@@ -167,26 +202,47 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 ))
                 .ToList();
 
-            var goal = BuildGoal(userMessage.Question);
-            var doneCriteria = BuildDoneCriteria();
-            var plan = BuildPlan(steps);
-            var planHistory = new PlanHistory();
-            var stepResults = new List<StepResultV2>();
-            var replanCount = 0;
-            ControllerDecision? lastDecision = null;
-            string? askUserText = null;
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ШАГ 5: ИНИЦИАЛИЗАЦИЯ СИСТЕМЫ КОНТРОЛЯ ВЫПОЛНЕНИЯ
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // Controller - это "мозг" оркестрации, который после каждого шага решает:
+            // - Continue: продолжить выполнение следующего шага
+            // - Replan: изменить план (добавить/удалить шаги)
+            // - AskUser: остановиться и задать уточняющий вопрос пользователю
+            // - Stop: завершить выполнение
+            var goal = BuildGoal(userMessage.Question);           // Цель: "Ответить на вопрос пользователя"
+            var doneCriteria = BuildDoneCriteria();               // Критерии завершения
+            var plan = BuildPlan(steps);                          // План с отслеживанием статуса каждого шага
+            var planHistory = new PlanHistory();                  // История изменений плана (для replanning)
+            var stepResults = new List<StepResultV2>();           // Результаты всех выполненных шагов
+            var replanCount = 0;                                  // Счётчик перепланирований (макс. 2)
+            ControllerDecision? lastDecision = null;              // Последнее решение контроллера
+            string? askUserText = null;                           // Текст вопроса, если нужно уточнение
 
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ШАГ 6: ЦИКЛ ВЫПОЛНЕНИЯ ШАГОВ
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // Последовательно выполняем каждый шаг из плана.
+            // После каждого шага Controller решает, что делать дальше.
             for (var index = 0; index < steps.Count; index++)
             {
                 var step = steps[index];
+
+                // --- 6.1: ОБНОВЛЕНИЕ СТАТУСА ---
+                // Отправляем клиенту статус "running:ExecuteSql" и т.д.
                 await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
                 var planStep = FindPlanStep(plan, step.Id);
                 if (planStep is not null)
                     planStep.Status = PlanStepStatus.InProgress;
 
+                // --- 6.2: ПРОВЕРКА ПРОПУСКА ---
+                // Шаг мог быть помечен как Skipped при replanning
                 if (planStep?.Status == PlanStepStatus.Skipped)
                     continue;
 
+                // --- 6.3: ПРОВЕРКА PLACEHOLDER-ШАГА ---
+                // При replanning создаются placeholder-шаги для ExecuteSql без SQL-кода.
+                // Такие шаги нельзя выполнить - нужен новый запрос к AI.
                 if (IsReplanPlaceholderStep(step))
                 {
                     if (planStep is not null)
@@ -206,15 +262,21 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     continue;
                 }
 
-                // ✅ КЛЮЧЕВОЙ ФИКС:
-                // Step "Answer" — это готовый текст, его нельзя генерировать повторно через LLM.
-                // Просто берём текст из args и пушим как Text-part.
+                // ═══════════════════════════════════════════════════════════════════════════════
+                // ВЕТКА A: ОБРАБОТКА ШАГА ТИПА "Answer"
+                // ═══════════════════════════════════════════════════════════════════════════════
+                // Answer - это готовый текстовый ответ от AI (не требует вызова LLM).
+                // AI уже сгенерировал текст при создании плана, просто показываем его.
                 if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase))
                 {
+                    // --- A.1: Сохраняем начало выполнения шага в БД ---
                     var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
 
+                    // --- A.2: Извлекаем текст ответа из args ---
+                    // Поддерживаем оба варианта: args.text или args.question
                     var answerText = ExtractAnswerText(step.Args);
 
+                    // --- A.3: Создаём результат шага ---
                     var result = new StepResult(
                         StepId: step.Id,
                         Type: "Answer",
@@ -222,12 +284,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         Data: null
                     );
 
+                    // --- A.4: Сохраняем результат в контекст (для последующих шагов) ---
                     ctx.Results[step.Id] = result;
 
+                    // --- A.5: Сохраняем результат в БД ---
                     var v2 = StepResultAdapter.FromStepResult(result, null);
                     stepResults.Add(v2);
                     await PersistStepFinishAsync(persisted, "Success", v2, null);
 
+                    // --- A.6: Отправляем текст клиенту через SignalR ---
                     await EmitResultAsMessagePartAsync(
                         botMessage,
                         step,
@@ -240,6 +305,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     if (planStep is not null)
                         planStep.Status = PlanStepStatus.Done;
 
+                    // --- A.7: Контроллер решает, что делать дальше ---
                     (lastDecision, askUserText) = await EvaluateControllerDecisionAsync(
                         botMessage,
                         goal,
@@ -250,6 +316,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         v2,
                         replanCount);
 
+                    // --- A.8: Уведомляем клиента о завершении шага ---
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
                         {
@@ -259,6 +326,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
                             status = "Success"
                         });
 
+                    // --- A.9: Обработка решения Replan ---
+                    // Контроллер может решить изменить план (добавить шаги, изменить порядок)
                     if (lastDecision.Decision == ControllerDecisionType.Replan)
                     {
                         replanCount++;
@@ -283,11 +352,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
                             break;
                         }
 
+                        // Обновляем план и список шагов после replanning
                         plan = replanResult.Plan;
                         steps = replanResult.Steps;
                         index = replanResult.CurrentIndex;
                     }
 
+                    // --- A.10: Проверка на остановку ---
+                    // AskUser: ждём ответа пользователя
+                    // Stop: завершаем выполнение (лимит replanning или другая причина)
                     if (lastDecision.Decision is ControllerDecisionType.AskUser
                         or ControllerDecisionType.Stop)
                         break;
@@ -295,22 +368,38 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     continue;
                 }
 
+                // ═══════════════════════════════════════════════════════════════════════════════
+                // ВЕТКА B: ОБРАБОТКА ДРУГИХ ТИПОВ ШАГОВ (ExecuteSql, BuildChart, Explain и др.)
+                // ═══════════════════════════════════════════════════════════════════════════════
+                // Для этих шагов используем паттерн Strategy - каждый тип имеет свой Handler.
+
+                // --- B.1: Находим подходящий обработчик ---
+                // Handlers зарегистрированы через DI: ExecuteSqlHandler, BuildChartHandler и т.д.
                 var handler = _handlers.FirstOrDefault(h =>
                                   string.Equals(h.Type, step.Type, StringComparison.OrdinalIgnoreCase))
                               ?? throw new Exception($"No handler for type {step.Type}");
 
+                // --- B.2: Сохраняем начало выполнения шага ---
                 var persistedStep = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
 
                 try
                 {
+                    // --- B.3: ВЫПОЛНЕНИЕ ШАГА ---
+                    // Здесь происходит основная работа:
+                    // - ExecuteSqlHandler: выполняет SQL-запрос к БД пользователя
+                    // - BuildChartHandler: генерирует ECharts спецификацию из данных
+                    // - ExplainHandler: AI объясняет результаты запроса
+                    // - SummarizeHandler: AI суммирует несколько шагов
                     var result = await handler.HandleAsync(step, ctx, CancellationToken.None);
                     ctx.Results[step.Id] = result;
 
+                    // --- B.4: Сохраняем результат ---
                     var v2 = StepResultAdapter.FromStepResult(result, null);
                     stepResults.Add(v2);
                     await PersistStepFinishAsync(persistedStep, "Success", v2, null);
 
-                    // Отправка блока ответа (Text/Table/Chart) в UI
+                    // --- B.5: Отправляем результат клиенту ---
+                    // В зависимости от типа: Table (таблица), Chart (график), Text (текст)
                     await EmitResultAsMessagePartAsync(
                         botMessage,
                         step,
@@ -323,6 +412,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     if (planStep is not null)
                         planStep.Status = PlanStepStatus.Done;
 
+                    // --- B.6: Контроллер решает, что делать дальше ---
                     (lastDecision, askUserText) = await EvaluateControllerDecisionAsync(
                         botMessage,
                         goal,
@@ -333,6 +423,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         v2,
                         replanCount);
 
+                    // --- B.7: Уведомляем клиента о завершении шага ---
                     await _hub.Clients.Group("chat_" + botMessage.ChatId)
                         .SendAsync("stepCompleted", new
                         {
@@ -342,6 +433,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                             status = "Success"
                         });
 
+                    // --- B.8: Обработка решения Replan ---
                     if (lastDecision.Decision == ControllerDecisionType.Replan)
                     {
                         replanCount++;
@@ -371,12 +463,21 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         index = replanResult.CurrentIndex;
                     }
 
+                    // --- B.9: Проверка на остановку ---
                     if (lastDecision.Decision is ControllerDecisionType.AskUser
                         or ControllerDecisionType.Stop)
                         break;
                 }
                 catch (Exception ex)
                 {
+                    // ═══════════════════════════════════════════════════════════════════════════
+                    // ОБРАБОТКА ОШИБКИ ШАГА
+                    // ═══════════════════════════════════════════════════════════════════════════
+                    // Если шаг упал (неверный SQL, ошибка сети и т.д.):
+                    // 1. Сохраняем ошибку в БД
+                    // 2. Отправляем ошибку клиенту
+                    // 3. Даём контроллеру возможность решить (может попробовать replan)
+                    // 4. Прерываем выполнение
                     var v2 = StepResultAdapter.FromStepResult(null, ex);
                     stepResults.Add(v2);
                     await PersistStepFinishAsync(persistedStep, "Failed", v2, ex.Message);
@@ -401,12 +502,20 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         v2,
                         replanCount);
 
-                    throw;
+                    throw;  // Пробрасываем ошибку выше
                 }
             }
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // КОНЕЦ ЦИКЛА ВЫПОЛНЕНИЯ ШАГОВ
+            // ═══════════════════════════════════════════════════════════════════════════════════
 
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ШАГ 7: ФИНАЛИЗАЦИЯ ОТВЕТА
+            // ═══════════════════════════════════════════════════════════════════════════════════
             botMessage.Status = MessageStatus.Success;
 
+            // --- 7.1: Final Check (проверка завершённости) ---
+            // Если мы не ждём ответа пользователя, проверяем, достигнуты ли все критерии.
             if (lastDecision?.Decision != ControllerDecisionType.AskUser)
             {
                 var finalCheck = FinalCheckEvaluator.Evaluate(goal, doneCriteria, plan, planHistory, stepResults);
@@ -417,6 +526,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     planHistory,
                     finalCheck,
                     AgentState.Completed);
+
+                // Добавляем финальное сообщение о статусе выполнения
                 if (!string.IsNullOrWhiteSpace(finalAnswer))
                 {
                     botMessage.Answer = finalAnswer;
@@ -429,11 +540,13 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 }
             }
 
+            // --- 7.2: Если ждём ответа пользователя ---
             if (lastDecision?.Decision == ControllerDecisionType.AskUser && !string.IsNullOrWhiteSpace(askUserText))
                 botMessage.Answer = askUserText;
 
-            // Итоговый answer: сначала Summarize, иначе последний непустой Text.
-            // (Если в плане был Answer-step — он попадёт сюда как последняя Text-часть и станет answer.)
+            // --- 7.3: Формирование итогового Answer ---
+            // Приоритет: Summarize > последний текстовый результат > "Готово."
+            // Это текст, который показывается в превью сообщения.
             if (string.IsNullOrWhiteSpace(botMessage.Answer))
             {
                 botMessage.Answer =
@@ -445,12 +558,19 @@ public class ChatMessageProcessor : IChatMessageProcessor
         }
         catch (Exception ex)
         {
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // ГЛОБАЛЬНАЯ ОБРАБОТКА ОШИБОК
+            // ═══════════════════════════════════════════════════════════════════════════════════
+            // Если что-то пошло не так на любом этапе, помечаем сообщение как Failed
             botMessage.Status = MessageStatus.Failed;
             botMessage.ErrorMessage = ex.Message;
         }
 
+        // ═══════════════════════════════════════════════════════════════════════════════════════
+        // ШАГ 8: СОХРАНЕНИЕ И ОТПРАВКА ФИНАЛЬНОГО СОСТОЯНИЯ
+        // ═══════════════════════════════════════════════════════════════════════════════════════
         await _db.SaveChangesAsync();
-        await UpdateMessage(botMessage);
+        await UpdateMessage(botMessage);  // SignalR: "updateMessage" - UI обновляет сообщение
         return botMessage;
     }
 
