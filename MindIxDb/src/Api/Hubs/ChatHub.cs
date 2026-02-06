@@ -38,4 +38,11 @@ public class ChatHub : Hub
         var userId = Guid.Parse(Context.UserIdentifier!);
         await _processor.HandleUserMessageAsync(chatId, userId, text);
     }
+
+    public async Task ResumeMessage(string hashChatId, Guid botMessageId, string text)
+    {
+        var chatId = _hashId.Decode(hashChatId);
+        var userId = Guid.Parse(Context.UserIdentifier!);
+        await _processor.ResumeAgentLoopAsync(chatId, userId, botMessageId, text);
+    }
 }
