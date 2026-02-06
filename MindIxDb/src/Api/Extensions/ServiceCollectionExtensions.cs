@@ -67,6 +67,15 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();
 
+        services.AddScoped<IAgentExecutionStateStore, AgentExecutionStateStore>();
+        services.AddScoped<IAgentLoopController, AgentLoopController>();
+        services.AddScoped<IReplanApplier, ReplanApplier>();
+        services.AddScoped<IAgentFinalCheckService, AgentFinalCheckService>();
+        services.AddScoped<IAgentFinalAnswerBuilder, AgentFinalAnswerBuilder>();
+        services.AddScoped<IAgentLoopResumeService, AgentLoopResumeService>();
+        services.AddScoped<IAgentStateMutator, AgentStateMutator>();
+        services.AddScoped<ILlmSafeTablePayloadBuilder, LlmSafeTablePayloadBuilder>();
+
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();
         services.AddScoped<MySqlExecutor>();

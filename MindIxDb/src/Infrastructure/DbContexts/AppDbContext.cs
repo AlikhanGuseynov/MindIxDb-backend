@@ -49,6 +49,11 @@ public class AppDbContext : DbContext
     public DbSet<SubscriptionRun> SubscriptionRuns => Set<SubscriptionRun>();
     public DbSet<TelegramConnection> TelegramConnections => Set<TelegramConnection>();
 
+    public DbSet<AgentExecutionStateEntity> AgentExecutionStates => Set<AgentExecutionStateEntity>();
+    public DbSet<PlanHistoryOpEntity> PlanHistoryOps => Set<PlanHistoryOpEntity>();
+    public DbSet<ControllerDecisionEntity> ControllerDecisions => Set<ControllerDecisionEntity>();
+    public DbSet<FinalCheckEntity> FinalChecks => Set<FinalCheckEntity>();
+
     // public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
     // public DbSet<Table> Tables => Set<Table>();
     // public DbSet<Column> Columns => Set<Column>();
@@ -262,6 +267,53 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AgentExecutionStateEntity>(b =>
+        {
+            b.ToTable("agent_execution_states");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.MessageId).IsUnique();
+            b.HasIndex(x => x.ChatId);
+            b.Property(x => x.StateJson).IsRequired();
+            b.Property(x => x.PlanId).IsRequired();
+            b.Property(x => x.Status).HasMaxLength(32).IsRequired();
+        });
+
+        modelBuilder.Entity<PlanHistoryOpEntity>(b =>
+        {
+            b.ToTable("plan_history_ops");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.PlanId);
+            b.Property(x => x.OpType).HasMaxLength(64).IsRequired();
+            b.Property(x => x.ReasonCode).HasMaxLength(128).IsRequired();
+            b.Property(x => x.PayloadJson).IsRequired();
+            b.Property(x => x.AppliedBy).HasMaxLength(64).IsRequired();
+        });
+
+        modelBuilder.Entity<ControllerDecisionEntity>(b =>
+        {
+            b.ToTable("controller_decisions");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.MessageId);
+            b.HasIndex(x => x.PlanId);
+            b.Property(x => x.Decision).HasMaxLength(32).IsRequired();
+            b.Property(x => x.ReasonsJson).IsRequired();
+            b.Property(x => x.ReplanOpsJson).IsRequired();
+            b.Property(x => x.Source).HasMaxLength(32).IsRequired();
+        });
+
+        modelBuilder.Entity<FinalCheckEntity>(b =>
+        {
+            b.ToTable("final_checks");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.MessageId);
+            b.HasIndex(x => x.PlanId);
+            b.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            b.Property(x => x.CriteriaResultsJson).IsRequired();
+            b.Property(x => x.MissingCriteriaJson).IsRequired();
+            b.Property(x => x.BlockingReasonsJson).IsRequired();
+            b.Property(x => x.EvidenceDigestJson).IsRequired();
         });
 
         modelBuilder.Entity<TableResult>(b =>
