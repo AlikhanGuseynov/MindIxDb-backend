@@ -24,27 +24,17 @@ public class MySqlExecutor : ISqlExecutor
         var password = Decrypt(database.PasswordEncrypted);
         var connectionString = BuildConnectionString(database, password);
 
-        try
-        {
-            await using var conn = new MySqlConnection(connectionString);
-            await conn.OpenAsync();
+        await using var conn = new MySqlConnection(connectionString);
+        await conn.OpenAsync();
 
-            await using var cmd = new MySqlCommand(sql, conn);
-            await using var reader = await cmd.ExecuteReaderAsync();
+        await using var cmd = new MySqlCommand(sql, conn);
+        cmd.CommandTimeout = 30;
+        await using var reader = await cmd.ExecuteReaderAsync();
 
-            var table = new DataTable();
-            table.Load(reader);
+        var table = new DataTable();
+        table.Load(reader);
 
-            return JsonSerializer.Serialize(ToTableResult(table));
-        }
-        catch (Exception ex)
-        {
-            return JsonSerializer.Serialize(new
-            {
-                error = "Ошибка при выполнении SQL-запроса",
-                detail = ex.Message
-            });
-        }
+        return JsonSerializer.Serialize(ToTableResult(table));
     }
 
     private static object ToTableResult(DataTable table)

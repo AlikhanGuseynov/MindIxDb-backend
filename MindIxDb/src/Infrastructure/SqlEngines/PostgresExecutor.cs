@@ -26,29 +26,18 @@ public class PostgresExecutor : ISqlExecutor
         var connectionString = BuildConnectionString(database, password);
 
         // 2. Выполняем SQL-запрос
-        try
-        {
-            await using var conn = new NpgsqlConnection(connectionString);
-            await conn.OpenAsync();
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
 
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            await using var reader = await cmd.ExecuteReaderAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.CommandTimeout = 30;
+        await using var reader = await cmd.ExecuteReaderAsync();
 
-            var table = new DataTable();
-            table.Load(reader);
+        var table = new DataTable();
+        table.Load(reader);
 
-            // 3. Преобразуем в JSON
-            return JsonSerializer.Serialize(ToTableResult(table));
-        }
-        catch (Exception ex)
-        {
-            // 4. Возвращаем ошибку в читаемом виде
-            return JsonSerializer.Serialize(new
-            {
-                error = "Ошибка при выполнении SQL-запроса",
-                detail = ex.Message
-            });
-        }
+        // 3. Преобразуем в JSON
+        return JsonSerializer.Serialize(ToTableResult(table));
     }
 
     // Упрощённый формат: List<Dictionary<string, object>>

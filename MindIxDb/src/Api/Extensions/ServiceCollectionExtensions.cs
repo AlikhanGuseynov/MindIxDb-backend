@@ -66,6 +66,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiProviderFactory, AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();
+        services.AddScoped<IIntentAnalyzer, IntentAnalyzer>();
+        services.AddScoped<IPreflightChecker, PreflightChecker>();
+        services.AddScoped<IStepExecutor, StepExecutor>();
+        services.AddScoped<IStructuredContextService, StructuredContextService>();
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();
