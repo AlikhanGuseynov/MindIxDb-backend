@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<ChatSummary> ChatSummaries => Set<ChatSummary>();
+    public DbSet<StructuredChatContext> StructuredChatContexts => Set<StructuredChatContext>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -151,6 +152,24 @@ public class AppDbContext : DbContext
             b.HasOne(x => x.Chat)
                 .WithOne()
                 .HasForeignKey<ChatSummary>(x => x.ChatId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StructuredChatContext>(b =>
+        {
+            b.ToTable("structured_chat_contexts");
+            b.HasKey(x => x.ChatId);
+            b.Property(x => x.SummaryText).IsRequired();
+            b.Property(x => x.UpdatedAtUtc).IsRequired();
+            b.Property(x => x.CurrentTopic).HasMaxLength(500);
+            b.Property(x => x.ActiveFiltersJson).HasColumnType("text");
+            b.Property(x => x.LastSuccessfulSql).HasColumnType("text");
+            b.Property(x => x.KeyFindingsJson).HasColumnType("text");
+            b.Property(x => x.SuggestionsJson).HasColumnType("text");
+            b.Property(x => x.ActionHistoryJson).HasColumnType("text");
+            b.HasOne(x => x.Chat)
+                .WithOne()
+                .HasForeignKey<StructuredChatContext>(x => x.ChatId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
