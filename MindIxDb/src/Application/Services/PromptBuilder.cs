@@ -97,11 +97,10 @@ public class PromptBuilder : IPromptBuilder
 Используй схему, чтобы:
 Разбить задачу пользователя на последовательность шагов.
 Выбрать правильные типы шагов:
-ExecuteSql — если нужно получить данные из базы.
+ExecuteSql — если нужно получить данные из базы (ОДИН SELECT на шаг, без комментариев).
 BuildChart - build a chart spec from ExecuteSql data.
-Explain — чтобы объяснить результат SQL.
-Summarize — чтобы сделать итоговое резюме из нескольких шагов.
-Answer — чтобы дать простой текстовый ответ без SQL.
+Explain — чтобы объяснить результат SQL (ОБЯЗАТЕЛЕН после каждого ExecuteSql).
+Summarize — чтобы сделать итоговое резюме из нескольких шагов (ОБЯЗАТЕЛЕН как последний шаг плана).
 
 BuildChart args example:
 {
@@ -117,18 +116,20 @@ encoding.x and encoding.y must reference dataset columns.
 
         {
           "version": "1.0",
-                    "steps": [
+          "steps": [
             { "id": "s1", "type": "ExecuteSql", "args": { "sql": "SELECT ...", "rowLimit": 200 } },
-            { "id": "s2", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "line", "encoding": { "x": "date", "y": ["value"] } } },
-            { "id": "s3", "type": "Explain", "args": { "sourceStepId": "s1" } },
-            { "id": "s4", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } },
-            { "id": "s5", "type": "Answer", "args": { "question": "..." } }
+            { "id": "s2", "type": "Explain", "args": { "sourceStepId": "s1" } },
+            { "id": "s3", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "line", "encoding": { "x": "date", "y": ["value"] } } },
+            { "id": "s4", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } }
           ]
         }
 
            ТРЕБОВАНИЯ:
-           - Только SELECT, никаких DML/DDL.
-           - Всегда добавляй LIMIT.
+           - Только SELECT, никаких DML/DDL. ОДИН SELECT statement на шаг ExecuteSql, без многострочных скриптов, без комментариев в SQL.
+           - Всегда добавляй LIMIT к SELECT запросам.
+           - ОБЯЗАТЕЛЬНО: последний шаг плана должен быть типа "Summarize".
+           - ОБЯЗАТЕЛЬНО: после каждого шага "ExecuteSql" должен следовать шаг "Explain" (или "Summarize", если это последний SQL).
+           - НЕ используй тип "Answer" — он ЗАПРЕЩЁН.
            - Если не хватает данных, предложи самый безопасный запрос‑заготовку.
            - Ответь СТРОГИМ JSON.
            - Важно верннуть строго корректный JSON без Markdown-разметки (не используй ```json или другие блоки кода). Все строки должны быть в двойных кавычках, спецсимволы должны быть экранированы, особенно переводы строк внутри SQL.

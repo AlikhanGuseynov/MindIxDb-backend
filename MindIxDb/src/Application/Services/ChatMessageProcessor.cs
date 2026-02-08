@@ -203,7 +203,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
             var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
             var intro = _promptBuilder.BuildIntro();
-            var rules = "Только SELECT; всегда LIMIT; JSON строго по схеме;";
+            var rules = """
+                СТРОГИЕ ПРАВИЛА:
+                1. SQL: только ОДИН SELECT statement на шаг, без многострочных скриптов, без комментариев, без нескольких SELECT в одном шаге.
+                2. SQL: всегда добавляй LIMIT (например, LIMIT 200).
+                3. План ОБЯЗАН заканчиваться шагом "Summarize" (последний шаг).
+                4. После каждого "ExecuteSql" ОБЯЗАН следовать "Explain" (интерпретация результата) или "Summarize" (если это последний SQL).
+                5. НЕ используй тип "Answer" — ЗАПРЕЩЕНО. Используй только: ExecuteSql, BuildChart, Explain, Summarize.
+                6. JSON строго по схеме, без Markdown-разметки.
+                """;
 
             // Use structured context summary instead of legacy
             var prompt = _promptBuilder.BuildOrchestrationPrompt(
@@ -222,7 +230,21 @@ public class ChatMessageProcessor : IChatMessageProcessor
             if (!plan.IsValid)
             {
                 _logger.LogWarning("Plan validation failed: {Errors}", string.Join("; ", plan.ValidationErrors));
-                throw new Exception("Plan validation failed: " + string.Join("; ", plan.ValidationErrors));
+
+                var validationErrorText = "❌ **План анализа не прошёл валидацию**\n\n" +
+                    "AI сформировал некорректный план выполнения. Ошибки:\n\n" +
+                    string.Join("\n", plan.ValidationErrors.Select(e => $"• {e}")) +
+                    "\n\nПожалуйста, переформулируйте вопрос или попробуйте снова.";
+
+                await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text",
+                    JsonSerializer.Serialize(new { stepId = "validation_error", text = validationErrorText }));
+
+                botMessage.Status = MessageStatus.Failed;
+                botMessage.ErrorMessage = string.Join("; ", plan.ValidationErrors);
+                botMessage.Answer = validationErrorText;
+                await _db.SaveChangesAsync();
+                await UpdateMessage(botMessage);
+                return botMessage;
             }
 
             var orchestrationCtx = new OrchestrationContext
@@ -299,6 +321,57 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                     await EmitResultAsMessagePartAsync(botMessage, step, execResult.Result,
                         userMessage.Question, projectId, databaseId);
+
+                    // ═══════════════════════════════════════════════════
+                    // DECISION LOOP: After ExecuteSql, ask AI for next action
+                    // ═══════════════════════════════════════════════════
+                    if (string.Equals(step.Type, "ExecuteSql", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var currentStepIdx = plan.Steps.IndexOf(plannedStep);
+                        var remainingSteps = plan.Steps.Skip(currentStepIdx + 1).ToList();
+
+                        var sql = step.Args.TryGetProperty("sql", out var sqlElem) ? sqlElem.GetString() ?? "" : "";
+
+                        var decision = await MakeDecisionAfterSql(
+                            userMessage.Question!,
+                            step.Id,
+                            sql,
+                            execResult.Result,
+                            remainingSteps
+                        );
+
+                        if (decision.Decision == "ASK_USER" && decision.AskUser != null)
+                        {
+                            _logger.LogInformation("Decision: ASK_USER - {Reason}", decision.Reason);
+
+                            var askUserText = $"❓ **Уточняющий вопрос**\n\n{decision.AskUser.Text}\n\n" +
+                                            $"_Причина: {decision.AskUser.Reason}_";
+
+                            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text",
+                                JsonSerializer.Serialize(new { stepId = $"{step.Id}-askuser", text = askUserText }));
+
+                            botMessage.Status = MessageStatus.Success;
+                            botMessage.Answer = askUserText;
+                            await _db.SaveChangesAsync();
+                            await UpdateMessage(botMessage);
+                            return botMessage;
+                        }
+                        else if (decision.Decision == "REPLAN" && decision.ReplanOps?.Count > 0)
+                        {
+                            _logger.LogInformation("Decision: REPLAN with {OpCount} operations - {Reason}",
+                                decision.ReplanOps.Count, decision.Reason);
+
+                            ApplyReplanOps(plan.Steps, decision.ReplanOps, _logger);
+
+                            var replanText = $"🔄 **План скорректирован**\n\n{decision.Reason}";
+                            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text",
+                                JsonSerializer.Serialize(new { stepId = $"{step.Id}-replan", text = replanText }));
+                        }
+                        else
+                        {
+                            _logger.LogInformation("Decision: CONTINUE - {Reason}", decision.Reason);
+                        }
+                    }
 
                     // Emit notes from checkpoint validation
                     if (execResult.Notes.Count > 0)
@@ -413,7 +486,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
     /// <summary>
     /// Parses AI JSON response and validates the execution plan.
     /// </summary>
-    private static ExecutionPlan ParseAndValidatePlan(string raw)
+    internal static ExecutionPlan ParseAndValidatePlan(string raw)
     {
         var errors = new List<string>();
         List<Step> steps;
@@ -455,13 +528,76 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 errors.Add($"Duplicate step ID: {step.Id}");
         }
 
-        // Validate known types
+        // Validate known types (Answer is FORBIDDEN)
         var knownTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "ExecuteSql", "BuildChart", "Explain", "Summarize", "Answer" };
+            { "ExecuteSql", "BuildChart", "Explain", "Summarize" };
         foreach (var step in steps)
         {
-            if (!knownTypes.Contains(step.Type))
+            if (step.Type.Equals("Answer", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add($"Step type 'Answer' is FORBIDDEN. Use 'Summarize' instead.");
+            }
+            else if (!knownTypes.Contains(step.Type))
+            {
                 errors.Add($"Unknown step type: {step.Type}");
+            }
+        }
+
+        // A) RULE: Last step MUST be "Summarize"
+        if (steps.Count > 0 && !steps[^1].Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add("Last step MUST be 'Summarize' to provide final insights.");
+        }
+
+        // B) RULE: After each "ExecuteSql" there MUST be "Explain" or "Summarize"
+        for (int i = 0; i < steps.Count; i++)
+        {
+            if (steps[i].Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
+            {
+                // Check if next step is Explain or Summarize (or if this is last SQL before final Summarize)
+                if (i + 1 < steps.Count)
+                {
+                    var nextStep = steps[i + 1];
+                    if (!nextStep.Type.Equals("Explain", StringComparison.OrdinalIgnoreCase) &&
+                        !nextStep.Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase) &&
+                        !nextStep.Type.Equals("BuildChart", StringComparison.OrdinalIgnoreCase))
+                    {
+                        errors.Add($"Step '{steps[i].Id}' (ExecuteSql) MUST be followed by 'Explain', 'BuildChart', or 'Summarize'.");
+                    }
+                }
+            }
+        }
+
+        // C) RULE: Validate SQL queries (one SELECT, no multiline scripts, no comments)
+        foreach (var step in steps)
+        {
+            if (step.Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
+            {
+                if (step.Args.TryGetProperty("sql", out var sqlEl) && sqlEl.ValueKind == JsonValueKind.String)
+                {
+                    var sql = sqlEl.GetString() ?? string.Empty;
+                    var sqlTrimmed = sql.Trim();
+
+                    // Check for multiple SELECT statements (semicolon followed by SELECT)
+                    if (sqlTrimmed.Contains(';'))
+                    {
+                        errors.Add($"Step '{step.Id}': SQL must contain ONLY ONE statement (no semicolons allowed).");
+                    }
+
+                    // Check for SQL comments (-- or /* */)
+                    if (sqlTrimmed.Contains("--") || sqlTrimmed.Contains("/*"))
+                    {
+                        errors.Add($"Step '{step.Id}': SQL comments are not allowed. Remove -- and /* */ comments.");
+                    }
+
+                    // Check that it starts with SELECT or WITH (CTE)
+                    if (!sqlTrimmed.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) &&
+                        !sqlTrimmed.StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
+                    {
+                        errors.Add($"Step '{step.Id}': SQL must start with SELECT or WITH (CTE). No DML/DDL allowed.");
+                    }
+                }
+            }
         }
 
         // Build planned steps with dependency tracking
@@ -826,6 +962,222 @@ public class ChatMessageProcessor : IChatMessageProcessor
         };
 
         await _hub.Clients.Group("chat_" + chatId).SendAsync("updateStatus", dto);
+    }
+
+    private async Task<DecisionResponse> MakeDecisionAfterSql(
+        string userQuestion,
+        string stepId,
+        string sql,
+        StepResult sqlResult,
+        List<PlannedStep> remainingSteps)
+    {
+        try
+        {
+            // Build preview: first 10 rows + metadata
+            var preview = BuildResultPreview(sqlResult, maxRows: 10);
+            var remainingStepsDesc = string.Join(", ", remainingSteps.Select(s => $"{s.Step.Id}:{s.Step.Type}"));
+
+            var decisionPrompt = $$$"""
+            Ты — AI аналитик. Только что выполнен SQL шаг "{{{stepId}}}".
+
+            ВОПРОС ПОЛЬЗОВАТЕЛЯ: {{{userQuestion}}}
+
+            ВЫПОЛНЕННЫЙ SQL:
+            {{{sql}}}
+
+            РЕЗУЛЬТАТ (preview):
+            {{{preview}}}
+
+            ОСТАВШИЕСЯ ШАГИ: {{{remainingStepsDesc}}}
+
+            ЗАДАЧА: Прими решение о продолжении анализа.
+
+            ВАРИАНТЫ:
+            1. CONTINUE — продолжить выполнение по плану (результат достаточен).
+            2. ASK_USER — задать уточняющий вопрос пользователю (результат неполон/неясен).
+            3. REPLAN — изменить план выполнения (нужны дополнительные шаги или замена).
+
+            ВЕРНИ СТРОГИЙ JSON:
+            {
+              "decision": "CONTINUE" | "ASK_USER" | "REPLAN",
+              "reason": "краткая причина решения",
+              "askUser": { "text": "вопрос пользователю", "reason": "зачем спрашиваем" } // только для ASK_USER
+              "replanOps": [
+                { "op": "addStep", "insertAfterStepId": "s2", "newStep": { "id": "s2a", "type": "ExecuteSql", "args": {...} } },
+                { "op": "replaceStep", "targetStepId": "s3", "newStep": { "id": "s3", "type": "Explain", "args": {...} } },
+                { "op": "skipStep", "targetStepId": "s4" }
+              ] // только для REPLAN
+            }
+
+            ВАЖНО: Если результат SQL содержит достаточно данных для ответа на вопрос пользователя, выбирай CONTINUE.
+            """;
+
+            var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
+            var rawDecision = await ai.GenerateAnswerAsync(decisionPrompt);
+
+            // Parse decision JSON
+            using var doc = JsonDocument.Parse(rawDecision);
+            var root = doc.RootElement;
+
+            var decision = new DecisionResponse
+            {
+                Decision = root.GetProperty("decision").GetString() ?? "CONTINUE",
+                Reason = root.TryGetProperty("reason", out var r) ? r.GetString() ?? "" : ""
+            };
+
+            if (decision.Decision == "ASK_USER" && root.TryGetProperty("askUser", out var au))
+            {
+                decision.AskUser = new AskUserPayload
+                {
+                    Text = au.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "",
+                    Reason = au.TryGetProperty("reason", out var rs) ? rs.GetString() ?? "" : ""
+                };
+            }
+
+            if (decision.Decision == "REPLAN" && root.TryGetProperty("replanOps", out var ops) &&
+                ops.ValueKind == JsonValueKind.Array)
+            {
+                decision.ReplanOps = new List<ReplanOp>();
+                foreach (var opEl in ops.EnumerateArray())
+                {
+                    var replanOp = new ReplanOp
+                    {
+                        Op = opEl.GetProperty("op").GetString() ?? "",
+                        TargetStepId = opEl.TryGetProperty("targetStepId", out var tsi) ? tsi.GetString() : null,
+                        InsertAfterStepId = opEl.TryGetProperty("insertAfterStepId", out var ias) ? ias.GetString() : null
+                    };
+
+                    if (opEl.TryGetProperty("newStep", out var ns))
+                    {
+                        replanOp.NewStep = new Step(
+                            ns.GetProperty("id").GetString()!,
+                            ns.GetProperty("type").GetString()!,
+                            ns.GetProperty("args").Clone()
+                        );
+                    }
+
+                    decision.ReplanOps.Add(replanOp);
+                }
+            }
+
+            _logger.LogInformation("Decision after {StepId}: {Decision} - {Reason}",
+                stepId, decision.Decision, decision.Reason);
+
+            return decision;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to make decision after SQL step {StepId}, defaulting to CONTINUE", stepId);
+            return new DecisionResponse { Decision = "CONTINUE", Reason = "Decision failed, continuing" };
+        }
+    }
+
+    internal static void ApplyReplanOps(List<PlannedStep> steps, List<ReplanOp> replanOps, ILogger logger)
+    {
+        foreach (var op in replanOps)
+        {
+            switch (op.Op.ToLowerInvariant())
+            {
+                case "skipstep":
+                    if (op.TargetStepId != null)
+                    {
+                        var step = steps.FirstOrDefault(s => s.Step.Id == op.TargetStepId);
+                        if (step != null)
+                        {
+                            step.Skipped = true;
+                            logger.LogInformation("Replan: Skipping step {StepId}", op.TargetStepId);
+                        }
+                    }
+                    break;
+
+                case "replacestep":
+                    if (op.TargetStepId != null && op.NewStep != null)
+                    {
+                        var idx = steps.FindIndex(s => s.Step.Id == op.TargetStepId);
+                        if (idx >= 0)
+                        {
+                            var oldDeps = steps[idx].DependsOn;
+                            steps[idx] = new PlannedStep
+                            {
+                                Step = op.NewStep,
+                                DependsOn = oldDeps
+                            };
+                            logger.LogInformation("Replan: Replaced step {StepId} with new {Type}",
+                                op.TargetStepId, op.NewStep.Type);
+                        }
+                    }
+                    break;
+
+                case "addstep":
+                    if (op.NewStep != null)
+                    {
+                        var insertIdx = steps.Count; // By default, add at end
+                        if (op.InsertAfterStepId != null)
+                        {
+                            var afterIdx = steps.FindIndex(s => s.Step.Id == op.InsertAfterStepId);
+                            if (afterIdx >= 0)
+                                insertIdx = afterIdx + 1;
+                        }
+
+                        var newPlannedStep = new PlannedStep
+                        {
+                            Step = op.NewStep,
+                            DependsOn = new List<string>()
+                        };
+                        steps.Insert(insertIdx, newPlannedStep);
+                        logger.LogInformation("Replan: Added step {StepId} of type {Type} at position {Idx}",
+                            op.NewStep.Id, op.NewStep.Type, insertIdx);
+                    }
+                    break;
+
+                default:
+                    logger.LogWarning("Unknown replan op: {Op}", op.Op);
+                    break;
+            }
+        }
+    }
+
+    private static string BuildResultPreview(StepResult result, int maxRows)
+    {
+        if (result.Data == null) return "No data";
+
+        try
+        {
+            var dataJson = JsonSerializer.Serialize(result.Data);
+            using var doc = JsonDocument.Parse(dataJson);
+            var root = doc.RootElement;
+
+            var columns = root.TryGetProperty("columns", out var cols) ? cols : default;
+            var rows = root.TryGetProperty("rows", out var rowsEl) ? rowsEl : default;
+            var rowCount = root.TryGetProperty("rowCount", out var rc) ? rc.GetInt32() : 0;
+            var truncated = root.TryGetProperty("truncated", out var tr) && tr.GetBoolean();
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"Total rows: {rowCount}, Truncated: {truncated}");
+
+            if (columns.ValueKind == JsonValueKind.Array)
+            {
+                sb.Append("Columns: ");
+                sb.AppendLine(string.Join(", ", columns.EnumerateArray().Select(c => c.GetString())));
+            }
+
+            if (rows.ValueKind == JsonValueKind.Array)
+            {
+                sb.AppendLine("First rows:");
+                int count = 0;
+                foreach (var row in rows.EnumerateArray())
+                {
+                    if (count++ >= maxRows) break;
+                    sb.AppendLine($"  {JsonSerializer.Serialize(row)}");
+                }
+            }
+
+            return sb.ToString();
+        }
+        catch
+        {
+            return JsonSerializer.Serialize(result.Data);
+        }
     }
 
     private async Task<(long ProjectId, long DatabaseId)> GetChatContextAsync(long chatId)

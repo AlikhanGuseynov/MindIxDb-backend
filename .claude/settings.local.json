@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(dotnet ef migrations:*)",
-      "Bash(dotnet ef database update:*)"
+      "Bash(dotnet ef database update:*)",
+      "Bash(dotnet build:*)"
     ]
   }
 }
