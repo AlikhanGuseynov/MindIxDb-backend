@@ -432,7 +432,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 .Select(e => new Step(
                     e.GetProperty("id").GetString()!,
                     e.GetProperty("type").GetString()!,
-                    e.GetProperty("args")
+                    e.GetProperty("args").Clone()
                 ))
                 .ToList();
         }
