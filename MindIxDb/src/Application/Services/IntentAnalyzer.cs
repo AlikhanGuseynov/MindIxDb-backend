@@ -25,33 +25,34 @@ public class IntentAnalyzer : IIntentAnalyzer
             ? string.Empty
             : $"КОНТЕКСТ ДИАЛОГА:\n{chatContext}\n\n";
 
-        var prompt = $$$"""
-                                              Проанализируй намерение пользователя и верни СТРОГО JSON без текста вне JSON.
+        var prompt = $$"""
+                       Проанализируй намерение пользователя и верни СТРОГО JSON без текста вне JSON.
 
-                                              {contextBlock}ДОСТУПНАЯ СХЕМА БД:
-                                              {schemaDescription}
+                       {{contextBlock}}ДОСТУПНАЯ СХЕМА БД:
+                       {{schemaDescription}}
 
-                                              ВОПРОС ПОЛЬЗОВАТЕЛЯ:
-                                              {userQuestion}
+                       ВОПРОС ПОЛЬЗОВАТЕЛЯ:
+                       {{userQuestion}}
 
-                                              Верни JSON по схеме:
-                                              {{
-                                                  "type": "data_query|comparison|trend_analysis|aggregation|explanation|general_question",
-                                "metric": "название метрики которую ищет пользователь или null",
-                                "groupBy": "по чему группировать данные или null",
-                                "timePeriod": "временной период если указан или null",
-                                "parameters": {{}},
-                                "ambiguities": ["список неоднозначностей в вопросе, если есть"],
-                                "confidence": "0.0-1.0",
-                                "reasoning": "краткое объяснение почему так решил"
-                                    }
+                       Верни JSON по схеме:
+                       {
+                         "type": "data_query|comparison|trend_analysis|aggregation|explanation|general_question",
+                         "metric": "название метрики которую ищет пользователь или null",
+                         "groupBy": "по чему группировать данные или null",
+                         "timePeriod": "временной период если указан или null",
+                         "parameters": {},
+                         "ambiguities": ["список неоднозначностей в вопросе, если есть"],
+                         "confidence": "0.0-1.0",
+                         "reasoning": "краткое объяснение почему так решил"
+                       }
 
-                        Правила:
-                        - confidence < 0.7 если вопрос неоднозначен или не хватает данных в схеме
-                        - ambiguities содержит конкретные вопросы для уточнения
-                        - type=general_question если вопрос не требует SQL (приветствие, мета-вопрос)
-                        - Проверь что запрашиваемые данные есть в схеме
-                        """;
+                       Правила:
+                       - confidence < 0.7 если вопрос неоднозначен или не хватает данных в схеме
+                       - ambiguities содержит конкретные вопросы для уточнения
+                       - type=general_question если вопрос не требует SQL (приветствие, мета-вопрос)
+                       - Проверь что запрашиваемые данные есть в схеме
+                       """;
+
 
 
         var provider = _aiFactory.GetProvider(AiModel.Gpt41Mini);

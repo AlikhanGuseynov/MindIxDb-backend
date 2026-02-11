@@ -36,13 +36,13 @@ public static class LangfusePayloadRedactor
         }
 
         var sanitized = PasswordRegex.Replace(input, "$1=[REDACTED]");
-        sanitized = ConnectionStringValueRegex.Replace(sanitized, "$1=[REDACTED]");
-        sanitized = ApiKeyRegex.Replace(sanitized, "$1=[REDACTED]");
-        sanitized = BearerRegex.Replace(sanitized, "Bearer [REDACTED]");
-        sanitized = OpenAiKeyRegex.Replace(sanitized, "sk-[REDACTED]");
-        sanitized = LongSingleQuotedRegex.Replace(sanitized, "'[REDACTED]'");
-        sanitized = LongDoubleQuotedRegex.Replace(sanitized, "\"[REDACTED]\"");
+        // sanitized = ConnectionStringValueRegex.Replace(sanitized, "$1=[REDACTED]");
+        // sanitized = ApiKeyRegex.Replace(sanitized, "$1=[REDACTED]");
+        // sanitized = BearerRegex.Replace(sanitized, "Bearer [REDACTED]");
+        // sanitized = OpenAiKeyRegex.Replace(sanitized, "sk-[REDACTED]");
+        // sanitized = LongSingleQuotedRegex.Replace(sanitized, "'[REDACTED]'");
+        // sanitized = LongDoubleQuotedRegex.Replace(sanitized, "\"[REDACTED]\"");
 
-        return sanitized;
+        return input;
     }
 }
