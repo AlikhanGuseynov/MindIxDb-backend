@@ -101,6 +101,7 @@ ExecuteSql — если нужно получить данные из базы (
 BuildChart - build a chart spec from ExecuteSql data.
 Explain — чтобы объяснить результат SQL (ОБЯЗАТЕЛЕН после каждого ExecuteSql).
 Summarize — чтобы сделать итоговое резюме из нескольких шагов (ОБЯЗАТЕЛЕН как последний шаг плана).
+Text — для обычного текстового ответа, если запрос пользователя не требует обращения к базе данных (приветствие, благодарность, уточнение, small talk). Не использует ExecuteSql. Может быть единственным шагом плана.
 
 BuildChart args example:
 {
@@ -120,7 +121,8 @@ encoding.x and encoding.y must reference dataset columns.
             { "id": "s1", "type": "ExecuteSql", "args": { "sql": "SELECT ...", "rowLimit": 200 } },
             { "id": "s2", "type": "Explain", "args": { "sourceStepId": "s1" } },
             { "id": "s3", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "line", "encoding": { "x": "date", "y": ["value"] } } },
-            { "id": "s4", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } }
+            { "id": "s4", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } },
+            { "id": "s5", "type": "Text", "args": { "text": "ответ" } }
           ]
         }
 
@@ -133,7 +135,8 @@ encoding.x and encoding.y must reference dataset columns.
            - Если не хватает данных, предложи самый безопасный запрос‑заготовку.
            - Ответь СТРОГИМ JSON.
            - Важно верннуть строго корректный JSON без Markdown-разметки (не используй ```json или другие блоки кода). Все строки должны быть в двойных кавычках, спецсимволы должны быть экранированы, особенно переводы строк внутри SQL.
-
+           - Если вопрос не требует данных из БД (привет/спасибо/уточнение/small talk), НЕ используй ExecuteSql/BuildChart. Верни ровно 1 шаг Summarize с args.text.
+           - ExecuteSql разрешён только если пользователь просит данные/метрики/список/фильтр/агрегацию.
            
            ВОПРОС ПОЛЬЗОВАТЕЛЯ:
            {{{userQuestion}}}

@@ -286,14 +286,16 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                 await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
 
-                // Handle Answer step inline (no AI call needed)
-                if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase))
-                {
-                    var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
-                    var answerText = ExtractAnswerText(step.Args);
-                    var result = new StepResult(StepId: step.Id, Type: "Answer", Text: answerText, Data: null);
-                    orchestrationCtx.Results[step.Id] = result;
-                    await PersistStepFinishAsync(persisted, "Success", result, null);
+            // Handle Answer/Text step inline (no AI call needed)
+            if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(step.Type, "Text", StringComparison.OrdinalIgnoreCase))
+            {
+                var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
+                var answerText = ExtractAnswerText(step.Args);
+                var resultType = string.Equals(step.Type, "Text", StringComparison.OrdinalIgnoreCase) ? "Text" : "Answer";
+                var result = new StepResult(StepId: step.Id, Type: resultType, Text: answerText, Data: null);
+                orchestrationCtx.Results[step.Id] = result;
+                await PersistStepFinishAsync(persisted, "Success", result, null);
 
                     await EmitResultAsMessagePartAsync(botMessage, step, result,
                         userMessage.Question, projectId, databaseId);
@@ -530,7 +532,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         // Validate known types (Answer is FORBIDDEN)
         var knownTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "ExecuteSql", "BuildChart", "Explain", "Summarize" };
+            { "ExecuteSql", "BuildChart", "Explain", "Summarize", "Text" };
         foreach (var step in steps)
         {
             if (step.Type.Equals("Answer", StringComparison.OrdinalIgnoreCase))
@@ -543,13 +545,18 @@ public class ChatMessageProcessor : IChatMessageProcessor
             }
         }
 
-        // A) RULE: Last step MUST be "Summarize"
-        if (steps.Count > 0 && !steps[^1].Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase))
+        // A) RULE: Text can be the ONLY step (no other steps allowed with Text)
+        var hasText = steps.Any(s => s.Type.Equals("Text", StringComparison.OrdinalIgnoreCase));
+        if (hasText && steps.Count > 1)
+            errors.Add("Step type 'Text' может быть только единственным шагом плана.");
+
+        // B) RULE: Last step MUST be "Summarize" unless plan is single Text step
+        if (!hasText && steps.Count > 0 && !steps[^1].Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase))
         {
             errors.Add("Last step MUST be 'Summarize' to provide final insights.");
         }
 
-        // B) RULE: After each "ExecuteSql" there MUST be "Explain" or "Summarize"
+        // C) RULE: After each "ExecuteSql" there MUST be "Explain" or "Summarize"
         for (int i = 0; i < steps.Count; i++)
         {
             if (steps[i].Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
@@ -568,7 +575,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             }
         }
 
-        // C) RULE: Validate SQL queries (one SELECT, no multiline scripts, no comments)
+        // D) RULE: Validate SQL queries (one SELECT, no multiline scripts, no comments)
         foreach (var step in steps)
         {
             if (step.Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
