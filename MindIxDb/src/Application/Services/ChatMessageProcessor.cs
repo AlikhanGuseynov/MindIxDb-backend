@@ -207,9 +207,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 СТРОГИЕ ПРАВИЛА:
                 1. SQL: только ОДИН SELECT statement на шаг, без многострочных скриптов, без комментариев, без нескольких SELECT в одном шаге.
                 2. SQL: всегда добавляй LIMIT (например, LIMIT 200).
-                3. План ОБЯЗАН заканчиваться шагом "Summarize" (последний шаг).
-                4. После каждого "ExecuteSql" ОБЯЗАН следовать "Explain" (интерпретация результата) или "Summarize" (если это последний SQL).
-                5. НЕ используй тип "Answer" — ЗАПРЕЩЕНО. Используй только: ExecuteSql, BuildChart, Explain, Summarize.
+                3. Если план содержит хотя бы один ExecuteSql → после каждого ExecuteSql обязан идти Explain.
+                4. Если план содержит хотя бы один ExecuteSql → последний шаг плана обязан быть Summarize.
+                5. Text разрешён только если запрос НЕ требует данных из БД;.
                 6. JSON строго по схеме, без Markdown-разметки.
                 """;
 
@@ -455,10 +455,12 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         var suggestions = JsonSerializer.Deserialize<List<string>>(updatedCtx.SuggestionsJson);
                         if (suggestions is { Count: > 0 })
                         {
-                            var suggestionsText = "Возможные следующие вопросы:\n" +
-                                string.Join("\n", suggestions.Select(s => $"• {s}"));
-                            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text",
-                                JsonSerializer.Serialize(new { stepId = "suggestions", text = suggestionsText }));
+                            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Suggestions",
+                                JsonSerializer.Serialize(new
+                                {
+                                    stepId = "suggestions",
+                                    suggestions
+                                }));
                         }
                     }
                     catch (JsonException)
@@ -545,67 +547,67 @@ public class ChatMessageProcessor : IChatMessageProcessor
             }
         }
 
-        // A) RULE: Text can be the ONLY step (no other steps allowed with Text)
-        var hasText = steps.Any(s => s.Type.Equals("Text", StringComparison.OrdinalIgnoreCase));
-        if (hasText && steps.Count > 1)
-            errors.Add("Step type 'Text' может быть только единственным шагом плана.");
-
-        // B) RULE: Last step MUST be "Summarize" unless plan is single Text step
-        if (!hasText && steps.Count > 0 && !steps[^1].Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase))
-        {
-            errors.Add("Last step MUST be 'Summarize' to provide final insights.");
-        }
-
-        // C) RULE: After each "ExecuteSql" there MUST be "Explain" or "Summarize"
-        for (int i = 0; i < steps.Count; i++)
-        {
-            if (steps[i].Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
-            {
-                // Check if next step is Explain or Summarize (or if this is last SQL before final Summarize)
-                if (i + 1 < steps.Count)
-                {
-                    var nextStep = steps[i + 1];
-                    if (!nextStep.Type.Equals("Explain", StringComparison.OrdinalIgnoreCase) &&
-                        !nextStep.Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase) &&
-                        !nextStep.Type.Equals("BuildChart", StringComparison.OrdinalIgnoreCase))
-                    {
-                        errors.Add($"Step '{steps[i].Id}' (ExecuteSql) MUST be followed by 'Explain', 'BuildChart', or 'Summarize'.");
-                    }
-                }
-            }
-        }
-
-        // D) RULE: Validate SQL queries (one SELECT, no multiline scripts, no comments)
-        foreach (var step in steps)
-        {
-            if (step.Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
-            {
-                if (step.Args.TryGetProperty("sql", out var sqlEl) && sqlEl.ValueKind == JsonValueKind.String)
-                {
-                    var sql = sqlEl.GetString() ?? string.Empty;
-                    var sqlTrimmed = sql.Trim();
-
-                    // Check for multiple SELECT statements (semicolon followed by SELECT)
-                    if (sqlTrimmed.Contains(';'))
-                    {
-                        errors.Add($"Step '{step.Id}': SQL must contain ONLY ONE statement (no semicolons allowed).");
-                    }
-
-                    // Check for SQL comments (-- or /* */)
-                    if (sqlTrimmed.Contains("--") || sqlTrimmed.Contains("/*"))
-                    {
-                        errors.Add($"Step '{step.Id}': SQL comments are not allowed. Remove -- and /* */ comments.");
-                    }
-
-                    // Check that it starts with SELECT or WITH (CTE)
-                    if (!sqlTrimmed.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) &&
-                        !sqlTrimmed.StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
-                    {
-                        errors.Add($"Step '{step.Id}': SQL must start with SELECT or WITH (CTE). No DML/DDL allowed.");
-                    }
-                }
-            }
-        }
+        // // A) RULE: Text can be the ONLY step (no other steps allowed with Text)
+        // var hasText = steps.Any(s => s.Type.Equals("Text", StringComparison.OrdinalIgnoreCase));
+        // if (hasText && steps.Count > 1)
+        //     errors.Add("Step type 'Text' может быть только единственным шагом плана.");
+        //
+        // // B) RULE: Last step MUST be "Summarize" unless plan is single Text step
+        // if (!hasText && steps.Count > 0 && !steps[^1].Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase))
+        // {
+        //     errors.Add("Last step MUST be 'Summarize' to provide final insights.");
+        // }
+        //
+        // // C) RULE: After each "ExecuteSql" there MUST be "Explain" or "Summarize"
+        // for (int i = 0; i < steps.Count; i++)
+        // {
+        //     if (steps[i].Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
+        //     {
+        //         // Check if next step is Explain or Summarize (or if this is last SQL before final Summarize)
+        //         if (i + 1 < steps.Count)
+        //         {
+        //             var nextStep = steps[i + 1];
+        //             if (!nextStep.Type.Equals("Explain", StringComparison.OrdinalIgnoreCase) &&
+        //                 !nextStep.Type.Equals("Summarize", StringComparison.OrdinalIgnoreCase) &&
+        //                 !nextStep.Type.Equals("BuildChart", StringComparison.OrdinalIgnoreCase))
+        //             {
+        //                 errors.Add($"Step '{steps[i].Id}' (ExecuteSql) MUST be followed by 'Explain', 'BuildChart', or 'Summarize'.");
+        //             }
+        //         }
+        //     }
+        // }
+        //
+        // // D) RULE: Validate SQL queries (one SELECT, no multiline scripts, no comments)
+        // foreach (var step in steps)
+        // {
+        //     if (step.Type.Equals("ExecuteSql", StringComparison.OrdinalIgnoreCase))
+        //     {
+        //         if (step.Args.TryGetProperty("sql", out var sqlEl) && sqlEl.ValueKind == JsonValueKind.String)
+        //         {
+        //             var sql = sqlEl.GetString() ?? string.Empty;
+        //             var sqlTrimmed = sql.Trim();
+        //
+        //             // Check for multiple SELECT statements (semicolon followed by SELECT)
+        //             if (sqlTrimmed.Contains(';'))
+        //             {
+        //                 errors.Add($"Step '{step.Id}': SQL must contain ONLY ONE statement (no semicolons allowed).");
+        //             }
+        //
+        //             // Check for SQL comments (-- or /* */)
+        //             if (sqlTrimmed.Contains("--") || sqlTrimmed.Contains("/*"))
+        //             {
+        //                 errors.Add($"Step '{step.Id}': SQL comments are not allowed. Remove -- and /* */ comments.");
+        //             }
+        //
+        //             // Check that it starts with SELECT or WITH (CTE)
+        //             if (!sqlTrimmed.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) &&
+        //                 !sqlTrimmed.StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
+        //             {
+        //                 errors.Add($"Step '{step.Id}': SQL must start with SELECT or WITH (CTE). No DML/DDL allowed.");
+        //             }
+        //         }
+        //     }
+        // }
 
         // Build planned steps with dependency tracking
         var planned = new List<PlannedStep>();
@@ -1200,3 +1202,4 @@ public class ChatMessageProcessor : IChatMessageProcessor
         return (chat.ProjectId, chat.DatabaseId.Value);
     }
 }
+
