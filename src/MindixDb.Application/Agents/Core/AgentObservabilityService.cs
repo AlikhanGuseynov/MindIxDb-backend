@@ -308,6 +308,66 @@ public class AgentObservabilityService : IAgentObservabilityService
             reason);
     }
 
+    public void RecordLlmAnswerGenerationStarted(AgentExecutionContext context, int promptTokenEstimate)
+    {
+        context.Metadata["llm_answer_generation_started"] = true;
+        context.Metadata["llm_answer_prompt_tokens"] = promptTokenEstimate;
+
+        using var activity = ActivitySource.StartActivity("llm_answer_generation_started", ActivityKind.Internal);
+        activity?.SetTag("agent.run.id", context.RunId.ToString());
+        activity?.SetTag("llm.answer.prompt_tokens", promptTokenEstimate);
+
+        _logger.LogInformation(
+            "LLM answer generation started. RunId: {RunId}, PromptTokensEstimate: {PromptTokensEstimate}",
+            context.RunId,
+            promptTokenEstimate);
+    }
+
+    public void RecordLlmAnswerGenerationSuccess(AgentExecutionContext context, int promptTokenEstimate, double durationMs, bool fallbackUsed)
+    {
+        context.Metadata["llm_answer_generation_success"] = true;
+        context.Metadata["llm_answer_prompt_tokens"] = promptTokenEstimate;
+        context.Metadata["llm_answer_duration_ms"] = durationMs;
+        context.Metadata["llm_answer_fallback_used"] = fallbackUsed;
+
+        using var activity = ActivitySource.StartActivity("llm_answer_generation_success", ActivityKind.Internal);
+        activity?.SetTag("agent.run.id", context.RunId.ToString());
+        activity?.SetTag("llm.answer.prompt_tokens", promptTokenEstimate);
+        activity?.SetTag("llm.answer.duration_ms", durationMs);
+        activity?.SetTag("llm.answer.fallback_used", fallbackUsed);
+
+        _logger.LogInformation(
+            "LLM answer generation succeeded. RunId: {RunId}, PromptTokensEstimate: {PromptTokensEstimate}, DurationMs: {DurationMs}, FallbackUsed: {FallbackUsed}",
+            context.RunId,
+            promptTokenEstimate,
+            durationMs,
+            fallbackUsed);
+    }
+
+    public void RecordLlmAnswerGenerationFailed(AgentExecutionContext context, int promptTokenEstimate, double durationMs, bool fallbackUsed, string error)
+    {
+        context.Metadata["llm_answer_generation_failed"] = true;
+        context.Metadata["llm_answer_prompt_tokens"] = promptTokenEstimate;
+        context.Metadata["llm_answer_duration_ms"] = durationMs;
+        context.Metadata["llm_answer_fallback_used"] = fallbackUsed;
+        context.Metadata["llm_answer_error"] = error;
+
+        using var activity = ActivitySource.StartActivity("llm_answer_generation_failed", ActivityKind.Internal);
+        activity?.SetTag("agent.run.id", context.RunId.ToString());
+        activity?.SetTag("llm.answer.prompt_tokens", promptTokenEstimate);
+        activity?.SetTag("llm.answer.duration_ms", durationMs);
+        activity?.SetTag("llm.answer.fallback_used", fallbackUsed);
+        activity?.SetTag("llm.answer.error", error);
+
+        _logger.LogWarning(
+            "LLM answer generation failed. RunId: {RunId}, PromptTokensEstimate: {PromptTokensEstimate}, DurationMs: {DurationMs}, FallbackUsed: {FallbackUsed}, Error: {Error}",
+            context.RunId,
+            promptTokenEstimate,
+            durationMs,
+            fallbackUsed,
+            error);
+    }
+
     public void RecordSafetyPolicyApplied(AgentExecutionContext context, AgentRuntimeSafetyPolicyResult policyResult, string scope)
     {
         context.Metadata["safety_policy_applied"] = true;

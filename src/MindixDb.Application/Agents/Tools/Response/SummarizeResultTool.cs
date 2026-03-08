@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MindixDb.Application.Agents.Abstractions;
 using MindixDb.Application.Agents.Context;
@@ -8,25 +9,33 @@ namespace MindixDb.Application.Agents.Tools.Response;
 public class SummarizeResultTool : IAgentTool
 {
     private readonly IAgentResponseBuilder _responseBuilder;
+    private readonly IAgentAnswerGenerator _answerGenerator;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<SummarizeResultTool> _logger;
 
-    public SummarizeResultTool(IAgentResponseBuilder responseBuilder, ILogger<SummarizeResultTool> logger)
+    public SummarizeResultTool(
+        IAgentResponseBuilder responseBuilder,
+        IAgentAnswerGenerator answerGenerator,
+        IConfiguration configuration,
+        ILogger<SummarizeResultTool> logger)
     {
         _responseBuilder = responseBuilder;
+        _answerGenerator = answerGenerator;
+        _configuration = configuration;
         _logger = logger;
     }
 
     public string Name => "summarize_result";
-    public string Description => "Builds a deterministic final answer from execution context and query results.";
+    public string Description => "Builds a final answer from execution context and query results with LLM-first fallback to deterministic mode.";
 
     public AgentToolCategory Category => AgentToolCategory.Response;
     public IReadOnlyCollection<string> Tags => ["response", "summary", "final-answer"];
     public IReadOnlyCollection<AgentStepType> AllowedStepTypes => [AgentStepType.SummarizeResult];
     public string? InputDescription => "Execution context with query result and metadata.";
-    public string? OutputDescription => "Deterministic final answer and response summary payload.";
+    public string? OutputDescription => "Final answer and response summary payload.";
 
 
-    public Task<object?> ExecuteAsync(
+    public async Task<object?> ExecuteAsync(
         string arguments,
         AgentExecutionContext context,
         CancellationToken cancellationToken = default)
@@ -39,6 +48,37 @@ public class SummarizeResultTool : IAgentTool
             context.ResultRowCount);
 
         var response = _responseBuilder.Build(context);
+        var useLlmAnswerGeneration = _configuration.GetValue<bool?>("AgentRuntime:UseLlmAnswerGeneration") ?? true;
+
+        context.Metadata["llm_answer_generation_enabled"] = useLlmAnswerGeneration;
+
+        if (useLlmAnswerGeneration)
+        {
+            try
+            {
+                var llmAnswer = await _answerGenerator.GenerateAnswerAsync(context, cancellationToken);
+                response.FinalAnswer = llmAnswer;
+                response.ResponseMode = "llm-context-success";
+                context.Metadata["llm_answer_generation_used"] = true;
+            }
+            catch (Exception ex)
+            {
+                context.Metadata["llm_answer_generation_used"] = true;
+                context.Metadata["llm_answer_generation_fallback_reason"] = ex.Message;
+                response.ResponseMode = "deterministic-context-fallback";
+
+                _logger.LogWarning(
+                    ex,
+                    "SummarizeResultTool falling back to deterministic response. RunId: {RunId}, ChatId: {ChatId}",
+                    context.RunId,
+                    context.ChatId);
+            }
+        }
+        else
+        {
+            context.Metadata["llm_answer_generation_used"] = false;
+            context.Metadata["llm_answer_generation_fallback_reason"] = "disabled_by_configuration";
+        }
 
         context.FinalAnswer = response.FinalAnswer;
         context.Metadata["response_mode"] = response.ResponseMode;
@@ -55,6 +95,6 @@ public class SummarizeResultTool : IAgentTool
             response.ResponseMode,
             response.FinalAnswer.Length);
 
-        return Task.FromResult<object?>(response);
+        return response;
     }
 }
