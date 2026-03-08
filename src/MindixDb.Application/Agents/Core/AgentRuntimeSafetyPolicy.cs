@@ -27,15 +27,22 @@ public class AgentRuntimeSafetyPolicy : IAgentRuntimeSafetyPolicy
 
     private readonly IConfiguration _configuration;
     private readonly ILogger<AgentRuntimeSafetyPolicy> _logger;
-    private readonly AgentToolRegistry _toolRegistry;
+    private static readonly Dictionary<string, AgentToolCategory> ToolCategories =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["detect_intent"] = AgentToolCategory.ProjectContext,
+            ["find_schema_context"] = AgentToolCategory.ProjectContext,
+            ["generate_sql"] = AgentToolCategory.Sql,
+            ["validate_sql"] = AgentToolCategory.Sql,
+            ["execute_sql"] = AgentToolCategory.Sql,
+            ["summarize_result"] = AgentToolCategory.Response
+        };
 
     public AgentRuntimeSafetyPolicy(
         IConfiguration configuration,
-        AgentToolRegistry toolRegistry,
         ILogger<AgentRuntimeSafetyPolicy> logger)
     {
         _configuration = configuration;
-        _toolRegistry = toolRegistry;
         _logger = logger;
     }
 
@@ -119,16 +126,14 @@ public class AgentRuntimeSafetyPolicy : IAgentRuntimeSafetyPolicy
             if (!result.AllowedToolNames.Contains(step.ToolName, StringComparer.OrdinalIgnoreCase))
                 result.Errors.Add($"Step '{step.StepId}' uses blocked tool '{step.ToolName}'.");
 
-            try
-            {
-                var tool = _toolRegistry.Resolve(step.ToolName);
-                if (!result.AllowedCategories.Contains(tool.Category))
-                    result.Errors.Add($"Step '{step.StepId}' uses blocked category '{tool.Category}' via tool '{tool.Name}'.");
-            }
-            catch (Exception)
+            if (!ToolCategories.TryGetValue(step.ToolName, out var toolCategory))
             {
                 result.Errors.Add($"Step '{step.StepId}' references unknown tool '{step.ToolName}'.");
+                continue;
             }
+
+            if (!result.AllowedCategories.Contains(toolCategory))
+                result.Errors.Add($"Step '{step.StepId}' uses blocked category '{toolCategory}' via tool '{step.ToolName}'.");
         }
 
         result.IsAllowed = result.Errors.Count == 0;
