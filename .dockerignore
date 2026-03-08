@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!.dockerignore
+!MindIxDb.sln
+!MindIxDb/**
+!MindIxDb.Tests/**
+!src/**
+!global.json
