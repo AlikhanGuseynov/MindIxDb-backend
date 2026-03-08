@@ -175,7 +175,26 @@ public class OrganizationService : IOrganizationService
             return null;
 
         if (Uri.TryCreate(avatarUrl, UriKind.Absolute, out var absolute))
-            return absolute.ToString();
+        {
+            if (absolute.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                absolute.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return absolute.ToString();
+            }
+
+            if (absolute.Scheme.Equals(Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase))
+            {
+                var relativeFromFile = absolute.LocalPath.Replace('\\', '/');
+                var normalizedRelative = relativeFromFile.StartsWith("/")
+                    ? relativeFromFile
+                    : "/" + relativeFromFile;
+
+                if (string.IsNullOrWhiteSpace(_baseUrl))
+                    return normalizedRelative;
+
+                return _baseUrl + normalizedRelative;
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(_baseUrl))
             return avatarUrl;

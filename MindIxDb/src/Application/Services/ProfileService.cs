@@ -185,7 +185,14 @@ public class ProfileService : IProfileService
         if (string.IsNullOrWhiteSpace(user.AvatarUrl))
             return;
 
-        var relativePath = user.AvatarUrl.TrimStart('/')
+        var avatarPath = user.AvatarUrl;
+        if (Uri.TryCreate(user.AvatarUrl, UriKind.Absolute, out var absolute) &&
+            absolute.Scheme.Equals(Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase))
+        {
+            avatarPath = absolute.LocalPath;
+        }
+
+        var relativePath = avatarPath.TrimStart('/', '\\')
             .Replace('/', Path.DirectorySeparatorChar);
         var fullPath = Path.GetFullPath(Path.Combine(webRoot, relativePath));
         var rootPath = Path.GetFullPath(webRoot);
@@ -243,7 +250,26 @@ public class ProfileService : IProfileService
             return null;
 
         if (Uri.TryCreate(avatarUrl, UriKind.Absolute, out var absolute))
-            return absolute.ToString();
+        {
+            if (absolute.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                absolute.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return absolute.ToString();
+            }
+
+            if (absolute.Scheme.Equals(Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase))
+            {
+                var relativeFromFile = absolute.LocalPath.Replace('\\', '/');
+                var normalizedRelative = relativeFromFile.StartsWith("/")
+                    ? relativeFromFile
+                    : "/" + relativeFromFile;
+
+                if (string.IsNullOrWhiteSpace(_baseUrl))
+                    return normalizedRelative;
+
+                return _baseUrl + normalizedRelative;
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(_baseUrl))
             return avatarUrl;

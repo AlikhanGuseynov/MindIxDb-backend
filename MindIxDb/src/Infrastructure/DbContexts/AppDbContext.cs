@@ -110,6 +110,8 @@ public class AppDbContext : DbContext
             .WithMany() // Без Project.Databases
             .HasForeignKey(d => d.ProjectId)
             .OnDelete(DeleteBehavior.Cascade); // или Restrict, в зависимости от логики
+        modelBuilder.Entity<Database>()
+            .HasQueryFilter(d => !d.Project.IsDeleted);
 
         modelBuilder.Entity<Database>()
             .HasOne(d => d.CreatedBy)
@@ -130,6 +132,8 @@ public class AppDbContext : DbContext
             .HasOne(c => c.Project)
             .WithMany()
             .HasForeignKey(c => c.ProjectId);
+        modelBuilder.Entity<Chat>()
+            .HasQueryFilter(c => !c.Project.IsDeleted);
 
         modelBuilder.Entity<Chat>()
             .HasOne(c => c.Database)
@@ -334,6 +338,8 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.DatabaseId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+        modelBuilder.Entity<SavedScript>()
+            .HasQueryFilter(s => !s.Project.IsDeleted);
 
         modelBuilder.Entity<SavedScriptShare>(b =>
         {
@@ -437,6 +443,8 @@ public class AppDbContext : DbContext
             b.HasIndex(x => new { x.ProjectId, x.CreatedByUserId });
             b.HasIndex(x => new { x.ProjectId, x.CreatedByUserId, x.Provider, x.TargetId }).IsUnique();
         });
+        modelBuilder.Entity<IntegrationConnection>()
+            .HasQueryFilter(c => !c.Project.IsDeleted);
 
         modelBuilder.Entity<TelegramConnection>(b =>
         {
@@ -457,6 +465,8 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.IntegrationConnectionId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
+        modelBuilder.Entity<TelegramConnection>()
+            .HasQueryFilter(c => !c.Project.IsDeleted);
 
         modelBuilder.Entity<Subscription>(b =>
         {
@@ -490,6 +500,8 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.TelegramConnectionId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<Subscription>()
+            .HasQueryFilter(s => !s.Project.IsDeleted);
 
         modelBuilder.Entity<SubscriptionRun>(b =>
         {
