@@ -44,4 +44,8 @@
       <None Include=".codex\agent.yaml" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Compile Include="..\src\MindixDb.Application\**\*.cs" Link="src\MindixDb.Application\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
 </Project>

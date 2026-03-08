@@ -2,6 +2,11 @@
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Orchestration;
 using MindIxDb.Application.Services;
+using MindixDb.Application.Agents.Abstractions;
+using MindixDb.Application.Agents.Core;
+using MindixDb.Application.Agents.Tools.ProjectContext;
+using MindixDb.Application.Agents.Tools.Response;
+using MindixDb.Application.Agents.Tools.Sql;
 using MindIxDb.Infrastructure.Repositories;
 using mindixdb.Infrastructure.SqlEngines;
 using MindIxDb.Infrastructure.SqlEngines;
@@ -80,6 +85,34 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IActionHandler, SummarizeHandler>();
         services.AddScoped<IActionHandler, AnswerHandler>();
         services.AddScoped<IActionHandler, BuildChartHandler>();
+
+        services.AddScoped<AgentToolRegistry>();
+        services.AddScoped<IAgentToolExecutor, AgentToolExecutor>();
+        services.AddScoped<IAgentObservabilityService, AgentObservabilityService>();
+        services.AddScoped<IAgentRuntimeSafetyPolicy, AgentRuntimeSafetyPolicy>();
+        services.AddScoped<IAgentToolDescriptorProvider, AgentToolDescriptorProvider>();
+        services.AddScoped<IAgentOrchestrator, AgentOrchestrator>();
+        services.AddScoped<IAgentExecutionPlanValidator, AgentExecutionPlanValidator>();
+        services.AddScoped<RuleBasedAgentPlanner>();
+        services.AddScoped<IAgentPlanningPromptBuilder, AgentPlanningPromptBuilder>();
+        services.AddScoped<ILlmAgentPlanner, LlmAgentPlanner>();
+        services.AddScoped<IAgentPlanner, AgentPlanner>();
+        services.AddScoped<IAgentProjectContextService, AgentProjectContextService>();
+        services.AddScoped<IAgentSqlGenerationService, AgentSqlGenerationService>();
+        services.AddScoped<IAgentSqlValidationService, AgentSqlValidationService>();
+        services.AddScoped<IAgentSqlExecutionService, AgentSqlExecutionService>();
+        services.AddScoped<IAgentResponseBuilder, AgentResponseBuilder>();
+        services.AddScoped<IChatAgent, ChatAgent>();
+        services.AddScoped<IChatAgentAppService, ChatAgentAppService>();
+
+        services.AddScoped<IAgentTool, DetectIntentTool>();
+        services.AddScoped<IAgentTool, FindSchemaContextTool>();
+        services.AddScoped<IAgentTool, GenerateSqlTool>();
+        services.AddScoped<IAgentTool, ValidateSqlTool>();
+        services.AddScoped<IAgentTool, ExecuteSqlTool>();
+        services.AddScoped<IAgentTool, SummarizeResultTool>();
+
+        services.AddScoped<IAgentRuntimeProbe, AgentRuntimeProbe>();
 
         services.AddOptions<ResendOptions>()
             .Configure<IConfiguration>((options, configuration) =>

@@ -2,6 +2,9 @@ using System.Text.Json;
 using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using MindixDb.Application.Agents.Abstractions;
+using MindixDb.Application.Agents.Core;
+using MindixDb.Application.Agents.Core.Models;
 using MindixDb.Application.DTOs;
 using MindIxDb.Application.Orchestration;
 using MindixDb.Domain.Entities;
@@ -11,6 +14,8 @@ using mindixdb.Infrastructure.DbContexts;
 public class ChatMessageProcessor : IChatMessageProcessor
 {
     private const int TablePreviewLimit = 30;
+    private const string PrimaryRuntimeName = "chat_agent";
+    private const string LegacyRuntimeName = "legacy";
 
     private readonly IAiProviderFactory _aiFactory;
     private readonly IChatSummaryService _chatSummaryService;
@@ -18,6 +23,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly IConfiguration _config;
     private readonly AppDbContext _db;
     private readonly IEnumerable<IActionHandler> _handlers;
+    private readonly IChatAgentAppService _chatAgentAppService;
+    private readonly ILogger<ChatMessageProcessor> _logger;
     private readonly IHubContext<ChatHub> _hub;
     private readonly IPromptBuilder _promptBuilder;
     private readonly ISqlExecutor _sqlExecutor;
@@ -32,6 +39,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
         ISqlExecutor sqlExecutor,
         IChatSummaryService chatSummaryService,
         IEnumerable<IActionHandler> handlers,
+        IChatAgentAppService chatAgentAppService,
+        ILogger<ChatMessageProcessor> logger,
         LangfuseTracing tracing)
     {
         _db = db;
@@ -43,6 +52,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _sqlExecutor = sqlExecutor;
         _chatSummaryService = chatSummaryService;
         _handlers = handlers;
+        _chatAgentAppService = chatAgentAppService;
+        _logger = logger;
         _tracing = tracing;
     }
 
@@ -105,6 +116,103 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _db.SaveChangesAsync();
         await SendToClientsAsync(botMessage.ChatId, botMessage);
 
+        var useChatAgentRuntime = _config.GetValue("AgentRuntime:UseChatAgent", true);
+
+        _logger.LogInformation(
+            "Chat runtime selection. ChatId: {ChatId}, PrimaryRuntime: {PrimaryRuntime}, UseChatAgentFlag: {UseChatAgentFlag}",
+            userMessage.ChatId,
+            PrimaryRuntimeName,
+            useChatAgentRuntime);
+
+        if (!useChatAgentRuntime)
+        {
+            return await RunLegacyRuntimeFallbackAsync(
+                userMessage,
+                botMessage,
+                "feature flag explicitly disabled");
+        }
+
+        try
+        {
+            await UpdateStatus(botMessage.Id, "running:chat_agent", "chat agent primary runtime started");
+
+            _logger.LogInformation(
+                "Starting ChatAgent primary runtime. ChatId: {ChatId}, UserId: {UserId}",
+                userMessage.ChatId,
+                userMessage.SenderId);
+
+            var result = await _chatAgentAppService.RunAsync(
+                userMessage.ChatId,
+                userMessage.Question ?? string.Empty,
+                userMessage.SenderId,
+                CancellationToken.None);
+
+            if (!IsChatAgentResultUsable(result))
+            {
+                return await RunLegacyRuntimeFallbackAsync(
+                    userMessage,
+                    botMessage,
+                    "chat agent result unusable");
+            }
+
+            ApplyChatAgentResultToBotMessage(botMessage, result, runtimeFallbackUsed: false, legacyReason: null);
+
+            _logger.LogInformation(
+                "Persisting ChatAgent compatibility artifacts (primary runtime). ChatId: {ChatId}, MessageId: {MessageId}",
+                botMessage.ChatId,
+                botMessage.Id);
+
+            await PersistChatAgentCompatibilityArtifactsAsync(userMessage, botMessage, result);
+
+            await _db.SaveChangesAsync();
+            await UpdateStatus(
+                botMessage.Id,
+                $"completed:chat_agent:{result.Status}",
+                $"chat agent primary runtime completed ({result.Status})");
+            await UpdateMessage(botMessage);
+
+            AddRuntimeDiagnosticsTags(PrimaryRuntimeName, runtimeFallbackUsed: false, legacyReason: null);
+
+            _logger.LogInformation(
+                "ChatAgent primary runtime completed. ChatId: {ChatId}, Status: {Status}, FinalAnswerLength: {FinalAnswerLength}",
+                userMessage.ChatId,
+                result.Status,
+                botMessage.Answer?.Length ?? 0);
+
+            return botMessage;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "ChatAgent primary runtime failed. ChatId: {ChatId}",
+                userMessage.ChatId);
+
+            return await RunLegacyRuntimeFallbackAsync(
+                userMessage,
+                botMessage,
+                $"chat agent runtime failed: {ex.Message}");
+        }
+    }
+
+    private async Task<Message> RunLegacyRuntimeFallbackAsync(
+        Message userMessage,
+        Message botMessage,
+        string reason)
+    {
+        _logger.LogWarning(
+            "Using legacy runtime fallback. ChatId: {ChatId}, Reason: {Reason}",
+            userMessage.ChatId,
+            reason);
+
+        await UpdateStatus(botMessage.Id, "fallback:legacy", $"legacy runtime fallback: {reason}");
+        AddRuntimeDiagnosticsTags(LegacyRuntimeName, runtimeFallbackUsed: true, legacyReason: reason);
+
+        return await GenerateBotReplyLegacyAsync(userMessage, botMessage);
+    }
+
+    private async Task<Message> GenerateBotReplyLegacyAsync(Message userMessage, Message botMessage)
+    {
         try
         {
             var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
@@ -155,9 +263,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
             {
                 await UpdateStatus(botMessage.Id, $"running:{step.Type}", $"step {step.Id} started");
 
-                // ✅ КЛЮЧЕВОЙ ФИКС:
-                // Step "Answer" — это готовый текст, его нельзя генерировать повторно через LLM.
-                // Просто берём текст из args и пушим как Text-part.
                 if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase))
                 {
                     var persisted = await PersistStepStartAsync(botMessage.ChatId, botMessage.Id, step, DateTime.UtcNow);
@@ -209,7 +314,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
                     await PersistStepFinishAsync(persistedStep, "Success", result, null);
 
-                    // Отправка блока ответа (Text/Table/Chart) в UI
                     await EmitResultAsMessagePartAsync(
                         botMessage,
                         step,
@@ -244,9 +348,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
             }
 
             botMessage.Status = MessageStatus.Success;
-
-            // Итоговый answer: сначала Summarize, иначе последний непустой Text.
-            // (Если в плане был Answer-step — он попадёт сюда как последняя Text-часть и станет answer.)
             botMessage.Answer =
                 ctx.Results.Values
                     .LastOrDefault(r => string.Equals(r.Type, "Summarize", StringComparison.OrdinalIgnoreCase))?.Text
@@ -262,6 +363,315 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _db.SaveChangesAsync();
         await UpdateMessage(botMessage);
         return botMessage;
+    }
+
+    private async Task PersistChatAgentCompatibilityArtifactsAsync(
+        Message userMessage,
+        Message botMessage,
+        ChatAgentResult result)
+    {
+        _logger.LogInformation(
+            "Persisting ChatAgent compatibility artifacts. ChatId: {ChatId}, MessageId: {MessageId}",
+            botMessage.ChatId,
+            botMessage.Id);
+
+        await PersistChatAgentStepsAsync(botMessage, result);
+        await PersistChatAgentPartsAsync(userMessage, botMessage, result);
+    }
+
+    private async Task PersistChatAgentStepsAsync(Message botMessage, ChatAgentResult result)
+    {
+        var steps = result.Plan?.Steps;
+        if (steps is null || steps.Count == 0)
+        {
+            _logger.LogInformation(
+                "Skipping ChatAgent step persistence because plan steps are missing. MessageId: {MessageId}",
+                botMessage.Id);
+            return;
+        }
+
+        var persistedSteps = new List<MessageStep>();
+
+        foreach (var step in steps)
+        {
+            var outputJson = TryBuildChatAgentStepOutputJson(step, result);
+
+            persistedSteps.Add(new MessageStep
+            {
+                Id = Guid.NewGuid(),
+                MessageId = botMessage.Id,
+                StepId = step.StepId,
+                Type = step.StepType.ToString(),
+                ArgsJson = string.IsNullOrWhiteSpace(step.ArgumentsJson) ? "{}" : step.ArgumentsJson,
+                OutputJson = outputJson,
+                Status = MapAgentStepStatus(step.Status),
+                StartedAt = step.StartedAt ?? botMessage.CreatedAt,
+                FinishedAt = step.FinishedAt,
+                Error = step.Error
+            });
+        }
+
+        _db.MessageSteps.AddRange(persistedSteps);
+        await _db.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "ChatAgent compatibility MessageStep rows persisted. MessageId: {MessageId}, StepCount: {StepCount}",
+            botMessage.Id,
+            persistedSteps.Count);
+    }
+
+    private async Task PersistChatAgentPartsAsync(
+        Message userMessage,
+        Message botMessage,
+        ChatAgentResult result)
+    {
+        await PersistChatAgentTextOrErrorPartAsync(botMessage, result);
+        await PersistChatAgentTablePartAsync(userMessage, botMessage, result);
+    }
+
+    private async Task PersistChatAgentTextOrErrorPartAsync(Message botMessage, ChatAgentResult result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.FinalAnswer))
+        {
+            var textPayload = JsonSerializer.Serialize(new
+            {
+                stepId = "chat_agent_final",
+                text = result.FinalAnswer
+            });
+
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Text", textPayload);
+
+            _logger.LogInformation(
+                "ChatAgent compatibility Text part persisted. MessageId: {MessageId}",
+                botMessage.Id);
+            return;
+        }
+
+        if (result.Errors.Count > 0)
+        {
+            var errorPayload = JsonSerializer.Serialize(new
+            {
+                stepId = "chat_agent_final",
+                message = string.Join("; ", result.Errors)
+            });
+
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Error", errorPayload);
+
+            _logger.LogInformation(
+                "ChatAgent compatibility Error part persisted. MessageId: {MessageId}",
+                botMessage.Id);
+            return;
+        }
+
+        _logger.LogInformation(
+            "Skipping ChatAgent text/error part creation due to empty answer and errors. MessageId: {MessageId}",
+            botMessage.Id);
+    }
+
+    private async Task PersistChatAgentTablePartAsync(
+        Message userMessage,
+        Message botMessage,
+        ChatAgentResult result)
+    {
+        if (string.IsNullOrWhiteSpace(result.QueryResult) || result.ResultColumns.Count == 0)
+        {
+            _logger.LogInformation(
+                "Skipping ChatAgent table artifact creation. MessageId: {MessageId}, HasQueryResult: {HasQueryResult}, ColumnCount: {ColumnCount}",
+                botMessage.Id,
+                !string.IsNullOrWhiteSpace(result.QueryResult),
+                result.ResultColumns.Count);
+            return;
+        }
+
+        try
+        {
+            var (projectId, databaseId) = await GetChatContextAsync(botMessage.ChatId);
+
+            using var tableDoc = JsonDocument.Parse(result.QueryResult);
+            var root = tableDoc.RootElement;
+
+            if (!root.TryGetProperty("rows", out var rowsEl) || rowsEl.ValueKind != JsonValueKind.Array)
+            {
+                _logger.LogInformation(
+                    "Skipping ChatAgent table artifact creation because rows are missing. MessageId: {MessageId}",
+                    botMessage.Id);
+                return;
+            }
+
+            var columnsJson = root.TryGetProperty("columns", out var columnsEl)
+                ? columnsEl.GetRawText()
+                : JsonSerializer.Serialize(result.ResultColumns);
+
+            var rowsJson = rowsEl.GetRawText();
+            var rowCount = root.TryGetProperty("rowCount", out var rowCountEl) && rowCountEl.ValueKind == JsonValueKind.Number
+                ? rowCountEl.GetInt32()
+                : result.ResultRowCount ?? rowsEl.GetArrayLength();
+
+            var truncated = root.TryGetProperty("truncated", out var trEl) && trEl.ValueKind == JsonValueKind.True;
+
+            var stepId = result.Plan.Steps
+                .FirstOrDefault(step => step.StepType == AgentStepType.ExecuteSql)?.StepId
+                ?? "chat_agent_execute_sql";
+
+            var tableResult = new TableResult
+            {
+                Id = Guid.NewGuid(),
+                MessageId = botMessage.Id,
+                ChatId = botMessage.ChatId,
+                ProjectId = projectId,
+                DatabaseId = databaseId,
+                StepId = stepId,
+                ColumnsJson = columnsJson,
+                RowsJson = rowsJson,
+                RowCount = rowCount,
+                Truncated = truncated,
+                CreatedAt = DateTime.UtcNow,
+                ExpiresAt = DateTime.UtcNow.AddDays(7)
+            };
+
+            _db.Set<TableResult>().Add(tableResult);
+            await _db.SaveChangesAsync();
+
+            var preview = new List<object?[]>(TablePreviewLimit);
+            foreach (var row in rowsEl.EnumerateArray().Take(TablePreviewLimit))
+            {
+                var arr = JsonSerializer.Deserialize<object?[]>(row.GetRawText()) ?? Array.Empty<object?>();
+                preview.Add(arr);
+            }
+
+            var tablePayload = JsonSerializer.Serialize(new
+            {
+                stepId,
+                title = BuildTableTitle(userMessage.Question, stepId),
+                columns = JsonSerializer.Deserialize<object>(columnsJson),
+                tableRef = new
+                {
+                    resultId = tableResult.Id,
+                    preview,
+                    previewLimit = TablePreviewLimit,
+                    rowCount,
+                    truncated
+                }
+            });
+
+            await AddAndEmitPartAsync(botMessage.ChatId, botMessage.Id, "Table", tablePayload);
+
+            _logger.LogInformation(
+                "ChatAgent compatibility TableResult and Table part persisted. MessageId: {MessageId}, RowCount: {RowCount}",
+                botMessage.Id,
+                rowCount);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Failed to persist ChatAgent table compatibility artifacts. MessageId: {MessageId}",
+                botMessage.Id);
+        }
+    }
+
+    private string? TryBuildChatAgentStepOutputJson(AgentExecutionStep step, ChatAgentResult result)
+    {
+        try
+        {
+            if (result.Context.Metadata.TryGetValue($"step:{step.StepId}:result", out var stepResult) && stepResult is not null)
+                return JsonSerializer.Serialize(stepResult);
+
+            var fallback = new
+            {
+                step.StepId,
+                stepType = step.StepType.ToString(),
+                step.Status,
+                step.Error
+            };
+
+            return JsonSerializer.Serialize(fallback);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to serialize ChatAgent step output payload. StepId: {StepId}",
+                step.StepId);
+
+            return null;
+        }
+    }
+
+    private static string MapAgentStepStatus(AgentStepStatus status)
+    {
+        return status switch
+        {
+            AgentStepStatus.Completed => "Success",
+            AgentStepStatus.Failed => "Failed",
+            AgentStepStatus.Running => "Running",
+            _ => "Pending"
+        };
+    }
+
+    private static bool IsChatAgentResultUsable(ChatAgentResult? result)
+    {
+        if (result is null)
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(result.FinalAnswer) ||
+            !string.IsNullOrWhiteSpace(result.ValidatedSql) ||
+            !string.IsNullOrWhiteSpace(result.GeneratedSql) ||
+            !string.IsNullOrWhiteSpace(result.QueryResult) ||
+            result.Errors.Count > 0)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void ApplyChatAgentResultToBotMessage(
+        Message botMessage,
+        ChatAgentResult result,
+        bool runtimeFallbackUsed,
+        string? legacyReason)
+    {
+        botMessage.Answer = string.IsNullOrWhiteSpace(result.FinalAnswer) ? "Готово." : result.FinalAnswer;
+        botMessage.Query = result.ValidatedSql ?? result.GeneratedSql;
+
+        botMessage.Status = result.Status == AgentRunStatus.Failed
+            ? MessageStatus.Failed
+            : MessageStatus.Success;
+
+        botMessage.ErrorMessage = result.Status == AgentRunStatus.Failed && result.Errors.Count > 0
+            ? string.Join("; ", result.Errors)
+            : null;
+
+        botMessage.AiAnswer = JsonSerializer.Serialize(new
+        {
+            runtime = "chat-agent",
+            runtime_primary = PrimaryRuntimeName,
+            runtime_final = PrimaryRuntimeName,
+            runtime_fallback_used = runtimeFallbackUsed,
+            runtime_legacy_reason = legacyReason,
+            status = result.Status.ToString(),
+            planId = result.PlanId,
+            result.FinalAnswer,
+            result.GeneratedSql,
+            result.ValidatedSql,
+            result.ResultRowCount,
+            result.ResultColumns,
+            result.QueryResult,
+            result.Errors
+        });
+    }
+
+    private static void AddRuntimeDiagnosticsTags(string finalRuntime, bool runtimeFallbackUsed, string? legacyReason)
+    {
+        var activity = Activity.Current;
+        if (activity == null) return;
+
+        activity.SetTag("runtime.primary", PrimaryRuntimeName);
+        activity.SetTag("runtime.final", finalRuntime);
+        activity.SetTag("runtime.fallback_used", runtimeFallbackUsed);
+
+        if (!string.IsNullOrWhiteSpace(legacyReason))
+            activity.SetTag("runtime.legacy_reason", legacyReason);
     }
 
     private static string ExtractAnswerText(JsonElement args)
