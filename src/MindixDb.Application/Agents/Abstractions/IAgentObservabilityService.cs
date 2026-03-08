@@ -22,6 +22,10 @@ public interface IAgentObservabilityService
     void RecordToolFailed(AgentExecutionContext context, AgentToolTrace trace, IAgentTool tool, string error);
 
     void RecordFallback(AgentExecutionContext context, string fromComponent, string toComponent, string reason);
+    void RecordLlmAnswerGenerationStarted(AgentExecutionContext context, int promptTokenEstimate);
+    void RecordLlmAnswerGenerationSuccess(AgentExecutionContext context, int promptTokenEstimate, double durationMs, bool fallbackUsed);
+    void RecordLlmAnswerGenerationFailed(AgentExecutionContext context, int promptTokenEstimate, double durationMs, bool fallbackUsed, string error);
+
     void RecordSafetyPolicyApplied(AgentExecutionContext context, AgentRuntimeSafetyPolicyResult policyResult, string scope);
     void RecordSafetyPolicyBlocked(AgentExecutionContext context, AgentRuntimeSafetyPolicyResult policyResult, string scope);
     void CompleteRun(AgentExecutionContext context, AgentRunTrace runTrace, AgentRunStatus status);

@@ -102,6 +102,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAgentSqlValidationService, AgentSqlValidationService>();
         services.AddScoped<IAgentSqlExecutionService, AgentSqlExecutionService>();
         services.AddScoped<IAgentResponseBuilder, AgentResponseBuilder>();
+        services.AddScoped<AgentAnswerPromptBuilder>();
+        services.AddScoped<IAgentAnswerGenerator, LlmAgentAnswerGenerator>();
         services.AddScoped<IChatAgent, ChatAgent>();
         services.AddScoped<IChatAgentAppService, ChatAgentAppService>();
 
