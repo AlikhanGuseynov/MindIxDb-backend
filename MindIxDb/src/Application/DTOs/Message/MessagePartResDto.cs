@@ -9,4 +9,5 @@ public class MessagePartResDto
     public DateTime CreatedAt { get; set; }
 
     public string Type { get; set; }
+    public string? MetadataJson { get; set; }
 }

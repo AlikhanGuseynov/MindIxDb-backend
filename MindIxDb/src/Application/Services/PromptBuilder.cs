@@ -1,4 +1,5 @@
 using System.Text;
+using MindIxDb.Application.Orchestration;
 
 public class PromptBuilder : IPromptBuilder
 {
@@ -138,5 +139,151 @@ encoding.x and encoding.y must reference dataset columns.
            {{{userQuestion}}}
            
 """;
+    }
+
+    public string BuildAgentPlanPrompt(string userQuestion, string intro, string schema, string rules, string? chatSummaryText)
+    {
+        var summaryBlock = string.IsNullOrWhiteSpace(chatSummaryText)
+            ? string.Empty
+            : $$$"""
+                 -- DIALOG CONTEXT --
+                 {{{chatSummaryText}}}
+
+                 """;
+
+        return $$$"""
+                 {{{intro}}}
+
+                 -- RULES --
+                 {{{rules}}}
+
+                 -- PROJECT SCHEMA --
+                 {{{schema}}}
+
+                 {{{summaryBlock}}}
+
+                 Return strict JSON only:
+                 {
+                   "version": "1.0",
+                   "summary": "short strategy",
+                   "steps": [
+                     {
+                       "id": "s1",
+                       "title": "short title",
+                       "type": "Retrieve|Aggregate|Analyze|Summarize|Answer",
+                       "goal": "what this step achieves",
+                       "dependsOn": []
+                     }
+                   ]
+                 }
+
+                 Constraints:
+                 - This is a high-level SPEC, not executable code.
+                 - Stay project-scoped and read-only.
+                 - Include an ending "Answer" step.
+                 - Use at most 5 steps.
+                 - No markdown fences or commentary.
+
+                 USER QUESTION:
+                 {{{userQuestion}}}
+                 """;
+    }
+
+    public string BuildSqlGenerationPrompt(
+        string userQuestion,
+        string schema,
+        AgentExecutionStep step,
+        IReadOnlyCollection<AgentStepObservation> priorObservations,
+        int defaultRowLimit)
+    {
+        var observationsJson = System.Text.Json.JsonSerializer.Serialize(priorObservations.Select(x => new
+        {
+            x.StepId,
+            x.Outcome,
+            x.Text,
+            x.ConfidenceScore
+        }));
+
+        return $$$"""
+                 You generate safe read-only SQL for an agent step.
+
+                 USER QUESTION:
+                 {{{userQuestion}}}
+
+                 STEP:
+                 {{{step.Title}}} | {{{step.Type}}}
+                 Goal: {{{step.Goal}}}
+
+                 PROJECT SCHEMA:
+                 {{{schema}}}
+
+                 PRIOR OBSERVATIONS:
+                 {{{observationsJson}}}
+
+                 Return strict JSON only:
+                 {
+                   "sql": "SELECT ...",
+                   "rowLimit": {{{defaultRowLimit}}}
+                 }
+
+                 Constraints:
+                 - SELECT or WITH only.
+                 - No DML/DDL.
+                 - Include LIMIT or rely on rowLimit.
+                 - Use only known schema elements.
+                 - No markdown fences.
+                 """;
+    }
+
+    public string BuildObservationPrompt(string userQuestion, AgentExecutionStep step, string sql, string executionResult)
+    {
+        return $$$"""
+                 You are evaluating the result of an agent step.
+
+                 USER QUESTION:
+                 {{{userQuestion}}}
+
+                 STEP:
+                 {{{step.Title}}} | {{{step.Type}}}
+                 Goal: {{{step.Goal}}}
+
+                 SQL:
+                 {{{sql}}}
+
+                 RESULT JSON:
+                 {{{executionResult}}}
+
+                 Return strict JSON only:
+                 {
+                   "outcome": "Success|Empty|Insufficient|ValidationFailed|ExecutionFailed|Rejected",
+                   "text": "short business explanation",
+                   "retryRecommended": false,
+                   "replanRecommended": false,
+                   "confidenceScore": 0.0
+                 }
+                 """;
+    }
+
+    public string BuildFinalAnswerPrompt(string userQuestion, IReadOnlyCollection<AgentStepObservation> observations)
+    {
+        var observationsJson = System.Text.Json.JsonSerializer.Serialize(observations.Select(x => new
+        {
+            x.StepId,
+            x.Outcome,
+            x.Text,
+            x.ConfidenceScore,
+            Data = TableDataCompactor.CompactForAi(x.Data)
+        }));
+
+        return $$$"""
+                 Provide a concise final answer grounded only in the validated observations below.
+                 If the observations are insufficient, explain why a reliable answer could not be produced.
+
+                 USER QUESTION:
+                 {{{userQuestion}}}
+
+                 OBSERVATIONS:
+                 {{{observationsJson}}}
+                 """;
     }
 }

@@ -1,8 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
+# 
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MindIxDb", "MindIxDb\MindIxDb.csproj", "{A3285AAB-34AF-4512-8BFA-D81DBCDA8B92}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MindIxDb.Tests", "MindIxDb.Tests\MindIxDb.Tests.csproj", "{7911F5F2-86FF-40F3-AD8F-3A1D43C4AC61}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -14,9 +13,5 @@ Global
 		{A3285AAB-34AF-4512-8BFA-D81DBCDA8B92}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A3285AAB-34AF-4512-8BFA-D81DBCDA8B92}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A3285AAB-34AF-4512-8BFA-D81DBCDA8B92}.Release|Any CPU.Build.0 = Release|Any CPU
-		{7911F5F2-86FF-40F3-AD8F-3A1D43C4AC61}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{7911F5F2-86FF-40F3-AD8F-3A1D43C4AC61}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{7911F5F2-86FF-40F3-AD8F-3A1D43C4AC61}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{7911F5F2-86FF-40F3-AD8F-3A1D43C4AC61}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

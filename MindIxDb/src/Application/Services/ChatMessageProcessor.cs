@@ -7,6 +7,7 @@ using MindIxDb.Application.Orchestration;
 using MindixDb.Domain.Entities;
 using MindIxDb.Infrastructure.Observability;
 using mindixdb.Infrastructure.DbContexts;
+using Microsoft.Extensions.Options;
 
 public class ChatMessageProcessor : IChatMessageProcessor
 {
@@ -22,6 +23,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly IPromptBuilder _promptBuilder;
     private readonly ISqlExecutor _sqlExecutor;
     private readonly LangfuseTracing _tracing;
+    private readonly IAgentOrchestrator _agentOrchestrator;
+    private readonly AgentRuntimeOptions _agentRuntimeOptions;
 
     public ChatMessageProcessor(
         AppDbContext db,
@@ -32,7 +35,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
         ISqlExecutor sqlExecutor,
         IChatSummaryService chatSummaryService,
         IEnumerable<IActionHandler> handlers,
-        LangfuseTracing tracing)
+        LangfuseTracing tracing,
+        IAgentOrchestrator agentOrchestrator,
+        IOptions<AgentRuntimeOptions> agentRuntimeOptions)
     {
         _db = db;
         _hub = hub;
@@ -44,6 +49,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _chatSummaryService = chatSummaryService;
         _handlers = handlers;
         _tracing = tracing;
+        _agentOrchestrator = agentOrchestrator;
+        _agentRuntimeOptions = agentRuntimeOptions.Value;
     }
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
@@ -107,9 +114,18 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         try
         {
-            var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
             var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
             await AddChatContextTagsAsync(projectId, databaseId);
+
+            if (_agentRuntimeOptions.UseAgent)
+            {
+                await GenerateAgentReplyAsync(userMessage, botMessage, projectId, databaseId);
+                await _db.SaveChangesAsync();
+                await UpdateMessage(botMessage);
+                return botMessage;
+            }
+
+            var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
 
             var intro = _promptBuilder.BuildIntro();
             var schema = await _promptBuilder.BuildSchemaDescription(projectId, databaseId, userMessage.SenderId);
@@ -262,6 +278,26 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _db.SaveChangesAsync();
         await UpdateMessage(botMessage);
         return botMessage;
+    }
+
+    private async Task GenerateAgentReplyAsync(Message userMessage, Message botMessage, long projectId, long databaseId)
+    {
+        var context = new AgentExecutionContext
+        {
+            ChatId = botMessage.ChatId,
+            MessageId = botMessage.Id,
+            ProjectId = projectId,
+            DatabaseId = databaseId,
+            UserId = userMessage.SenderId,
+            UserInput = userMessage.Question ?? string.Empty,
+            DefaultRowLimit = _config.GetValue("Chat:DefaultRowLimit", 200)
+        };
+
+        var outcome = await _agentOrchestrator.RunAsync(context, CancellationToken.None);
+        botMessage.AiAnswer = context.PlanHistory.Count == 0 ? null : JsonSerializer.Serialize(context.PlanHistory);
+        botMessage.Answer = outcome.FinalAnswer;
+        botMessage.Status = outcome.Success ? MessageStatus.Success : MessageStatus.Failed;
+        botMessage.ErrorMessage = outcome.ErrorMessage;
     }
 
     private static string ExtractAnswerText(JsonElement args)
@@ -511,7 +547,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
             Order = part.Order,
             Type = part.Type,
             PayloadJson = part.PayloadJson,
-            CreatedAt = part.CreatedAt
+            CreatedAt = part.CreatedAt,
+            MetadataJson = ExtractPartMetadata(part.PayloadJson)
         };
 
         await _hub.Clients.Group("chat_" + chatId)
@@ -611,7 +648,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
                     Order = p.Order,
                     Type = p.Type,
                     PayloadJson = p.PayloadJson,
-                    CreatedAt = p.CreatedAt
+                    CreatedAt = p.CreatedAt,
+                    MetadataJson = ExtractPartMetadata(p.PayloadJson)
                 })
                 .ToList()
         };
@@ -652,5 +690,27 @@ public class ChatMessageProcessor : IChatMessageProcessor
             throw new Exception("У чата не указана база данных");
 
         return (chat.ProjectId, chat.DatabaseId.Value);
+    }
+
+    private static string? ExtractPartMetadata(string payloadJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var metadata = new Dictionary<string, object?>();
+            if (root.TryGetProperty("stepId", out var stepIdEl))
+                metadata["stepId"] = stepIdEl.GetString();
+            if (root.TryGetProperty("title", out var titleEl))
+                metadata["title"] = titleEl.GetString();
+            return metadata.Count == 0 ? null : JsonSerializer.Serialize(metadata);
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

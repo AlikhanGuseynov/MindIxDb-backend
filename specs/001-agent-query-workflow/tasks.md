@@ -25,10 +25,10 @@ business rules and integration coverage for critical workflows are expected by t
 
 **Purpose**: Add configuration and scaffold the agent runtime entry points without changing behavior yet
 
-- [ ] T001 Add `AgentRuntime` feature-flag and loop settings in `MindIxDb/appsettings.json`
-- [ ] T002 [P] Create agent runtime option binding in `MindIxDb/src/Application/DTOs/Agent/AgentRuntimeOptions.cs`
-- [ ] T003 [P] Create agent runtime interface definitions in `MindIxDb/src/Application/Interfaces/IAgentOrchestrator.cs`, `MindIxDb/src/Application/Interfaces/IAgentPlanner.cs`, `MindIxDb/src/Application/Interfaces/IAgentObserver.cs`, `MindIxDb/src/Application/Interfaces/ISqlGenerationTool.cs`, `MindIxDb/src/Application/Interfaces/ISqlExecutionTool.cs`, and `MindIxDb/src/Application/Interfaces/IResultInterpreter.cs`
-- [ ] T004 [P] Create runtime model types in `MindIxDb/src/Application/Orchestration/AgentExecutionModels.cs`
+- [X] T001 Add `AgentRuntime` feature-flag and loop settings in `MindIxDb/appsettings.json`
+- [X] T002 [P] Create agent runtime option binding in `MindIxDb/src/Application/DTOs/Agent/AgentRuntimeOptions.cs`
+- [X] T003 [P] Create agent runtime interface definitions in `MindIxDb/src/Application/Interfaces/IAgentOrchestrator.cs`, `MindIxDb/src/Application/Interfaces/IAgentPlanner.cs`, `MindIxDb/src/Application/Interfaces/IAgentObserver.cs`, `MindIxDb/src/Application/Interfaces/ISqlGenerationTool.cs`, `MindIxDb/src/Application/Interfaces/ISqlExecutionTool.cs`, and `MindIxDb/src/Application/Interfaces/IResultInterpreter.cs`
+- [X] T004 [P] Create runtime model types in `MindIxDb/src/Application/Orchestration/AgentExecutionModels.cs`
 
 ---
 
@@ -38,14 +38,14 @@ business rules and integration coverage for critical workflows are expected by t
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T005 Register agent runtime services and options in `MindIxDb/src/Api/Extensions/ServiceCollectionExtensions.cs`
-- [ ] T006 Implement planner prompt composition and plan parsing in `MindIxDb/src/Application/Services/AgentPlanner.cs` and update shared prompt helpers in `MindIxDb/src/Application/Services/PromptBuilder.cs`
-- [ ] T007 [P] Implement SQL generation and SQL execution tool wrappers in `MindIxDb/src/Application/Services/SqlGenerationTool.cs` and `MindIxDb/src/Application/Services/SqlExecutionTool.cs`
-- [ ] T008 [P] Implement result interpretation service in `MindIxDb/src/Application/Services/ResultInterpreter.cs`
-- [ ] T009 Implement observer decisions and bounded loop policy in `MindIxDb/src/Application/Services/AgentObserver.cs`
-- [ ] T010 Implement shared message-step and message-part trace helpers for agent runs in `MindIxDb/src/Application/Services/AgentTraceWriter.cs`
-- [ ] T011 Update `MindIxDb/src/Domain/Entities/MessageStep.cs` and `MindIxDb/src/Application/DTOs/Message/MessageStepDto.cs` to carry minimal agent metadata without breaking current clients
-- [ ] T012 Add foundational unit coverage for planner parsing, observer decisions, and tool validation in `MindIxDb.Tests/AgentPlannerTests.cs`, `MindIxDb.Tests/AgentObserverTests.cs`, and `MindIxDb.Tests/SqlToolTests.cs`
+- [X] T005 Register agent runtime services and options in `MindIxDb/src/Api/Extensions/ServiceCollectionExtensions.cs`
+- [X] T006 Implement planner prompt composition and plan parsing in `MindIxDb/src/Application/Services/AgentPlanner.cs` and update shared prompt helpers in `MindIxDb/src/Application/Services/PromptBuilder.cs`
+- [X] T007 [P] Implement SQL generation and SQL execution tool wrappers in `MindIxDb/src/Application/Services/SqlGenerationTool.cs` and `MindIxDb/src/Application/Services/SqlExecutionTool.cs`
+- [X] T008 [P] Implement result interpretation service in `MindIxDb/src/Application/Services/ResultInterpreter.cs`
+- [X] T009 Implement observer decisions and bounded loop policy in `MindIxDb/src/Application/Services/AgentObserver.cs`
+- [X] T010 Implement shared message-step and message-part trace helpers for agent runs in `MindIxDb/src/Application/Services/AgentTraceWriter.cs`
+- [X] T011 Update `MindIxDb/src/Domain/Entities/MessageStep.cs` and `MindIxDb/src/Application/DTOs/Message/MessageStepDto.cs` to carry minimal agent metadata without breaking current clients
+- [X] T012 Add foundational unit coverage for planner parsing, observer decisions, and tool validation in `MindIxDb.Tests/AgentPlannerTests.cs`, `MindIxDb.Tests/AgentObserverTests.cs`, and `MindIxDb.Tests/SqlToolTests.cs`
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
 
@@ -59,16 +59,16 @@ business rules and integration coverage for critical workflows are expected by t
 
 ### Tests for User Story 1
 
-- [ ] T013 [P] [US1] Add orchestrator unit tests for single-run plan/execute/output behavior in `MindIxDb.Tests/AgentOrchestratorTests.cs`
-- [ ] T014 [P] [US1] Add integration coverage for agent-enabled happy-path chat processing in `MindIxDb.Tests/IntegrationTests.cs`
+- [X] T013 [P] [US1] Add orchestrator unit tests for single-run plan/execute/output behavior in `MindIxDb.Tests/AgentOrchestratorTests.cs`
+- [X] T014 [P] [US1] Add integration coverage for agent-enabled happy-path chat processing in `MindIxDb.Tests/IntegrationTests.cs`
 
 ### Implementation for User Story 1
 
-- [ ] T015 [P] [US1] Implement the bounded agent loop and stop conditions in `MindIxDb/src/Application/Services/AgentOrchestrator.cs`
-- [ ] T016 [US1] Refactor `MindIxDb/src/Application/Services/ChatMessageProcessor.cs` to delegate to `IAgentOrchestrator` when `AgentRuntime:UseAgent` is enabled and keep the legacy path intact
-- [ ] T017 [US1] Persist high-level plan snapshots and execution attempts through `MindIxDb/src/Application/Services/AgentTraceWriter.cs` and `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
-- [ ] T018 [US1] Map agent execution results back into existing `MessagePart` and `TableResult` artifacts in `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
-- [ ] T019 [US1] Preserve tenant and project/database scoping across the agent context in `MindIxDb/src/Application/Services/AgentOrchestrator.cs` and `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
+- [X] T015 [P] [US1] Implement the bounded agent loop and stop conditions in `MindIxDb/src/Application/Services/AgentOrchestrator.cs`
+- [X] T016 [US1] Refactor `MindIxDb/src/Application/Services/ChatMessageProcessor.cs` to delegate to `IAgentOrchestrator` when `AgentRuntime:UseAgent` is enabled and keep the legacy path intact
+- [X] T017 [US1] Persist high-level plan snapshots and execution attempts through `MindIxDb/src/Application/Services/AgentTraceWriter.cs` and `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
+- [X] T018 [US1] Map agent execution results back into existing `MessagePart` and `TableResult` artifacts in `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
+- [X] T019 [US1] Preserve tenant and project/database scoping across the agent context in `MindIxDb/src/Application/Services/AgentOrchestrator.cs` and `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -82,15 +82,15 @@ business rules and integration coverage for critical workflows are expected by t
 
 ### Tests for User Story 2
 
-- [ ] T020 [P] [US2] Add unit tests for retry, replan, and failure-threshold decisions in `MindIxDb.Tests/AgentObserverTests.cs`
-- [ ] T021 [P] [US2] Add integration coverage for recoverable and terminal failure runs in `MindIxDb.Tests/IntegrationTests.cs`
+- [X] T020 [P] [US2] Add unit tests for retry, replan, and failure-threshold decisions in `MindIxDb.Tests/AgentObserverTests.cs`
+- [X] T021 [P] [US2] Add integration coverage for recoverable and terminal failure runs in `MindIxDb.Tests/IntegrationTests.cs`
 
 ### Implementation for User Story 2
 
-- [ ] T022 [P] [US2] Extend `MindIxDb/src/Application/Services/AgentPlanner.cs` to refine plans from prior observations and failed attempts
-- [ ] T023 [US2] Extend `MindIxDb/src/Application/Services/AgentOrchestrator.cs` to loop through retry/replan states using `AgentRunState`
-- [ ] T024 [US2] Capture validation failures, execution failures, empty results, and terminal inability-to-answer outcomes in `MindIxDb/src/Application/Services/AgentTraceWriter.cs` and `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
-- [ ] T025 [US2] Ensure SQL safety and allowed-action enforcement remain active during retries in `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/SqlExecutionTool.cs`, and `MindIxDb/src/Shared/Utils/SqlGuard.cs`
+- [X] T022 [P] [US2] Extend `MindIxDb/src/Application/Services/AgentPlanner.cs` to refine plans from prior observations and failed attempts
+- [X] T023 [US2] Extend `MindIxDb/src/Application/Services/AgentOrchestrator.cs` to loop through retry/replan states using `AgentRunState`
+- [X] T024 [US2] Capture validation failures, execution failures, empty results, and terminal inability-to-answer outcomes in `MindIxDb/src/Application/Services/AgentTraceWriter.cs` and `MindIxDb/src/Application/Services/ChatMessageProcessor.cs`
+- [X] T025 [US2] Ensure SQL safety and allowed-action enforcement remain active during retries in `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/SqlExecutionTool.cs`, and `MindIxDb/src/Shared/Utils/SqlGuard.cs`
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently
 
@@ -104,14 +104,14 @@ business rules and integration coverage for critical workflows are expected by t
 
 ### Tests for User Story 3
 
-- [ ] T026 [P] [US3] Add unit tests for trace serialization and message-step metadata mapping in `MindIxDb.Tests/AgentTraceWriterTests.cs`
-- [ ] T027 [P] [US3] Add integration coverage for inspectable trace output and SignalR-compatible step events in `MindIxDb.Tests/IntegrationTests.cs`
+- [X] T026 [P] [US3] Add unit tests for trace serialization and message-step metadata mapping in `MindIxDb.Tests/AgentTraceWriterTests.cs`
+- [X] T027 [P] [US3] Add integration coverage for inspectable trace output and SignalR-compatible step events in `MindIxDb.Tests/IntegrationTests.cs`
 
 ### Implementation for User Story 3
 
-- [ ] T028 [P] [US3] Persist plan revisions, observation payloads, and stop reasons in `MindIxDb/src/Application/Services/AgentTraceWriter.cs` and `MindIxDb/src/Domain/Entities/MessageStep.cs`
-- [ ] T029 [US3] Extend `MindIxDb/src/Application/Services/ChatMessageProcessor.cs` and `MindIxDb/src/Application/DTOs/Message/MessagePartResDto.cs` to emit minimal non-breaking trace metadata in existing payloads
-- [ ] T030 [US3] Add structured logging and tracing tags for agent plan, iteration, and outcome details in `MindIxDb/src/Application/Services/AgentOrchestrator.cs` and `MindIxDb/src/Infrastructure/Observability/LangfuseTracing.cs`
+- [X] T028 [P] [US3] Persist plan revisions, observation payloads, and stop reasons in `MindIxDb/src/Application/Services/AgentTraceWriter.cs` and `MindIxDb/src/Domain/Entities/MessageStep.cs`
+- [X] T029 [US3] Extend `MindIxDb/src/Application/Services/ChatMessageProcessor.cs` and `MindIxDb/src/Application/DTOs/Message/MessagePartResDto.cs` to emit minimal non-breaking trace metadata in existing payloads
+- [X] T030 [US3] Add structured logging and tracing tags for agent plan, iteration, and outcome details in `MindIxDb/src/Application/Services/AgentOrchestrator.cs` and `MindIxDb/src/Infrastructure/Observability/LangfuseTracing.cs`
 
 **Checkpoint**: All user stories should now be independently functional
 

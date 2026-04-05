@@ -1,4 +1,4 @@
-# MindIxDb Agents
+﻿# MindIxDb Agents
 
 ## Purpose
 - Explain how the MindIxDb chat agent orchestrates LLM calls and data tools.

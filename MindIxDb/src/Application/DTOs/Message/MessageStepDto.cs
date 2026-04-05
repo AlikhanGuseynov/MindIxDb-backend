@@ -11,7 +11,8 @@ public record MessageStepDto(
     string Status,
     DateTime StartedAt,
     DateTime? FinishedAt,
-    string? Error
+    string? Error,
+    string? MetadataJson
 );
 
 public static class MessageStepExtensions
@@ -27,7 +28,8 @@ public static class MessageStepExtensions
             step.Status,
             step.StartedAt,
             step.FinishedAt,
-            step.Error
+            step.Error,
+            step.MetadataJson
         );
     }
 }

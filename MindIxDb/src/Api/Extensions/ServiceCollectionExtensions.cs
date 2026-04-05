@@ -66,6 +66,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiProviderFactory, AiProviderFactory>();
         services.AddScoped<IPromptBuilder, PromptBuilder>();
         services.AddScoped<IChatSummaryService, ChatSummaryService>();
+        services.AddOptions<AgentRuntimeOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+            {
+                configuration.GetSection("AgentRuntime").Bind(options);
+            });
 
         services.AddTransient<ISqlExecutor, SqlExecutor>();
         services.AddScoped<PostgresExecutor>();
@@ -80,6 +85,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IActionHandler, SummarizeHandler>();
         services.AddScoped<IActionHandler, AnswerHandler>();
         services.AddScoped<IActionHandler, BuildChartHandler>();
+        services.AddScoped<IAgentPlanner, AgentPlanner>();
+        services.AddScoped<ISqlGenerationTool, SqlGenerationTool>();
+        services.AddScoped<ISqlExecutionTool, SqlExecutionTool>();
+        services.AddScoped<IResultInterpreter, ResultInterpreter>();
+        services.AddScoped<IAgentObserver, AgentObserver>();
+        services.AddScoped<AgentTraceWriter>();
+        services.AddScoped<IAgentOrchestrator, AgentOrchestrator>();
 
         services.AddOptions<ResendOptions>()
             .Configure<IConfiguration>((options, configuration) =>
