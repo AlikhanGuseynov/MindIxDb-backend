@@ -154,7 +154,7 @@ public sealed class AgentTraceWriter
             MessageId = part.MessageId,
             Order = part.Order,
             Type = part.Type,
-            PayloadJson = part.PayloadJson,
+            PayloadJson = ParseJsonElement(part.PayloadJson),
             CreatedAt = part.CreatedAt,
             MetadataJson = ExtractPartMetadata(part.PayloadJson)
         };
@@ -229,7 +229,13 @@ public sealed class AgentTraceWriter
         });
     }
 
-    private static string? ExtractPartMetadata(string payloadJson)
+    private static JsonElement ParseJsonElement(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    private static JsonElement? ExtractPartMetadata(string payloadJson)
     {
         try
         {
@@ -243,7 +249,11 @@ public sealed class AgentTraceWriter
                 metadata["stepId"] = stepIdEl.GetString();
             if (root.TryGetProperty("title", out var titleEl))
                 metadata["title"] = titleEl.GetString();
-            return metadata.Count == 0 ? null : JsonSerializer.Serialize(metadata);
+            if (metadata.Count == 0)
+                return null;
+
+            using var metadataDoc = JsonDocument.Parse(JsonSerializer.Serialize(metadata));
+            return metadataDoc.RootElement.Clone();
         }
         catch
         {

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MindixDb.Application.DTOs;
 using MindixDb.Application.DTOs.Common;
@@ -65,8 +66,9 @@ public class MessageService : IMessageService
                         MessageId = p.MessageId,
                         Order = p.Order,
                         Type = p.Type, // string/enum — как у тебя в DTO
-                        PayloadJson = p.PayloadJson,
-                        CreatedAt = p.CreatedAt
+                        PayloadJson = ParseJsonElement(p.PayloadJson),
+                        CreatedAt = p.CreatedAt,
+                        MetadataJson = ExtractPartMetadata(p.PayloadJson)
                     })
                     .ToList()
             })
@@ -119,5 +121,34 @@ public class MessageService : IMessageService
             Answer = message.Answer,
             CreatedAt = message.CreatedAt
         };
+    }
+
+    private static JsonElement ParseJsonElement(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    private static JsonElement? ExtractPartMetadata(string payloadJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("stepId", out var stepId))
+            {
+                return null;
+            }
+
+            return JsonSerializer.SerializeToElement(new
+            {
+                stepId = stepId.ValueKind == JsonValueKind.String ? stepId.GetString() : stepId.ToString()
+            });
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }
