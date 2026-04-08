@@ -13,5 +13,6 @@ public class MessageResDto
     public DateTime CreatedAt { get; set; }
     public MessageStatus Status { get; set; }
     public string? ErrorMessage { get; set; }
+    public List<ChatMessageStepDto> Steps { get; set; } = new();
     public List<MessagePartResDto> Parts { get; set; } = new();
 }

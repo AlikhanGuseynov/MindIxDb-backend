@@ -119,17 +119,18 @@ encoding.x and encoding.y must reference dataset columns.
         {
           "version": "1.0",
                     "steps": [
-            { "id": "s1", "type": "ExecuteSql", "args": { "sql": "SELECT ...", "rowLimit": 200 } },
-            { "id": "s2", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "line", "encoding": { "x": "date", "y": ["value"] } } },
-            { "id": "s3", "type": "Explain", "args": { "sourceStepId": "s1" } },
-            { "id": "s4", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } },
-            { "id": "s5", "type": "Answer", "args": { "question": "..." } }
+            { "id": "s1", "title": "Получение исходных данных", "description": "Запрос нужных строк из базы", "type": "ExecuteSql", "args": { "sql": "SELECT ...", "rowLimit": 200 } },
+            { "id": "s2", "title": "Построение графика", "description": "Подготовка визуализации по данным шага s1", "type": "BuildChart", "args": { "sourceStepId": "s1", "chartType": "line", "encoding": { "x": "date", "y": ["value"] } } },
+            { "id": "s3", "title": "Пояснение результата", "description": "Краткое объяснение результата SQL", "type": "Explain", "args": { "sourceStepId": "s1" } },
+            { "id": "s4", "title": "Подготовка итогового вывода", "description": "Сведение результатов нескольких шагов", "type": "Summarize", "args": { "use": ["s1", "s2", "s3"] } },
+            { "id": "s5", "title": "Формирование ответа", "description": "Подготовка финального текста для пользователя", "type": "Answer", "args": { "question": "..." } }
           ]
         }
 
            ТРЕБОВАНИЯ:
            - Только SELECT, никаких DML/DDL.
            - Всегда добавляй LIMIT.
+           - Для каждого шага добавляй короткий понятный title и description для UI.
            - Если не хватает данных, предложи самый безопасный запрос‑заготовку.
            - Ответь СТРОГИМ JSON.
            - Важно верннуть строго корректный JSON без Markdown-разметки (не используй ```json или другие блоки кода). Все строки должны быть в двойных кавычках, спецсимволы должны быть экранированы, особенно переводы строк внутри SQL.
@@ -170,9 +171,10 @@ encoding.x and encoding.y must reference dataset columns.
                      {
                        "id": "s1",
                        "title": "short title",
-                       "type": "Retrieve|Aggregate|Analyze|Summarize|Answer",
+                       "type": "Retrieve|Aggregate|Analyze|BuildChart|Summarize|Answer",
                        "goal": "what this step achieves",
-                       "dependsOn": []
+                       "dependsOn": [],
+                       "args": {}
                      }
                    ]
                  }
@@ -180,6 +182,9 @@ encoding.x and encoding.y must reference dataset columns.
                  Constraints:
                  - This is a high-level SPEC, not executable code.
                  - Stay project-scoped and read-only.
+                 - Use "BuildChart" when the user explicitly asks for a chart/graph/visualization.
+                 - A "BuildChart" step must depend on a prior data-retrieval step and include args like:
+                   { "sourceStepId": "s1", "chartType": "line|bar|pie|area", "encoding": { "x": "column", "y": ["metric"], "series": "optional_column" } }
                  - Include an ending "Answer" step.
                  - Use at most 5 steps.
                  - No markdown fences or commentary.

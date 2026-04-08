@@ -2,7 +2,13 @@ using System.Text.Json;
 
 namespace MindIxDb.Application.Orchestration;
 
-public record Step(string Id, string Type, JsonElement Args);
+public record Step(
+    string Id,
+    string Type,
+    JsonElement Args,
+    int Order = 0,
+    string? Title = null,
+    string? Description = null);
 
 public record StepResult(string StepId, string Type, string? Text = null, object? Data = null);
 

@@ -83,6 +83,7 @@ public sealed class AgentPlanner : IAgentPlanner
                     var dependsOn = stepEl.TryGetProperty("dependsOn", out var dependsOnEl) && dependsOnEl.ValueKind == JsonValueKind.Array
                         ? dependsOnEl.EnumerateArray().Select(x => x.GetString()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList()
                         : new List<string>();
+                    var args = stepEl.TryGetProperty("args", out var argsEl) ? argsEl.Clone() : (JsonElement?)null;
 
                     steps.Add(new AgentExecutionStep
                     {
@@ -91,6 +92,7 @@ public sealed class AgentPlanner : IAgentPlanner
                         Type = stepType,
                         Goal = goal,
                         DependsOn = dependsOn,
+                        Args = args,
                         ToolKind = MapToolKind(stepType)
                     });
                 }
@@ -173,6 +175,7 @@ public sealed class AgentPlanner : IAgentPlanner
             "retrieve" => "SqlExecution",
             "aggregate" => "SqlExecution",
             "analyze" => "SqlExecution",
+            "buildchart" => "Chart",
             "summarize" => "DirectAnswer",
             "answer" => "DirectAnswer",
             _ => "SqlExecution"

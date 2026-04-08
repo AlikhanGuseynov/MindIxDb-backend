@@ -5,6 +5,7 @@ using MindIxDb.Infrastructure.Observability;
 
 public sealed class AgentOrchestrator : IAgentOrchestrator
 {
+    private readonly IEnumerable<IActionHandler> _handlers;
     private readonly IAgentPlanner _planner;
     private readonly ISqlGenerationTool _sqlGenerationTool;
     private readonly ISqlExecutionTool _sqlExecutionTool;
@@ -15,6 +16,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
     private readonly LangfuseTracing _tracing;
 
     public AgentOrchestrator(
+        IEnumerable<IActionHandler> handlers,
         IAgentPlanner planner,
         ISqlGenerationTool sqlGenerationTool,
         ISqlExecutionTool sqlExecutionTool,
@@ -24,6 +26,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         IOptions<AgentRuntimeOptions> options,
         LangfuseTracing tracing)
     {
+        _handlers = handlers;
         _planner = planner;
         _sqlGenerationTool = sqlGenerationTool;
         _sqlExecutionTool = sqlExecutionTool;
@@ -99,6 +102,42 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
             try
             {
+                if (string.Equals(step.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+                {
+                    var persistedChartStep = await _traceWriter.StartStepAsync(context, step, "BuildChart", new
+                    {
+                        step.Title,
+                        step.Goal,
+                        args = step.Args,
+                        attempt = step.AttemptCount
+                    }, ct);
+
+                    var chartResult = await BuildChartAsync(context, step, ct);
+                    var chartObservation = new AgentStepObservation
+                    {
+                        StepId = step.Id,
+                        Outcome = "Success",
+                        Text = chartResult.Text,
+                        Data = chartResult.Data,
+                        ConfidenceScore = 1.0
+                    };
+
+                    context.Results[step.Id] = chartObservation;
+                    step.LastObservationId = chartObservation.ObservationId;
+
+                    await _traceWriter.AddChartPartAsync(context, step.Id, $"Chart ({step.Id})", chartResult.Data!, ct);
+                    if (!string.IsNullOrWhiteSpace(chartResult.Text))
+                        await _traceWriter.AddTextPartAsync(context, step.Id, chartResult.Text!, ct);
+
+                    await _traceWriter.CompleteStepAsync(context, persistedChartStep, "Success", new
+                    {
+                        result = chartResult
+                    }, null, ct);
+
+                    step.Status = "Completed";
+                    continue;
+                }
+
                 var request = await _sqlGenerationTool.GenerateAsync(context, step, ct);
                 var persistedStep = await _traceWriter.StartStepAsync(context, step, "ExecuteSql", new
                 {
@@ -194,5 +233,38 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             !string.Equals(step.Status, "Completed", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(step.Status, "Skipped", StringComparison.OrdinalIgnoreCase) &&
             step.DependsOn.All(id => context.Results.ContainsKey(id)));
+    }
+
+    private async Task<StepResult> BuildChartAsync(AgentExecutionContext context, AgentExecutionStep step, CancellationToken ct)
+    {
+        var chartHandler = _handlers.FirstOrDefault(x => string.Equals(x.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+                           ?? throw new InvalidOperationException("No handler for type BuildChart");
+
+        var args = step.Args ?? throw new InvalidOperationException($"BuildChart step '{step.Id}' is missing args.");
+        var orchestrationContext = new OrchestrationContext
+        {
+            ProjectId = context.ProjectId,
+            DatabaseId = context.DatabaseId,
+            UserId = context.UserId,
+            DefaultRowLimit = context.DefaultRowLimit
+        };
+
+        foreach (var result in context.Results)
+        {
+            orchestrationContext.Results[result.Key] = new StepResult(
+                result.Value.StepId,
+                Type: "ExecuteSql",
+                Text: result.Value.Text,
+                Data: result.Value.Data);
+        }
+
+        var legacyStep = new Step(
+            step.Id,
+            "BuildChart",
+            args,
+            Title: step.Title,
+            Description: step.Goal);
+
+        return await chartHandler.HandleAsync(legacyStep, orchestrationContext, ct);
     }
 }

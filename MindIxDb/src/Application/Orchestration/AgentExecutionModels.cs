@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace MindIxDb.Application.Orchestration;
 
 public sealed class AgentExecutionContext
@@ -36,6 +38,7 @@ public sealed class AgentExecutionStep
     public string Type { get; init; } = string.Empty;
     public string Goal { get; init; } = string.Empty;
     public List<string> DependsOn { get; init; } = new();
+    public JsonElement? Args { get; init; }
     public string Status { get; set; } = "Pending";
     public int AttemptCount { get; set; }
     public string ToolKind { get; init; } = "SqlExecution";
