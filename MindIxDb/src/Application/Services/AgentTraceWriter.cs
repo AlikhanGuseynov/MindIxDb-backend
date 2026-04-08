@@ -48,6 +48,8 @@ public sealed class AgentTraceWriter
 
         _db.MessageSteps.Add(step);
         await _db.SaveChangesAsync(ct);
+
+        await SyncPlannedStepsAsync(context, plan, ct);
     }
 
     public async Task<MessageStep> StartStepAsync(
@@ -57,20 +59,33 @@ public sealed class AgentTraceWriter
         object args,
         CancellationToken ct)
     {
-        var persisted = new MessageStep
-        {
-            Id = Guid.NewGuid(),
-            MessageId = context.MessageId,
-            StepId = step.Id,
-            Type = type,
-            ArgsJson = JsonSerializer.Serialize(args),
-            Status = "Running",
-            StartedAt = DateTime.UtcNow
-        };
+        var persisted = await _db.MessageSteps
+            .FirstOrDefaultAsync(x => x.MessageId == context.MessageId && x.StepId == step.Id, ct)
+            ?? new MessageStep
+            {
+                Id = Guid.NewGuid(),
+                MessageId = context.MessageId,
+                StepId = step.Id
+            };
 
-        _db.MessageSteps.Add(persisted);
+        persisted.Type = type;
+        persisted.ArgsJson = ChatMessageStepExtensions.BuildArgsJsonWithMetadata(
+            args,
+            ResolveStepOrder(context, step.Id),
+            step.Title,
+            step.Goal);
+        persisted.Status = "Running";
+        persisted.StartedAt = DateTime.UtcNow;
+        persisted.FinishedAt = null;
+        persisted.Error = null;
+
+        if (_db.Entry(persisted).State == EntityState.Detached)
+            _db.MessageSteps.Add(persisted);
+
         await _db.SaveChangesAsync(ct);
         await _hub.Clients.Group("chat_" + context.ChatId).SendAsync("stepStarted", persisted.ToDto(), ct);
+        await _hub.Clients.Group("chat_" + context.ChatId)
+            .SendAsync("stepUpdated", persisted.ToChatStepUpdateDto(context.MessageId, ResolveStepOrder(context, step.Id)), ct);
         return persisted;
     }
 
@@ -90,13 +105,9 @@ public sealed class AgentTraceWriter
         _db.MessageSteps.Update(step);
         await _db.SaveChangesAsync(ct);
 
-        await _hub.Clients.Group("chat_" + context.ChatId).SendAsync("stepCompleted", new
-        {
-            messageId = context.MessageId,
-            stepId = step.StepId,
-            type = step.Type,
-            status
-        }, ct);
+        var stepUpdate = step.ToChatStepUpdateDto(context.MessageId, ResolveStepOrder(context, step.StepId));
+        await _hub.Clients.Group("chat_" + context.ChatId).SendAsync("stepCompleted", stepUpdate, ct);
+        await _hub.Clients.Group("chat_" + context.ChatId).SendAsync("stepUpdated", stepUpdate, ct);
     }
 
     public Task AddTextPartAsync(AgentExecutionContext context, string stepId, string text, CancellationToken ct)
@@ -259,5 +270,71 @@ public sealed class AgentTraceWriter
         {
             return null;
         }
+    }
+
+    private async Task SyncPlannedStepsAsync(AgentExecutionContext context, AgentExecutionPlan plan, CancellationToken ct)
+    {
+        var existing = await _db.MessageSteps
+            .Where(x => x.MessageId == context.MessageId)
+            .ToDictionaryAsync(x => x.StepId, ct);
+
+        foreach (var planStep in plan.Steps.Select((step, index) => new { Step = step, Order = index + 1 }))
+        {
+            if (!existing.TryGetValue(planStep.Step.Id, out var persisted))
+            {
+                persisted = new MessageStep
+                {
+                    Id = Guid.NewGuid(),
+                    MessageId = context.MessageId,
+                    StepId = planStep.Step.Id,
+                    StartedAt = DateTime.UtcNow
+                };
+                _db.MessageSteps.Add(persisted);
+            }
+
+            persisted.Type = planStep.Step.Type;
+            persisted.ArgsJson = ChatMessageStepExtensions.BuildArgsJsonWithMetadata(
+                new
+                {
+                    goal = planStep.Step.Goal,
+                    dependsOn = planStep.Step.DependsOn,
+                    toolKind = planStep.Step.ToolKind
+                },
+                planStep.Order,
+                planStep.Step.Title,
+                planStep.Step.Goal);
+
+            if (string.Equals(persisted.Status, "Success", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(persisted.Status, "Failed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(persisted.Status, "Running", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            persisted.Status = "Pending";
+            persisted.FinishedAt = null;
+            persisted.Error = null;
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        foreach (var step in await _db.MessageSteps
+                     .Where(x => x.MessageId == context.MessageId && x.Type != "Plan")
+                     .OrderBy(x => x.StartedAt)
+                     .ThenBy(x => x.Id)
+                     .ToListAsync(ct))
+        {
+            await _hub.Clients.Group("chat_" + context.ChatId)
+                .SendAsync("stepUpdated", step.ToChatStepUpdateDto(context.MessageId), ct);
+        }
+    }
+
+    private static int ResolveStepOrder(AgentExecutionContext context, string stepId)
+    {
+        var match = context.Plan?.Steps
+            .Select((step, index) => new { step.Id, Order = index + 1 })
+            .FirstOrDefault(x => string.Equals(x.Id, stepId, StringComparison.OrdinalIgnoreCase));
+
+        return match?.Order ?? 0;
     }
 }

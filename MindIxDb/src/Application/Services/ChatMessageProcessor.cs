@@ -160,12 +160,17 @@ public class ChatMessageProcessor : IChatMessageProcessor
             };
 
             var steps = stepsEl.EnumerateArray()
-                .Select(e => new Step(
+                .Select((e, index) => new Step(
                     e.GetProperty("id").GetString()!,
                     e.GetProperty("type").GetString()!,
-                    e.GetProperty("args")
+                    e.GetProperty("args"),
+                    index + 1,
+                    e.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : BuildLegacyStepTitle(e, index + 1),
+                    e.TryGetProperty("description", out var descriptionEl) ? descriptionEl.GetString() : BuildLegacyStepDescription(e)
                 ))
                 .ToList();
+
+            await SyncPlannedStepsAsync(botMessage.ChatId, botMessage.Id, steps);
 
             foreach (var step in steps)
             {
@@ -200,15 +205,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         databaseId
                     );
 
-                    await _hub.Clients.Group("chat_" + botMessage.ChatId)
-                        .SendAsync("stepCompleted", new
-                        {
-                            messageId = botMessage.Id,
-                            stepId = step.Id,
-                            type = step.Type,
-                            status = "Success"
-                        });
-
                     continue;
                 }
 
@@ -235,14 +231,6 @@ public class ChatMessageProcessor : IChatMessageProcessor
                         databaseId
                     );
 
-                    await _hub.Clients.Group("chat_" + botMessage.ChatId)
-                        .SendAsync("stepCompleted", new
-                        {
-                            messageId = botMessage.Id,
-                            stepId = step.Id,
-                            type = step.Type,
-                            status = "Success"
-                        });
                 }
                 catch (Exception ex)
                 {
@@ -566,22 +554,35 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     private async Task<MessageStep> PersistStepStartAsync(long chatId, Guid messageId, Step step, DateTime startedAt)
     {
-        var ms = new MessageStep
-        {
-            Id = Guid.NewGuid(),
-            MessageId = messageId,
-            StepId = step.Id,
-            Type = step.Type,
-            ArgsJson = step.Args.GetRawText(),
-            Status = "Running",
-            StartedAt = startedAt
-        };
+        var ms = await _db.MessageSteps
+            .FirstOrDefaultAsync(x => x.MessageId == messageId && x.StepId == step.Id)
+            ?? new MessageStep
+            {
+                Id = Guid.NewGuid(),
+                MessageId = messageId,
+                StepId = step.Id
+            };
 
-        _db.MessageSteps.Add(ms);
+        ms.Type = step.Type;
+        ms.ArgsJson = ChatMessageStepExtensions.BuildArgsJsonWithMetadata(
+            step.Args,
+            step.Order,
+            step.Title ?? BuildLegacyStepTitle(step.Type, step.Order),
+            step.Description);
+        ms.Status = "Running";
+        ms.StartedAt = startedAt;
+        ms.FinishedAt = null;
+        ms.Error = null;
+
+        if (_db.Entry(ms).State == EntityState.Detached)
+            _db.MessageSteps.Add(ms);
+
         await _db.SaveChangesAsync();
 
         await _hub.Clients.Group("chat_" + chatId)
             .SendAsync("stepStarted", ms.ToDto());
+        await _hub.Clients.Group("chat_" + chatId)
+            .SendAsync("stepUpdated", ms.ToChatStepUpdateDto(messageId, step.Order));
 
         return ms;
     }
@@ -595,6 +596,17 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         _db.MessageSteps.Update(ms);
         await _db.SaveChangesAsync();
+
+        var stepUpdate = ms.ToChatStepUpdateDto(ms.MessageId);
+        var chatId = await _db.Messages
+            .Where(m => m.Id == ms.MessageId)
+            .Select(m => m.ChatId)
+            .FirstAsync();
+
+        await _hub.Clients.Group("chat_" + chatId)
+            .SendAsync("stepCompleted", stepUpdate);
+        await _hub.Clients.Group("chat_" + chatId)
+            .SendAsync("stepUpdated", stepUpdate);
     }
 
     private Task SendToClientsAsync(long chatId, Message message)
@@ -618,6 +630,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
     {
         var msg = await _db.Messages
             .AsNoTracking()
+            .Include(m => m.Steps)
             .Include(m => m.Parts)
             .FirstOrDefaultAsync(m => m.Id == dto.Id);
 
@@ -639,6 +652,13 @@ public class ChatMessageProcessor : IChatMessageProcessor
             CreatedAt = msg.CreatedAt,
             Status = msg.Status,
             ErrorMessage = msg.ErrorMessage,
+            Steps = msg.Steps
+                .Where(s => !string.Equals(s.Type, "Plan", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.StartedAt)
+                .ThenBy(s => s.Id)
+                .Select((s, index) => s.ToChatStepDto(index + 1))
+                .OrderBy(s => s.Order)
+                .ToList(),
             Parts = msg.Parts
                 .OrderBy(p => p.Order)
                 .Select(p => new MessagePartResDto
@@ -722,5 +742,82 @@ public class ChatMessageProcessor : IChatMessageProcessor
         {
             return null;
         }
+    }
+
+    private async Task SyncPlannedStepsAsync(long chatId, Guid messageId, IReadOnlyList<Step> steps)
+    {
+        var existingSteps = await _db.MessageSteps
+            .Where(x => x.MessageId == messageId)
+            .ToDictionaryAsync(x => x.StepId);
+
+        foreach (var step in steps)
+        {
+            if (!existingSteps.TryGetValue(step.Id, out var persisted))
+            {
+                persisted = new MessageStep
+                {
+                    Id = Guid.NewGuid(),
+                    MessageId = messageId,
+                    StepId = step.Id,
+                    StartedAt = DateTime.UtcNow
+                };
+                _db.MessageSteps.Add(persisted);
+            }
+
+            persisted.Type = step.Type;
+            persisted.ArgsJson = ChatMessageStepExtensions.BuildArgsJsonWithMetadata(
+                step.Args,
+                step.Order,
+                step.Title ?? BuildLegacyStepTitle(step.Type, step.Order),
+                step.Description);
+            persisted.Status = "Pending";
+            persisted.FinishedAt = null;
+            persisted.Error = null;
+        }
+
+        await _db.SaveChangesAsync();
+
+        foreach (var step in await _db.MessageSteps
+                     .Where(x => x.MessageId == messageId)
+                     .OrderBy(x => x.StartedAt)
+                     .ThenBy(x => x.Id)
+                     .ToListAsync())
+        {
+            await _hub.Clients.Group("chat_" + chatId)
+                .SendAsync("stepUpdated", step.ToChatStepUpdateDto(messageId));
+        }
+    }
+
+    private static string BuildLegacyStepTitle(JsonElement stepElement, int order)
+    {
+        var type = stepElement.GetProperty("type").GetString() ?? "Step";
+        return BuildLegacyStepTitle(type, order);
+    }
+
+    private static string BuildLegacyStepTitle(string type, int order)
+    {
+        return type switch
+        {
+            "ExecuteSql" => $"Получение данных #{order}",
+            "BuildChart" => $"Построение графика #{order}",
+            "Explain" => $"Пояснение результата #{order}",
+            "Summarize" => "Подготовка итогового вывода",
+            "Answer" => "Формирование ответа",
+            _ => $"{type} #{order}"
+        };
+    }
+
+    private static string? BuildLegacyStepDescription(JsonElement stepElement)
+    {
+        var type = stepElement.GetProperty("type").GetString();
+        return type switch
+        {
+            "ExecuteSql" => "Выполнение SQL-запроса для получения данных по вопросу пользователя",
+            "BuildChart" => "Подготовка данных для визуализации результата",
+            "Explain" => "Краткое объяснение полученных данных",
+            "Summarize" => "Сведение результатов шагов в единый вывод",
+            "Answer" => "Подготовка финального ответа для пользователя",
+            _ => null
+        };
     }
 }

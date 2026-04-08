@@ -38,13 +38,17 @@ public class MessageService : IMessageService
 
         var total = await _db.Messages.CountAsync(m => m.ChatId == chatId);
 
-        var messages = await _db.Messages
+        var messageEntities = await _db.Messages
             .AsNoTracking()
             .Where(m => m.ChatId == chatId)
+            .Include(m => m.Steps)
             .Include(m => m.Parts)
             .OrderByDescending(m => m.CreatedAt)
             .Skip(offset)
             .Take(limit)
+            .ToListAsync();
+
+        var messages = messageEntities
             .Select(m => new MessageResDto
             {
                 Id = m.Id,
@@ -58,6 +62,13 @@ public class MessageService : IMessageService
                 TableData = m.TableData,
                 Status = m.Status,
                 ErrorMessage = m.ErrorMessage,
+                Steps = m.Steps
+                    .Where(s => !string.Equals(s.Type, "Plan", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(s => s.StartedAt)
+                    .ThenBy(s => s.Id)
+                    .Select((s, index) => s.ToChatStepDto(index + 1))
+                    .OrderBy(s => s.Order)
+                    .ToList(),
                 Parts = m.Parts
                     .OrderBy(p => p.Order)
                     .Select(p => new MessagePartResDto
@@ -65,14 +76,14 @@ public class MessageService : IMessageService
                         Id = p.Id,
                         MessageId = p.MessageId,
                         Order = p.Order,
-                        Type = p.Type, // string/enum — как у тебя в DTO
+                        Type = p.Type,
                         PayloadJson = ParseJsonElement(p.PayloadJson),
                         CreatedAt = p.CreatedAt,
                         MetadataJson = ExtractPartMetadata(p.PayloadJson)
                     })
                     .ToList()
             })
-            .ToListAsync();
+            .ToList();
 
         return new PagedResult<MessageResDto>
         {
@@ -82,7 +93,6 @@ public class MessageService : IMessageService
             Limit = limit
         };
     }
-
 
     public async Task<MessageResDto> CreateMessageAsync(long chatId, Guid userId, CreateMessageReqDto dto)
     {
@@ -107,7 +117,7 @@ public class MessageService : IMessageService
             ChatId = chatId,
             SenderId = userId,
             Question = dto.Question,
-            Answer = "Ответ будет позже...", // временная заглушка
+            Answer = "Ответ будет позже...",
             CreatedAt = DateTime.UtcNow
         };
 
