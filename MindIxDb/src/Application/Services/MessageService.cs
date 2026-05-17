@@ -141,24 +141,6 @@ public class MessageService : IMessageService
 
     private static JsonElement? ExtractPartMetadata(string payloadJson)
     {
-        try
-        {
-            using var doc = JsonDocument.Parse(payloadJson);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("stepId", out var stepId))
-            {
-                return null;
-            }
-
-            return JsonSerializer.SerializeToElement(new
-            {
-                stepId = stepId.ValueKind == JsonValueKind.String ? stepId.GetString() : stepId.ToString()
-            });
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        return MessagePartMetadata.Extract(payloadJson);
     }
 }

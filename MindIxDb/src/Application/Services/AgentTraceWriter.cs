@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using MindixDb.Application.DTOs;
@@ -110,57 +111,104 @@ public sealed class AgentTraceWriter
         await _hub.Clients.Group("chat_" + context.ChatId).SendAsync("stepUpdated", stepUpdate, ct);
     }
 
-    public Task AddTextPartAsync(AgentExecutionContext context, string stepId, string text, CancellationToken ct)
+    public Task<MessagePartResDto> AddTextPartAsync(
+        AgentExecutionContext context,
+        string stepId,
+        string text,
+        MessagePartPresentation presentation,
+        CancellationToken ct)
     {
         var payloadJson = JsonSerializer.Serialize(new
         {
             stepId,
-            text
+            text,
+            presentation
         });
 
         return AddAndEmitPartAsync(context.ChatId, context.MessageId, "Text", payloadJson, ct);
     }
 
-    public Task AddErrorPartAsync(AgentExecutionContext context, string stepId, string error, CancellationToken ct)
+    public Task<MessagePartResDto> AddErrorPartAsync(
+        AgentExecutionContext context,
+        string stepId,
+        string error,
+        MessagePartPresentation presentation,
+        CancellationToken ct)
     {
         var payloadJson = JsonSerializer.Serialize(new
         {
             stepId,
-            message = error
+            message = error,
+            presentation
         });
 
         return AddAndEmitPartAsync(context.ChatId, context.MessageId, "Error", payloadJson, ct);
     }
 
-    public async Task AddTablePartAsync(
+    public async Task<MessagePartResDto> AddTablePartAsync(
         AgentExecutionContext context,
         string stepId,
         string title,
         string tableJson,
+        MessagePartPresentation presentation,
         CancellationToken ct)
     {
-        var payloadJson = await BuildAndPersistTableRefPayloadAsync(context, stepId, title, tableJson, TablePreviewLimit, ct);
-        await AddAndEmitPartAsync(context.ChatId, context.MessageId, "Table", payloadJson, ct);
+        var payloadJson = await BuildAndPersistTableRefPayloadAsync(
+            context,
+            stepId,
+            title,
+            tableJson,
+            presentation,
+            TablePreviewLimit,
+            ct);
+        return await AddAndEmitPartAsync(context.ChatId, context.MessageId, "Table", payloadJson, ct);
     }
 
-    public Task AddChartPartAsync(
+    public Task<MessagePartResDto> AddChartPartAsync(
         AgentExecutionContext context,
         string stepId,
         string title,
         object spec,
+        MessagePartPresentation presentation,
         CancellationToken ct)
     {
         var payloadJson = JsonSerializer.Serialize(new
         {
             stepId,
             title,
-            spec
+            spec,
+            presentation
         });
 
         return AddAndEmitPartAsync(context.ChatId, context.MessageId, "Chart", payloadJson, ct);
     }
 
-    private async Task AddAndEmitPartAsync(long chatId, Guid messageId, string type, string payloadJson, CancellationToken ct)
+    public async Task<MessagePartResDto?> PromotePartPresentationAsync(
+        long chatId,
+        Guid partId,
+        MessagePartPresentation presentation,
+        CancellationToken ct)
+    {
+        var part = await _db.MessageParts.FirstOrDefaultAsync(x => x.Id == partId, ct);
+        if (part is null)
+            return null;
+
+        var payload = JsonNode.Parse(part.PayloadJson)?.AsObject();
+        if (payload is null)
+            return null;
+
+        payload["presentation"] = JsonSerializer.SerializeToNode(presentation);
+        part.PayloadJson = payload.ToJsonString();
+
+        _db.MessageParts.Update(part);
+        await _db.SaveChangesAsync(ct);
+
+        var dto = ToDto(part);
+        await _hub.Clients.Group("chat_" + chatId).SendAsync("messagePartUpdated", dto, ct);
+        return dto;
+    }
+
+    private async Task<MessagePartResDto> AddAndEmitPartAsync(long chatId, Guid messageId, string type, string payloadJson, CancellationToken ct)
     {
         var order = await GetNextPartOrderAsync(messageId, ct);
         var part = new MessagePart
@@ -176,18 +224,10 @@ public sealed class AgentTraceWriter
         _db.MessageParts.Add(part);
         await _db.SaveChangesAsync(ct);
 
-        var dto = new MessagePartResDto
-        {
-            Id = part.Id,
-            MessageId = part.MessageId,
-            Order = part.Order,
-            Type = part.Type,
-            PayloadJson = ParseJsonElement(part.PayloadJson),
-            CreatedAt = part.CreatedAt,
-            MetadataJson = ExtractPartMetadata(part.PayloadJson)
-        };
+        var dto = ToDto(part);
 
         await _hub.Clients.Group("chat_" + chatId).SendAsync("messagePartAdded", dto, ct);
+        return dto;
     }
 
     private async Task<int> GetNextPartOrderAsync(Guid messageId, CancellationToken ct)
@@ -204,6 +244,7 @@ public sealed class AgentTraceWriter
         string stepId,
         string title,
         string tableJson,
+        MessagePartPresentation presentation,
         int previewLimit,
         CancellationToken ct)
     {
@@ -246,6 +287,7 @@ public sealed class AgentTraceWriter
             stepId,
             title,
             columns = JsonSerializer.Deserialize<object>(columnsEl.GetRawText()),
+            presentation,
             tableRef = new
             {
                 resultId = tableResult.Id,
@@ -263,30 +305,23 @@ public sealed class AgentTraceWriter
         return doc.RootElement.Clone();
     }
 
+    private static MessagePartResDto ToDto(MessagePart part)
+    {
+        return new MessagePartResDto
+        {
+            Id = part.Id,
+            MessageId = part.MessageId,
+            Order = part.Order,
+            Type = part.Type,
+            PayloadJson = ParseJsonElement(part.PayloadJson),
+            CreatedAt = part.CreatedAt,
+            MetadataJson = MessagePartMetadata.Extract(part.PayloadJson)
+        };
+    }
+
     private static JsonElement? ExtractPartMetadata(string payloadJson)
     {
-        try
-        {
-            using var doc = JsonDocument.Parse(payloadJson);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-                return null;
-
-            var metadata = new Dictionary<string, object?>();
-            if (root.TryGetProperty("stepId", out var stepIdEl))
-                metadata["stepId"] = stepIdEl.GetString();
-            if (root.TryGetProperty("title", out var titleEl))
-                metadata["title"] = titleEl.GetString();
-            if (metadata.Count == 0)
-                return null;
-
-            using var metadataDoc = JsonDocument.Parse(JsonSerializer.Serialize(metadata));
-            return metadataDoc.RootElement.Clone();
-        }
-        catch
-        {
-            return null;
-        }
+        return MessagePartMetadata.Extract(payloadJson);
     }
 
     private async Task SyncPlannedStepsAsync(AgentExecutionContext context, AgentExecutionPlan plan, CancellationToken ct)

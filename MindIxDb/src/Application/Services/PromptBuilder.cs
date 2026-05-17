@@ -181,6 +181,7 @@ encoding.x and encoding.y must reference dataset columns.
 
                  Constraints:
                  - This is a high-level SPEC, not executable code.
+                 - Write user-facing titles, goals, and final-answer step labels in the same language as the user question.
                  - Stay project-scoped and read-only.
                  - Use "BuildChart" when the user explicitly asks for a chart/graph/visualization.
                  - A "BuildChart" step must depend on a prior data-retrieval step and include args like:
@@ -261,11 +262,15 @@ encoding.x and encoding.y must reference dataset columns.
                  Return strict JSON only:
                  {
                    "outcome": "Success|Empty|Insufficient|ValidationFailed|ExecutionFailed|Rejected",
-                   "text": "short business explanation",
+                   "text": "short business explanation in the same language as the user question",
                    "retryRecommended": false,
                    "replanRecommended": false,
                    "confidenceScore": 0.0
                  }
+
+                 Language rule:
+                 - The "text" field must use the same language as USER QUESTION.
+                 - If USER QUESTION is Russian, write "text" in Russian.
                  """;
     }
 
@@ -283,6 +288,9 @@ encoding.x and encoding.y must reference dataset columns.
         return $$$"""
                  Provide a concise final answer grounded only in the validated observations below.
                  If the observations are insufficient, explain why a reliable answer could not be produced.
+                 Answer in the same language as USER QUESTION.
+                 If USER QUESTION is Russian, answer in Russian.
+                 Do not switch to English unless the user asked in English.
 
                  USER QUESTION:
                  {{{userQuestion}}}

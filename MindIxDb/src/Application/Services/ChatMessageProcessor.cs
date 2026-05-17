@@ -720,28 +720,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     private static JsonElement? ExtractPartMetadata(string payloadJson)
     {
-        try
-        {
-            using var doc = JsonDocument.Parse(payloadJson);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-                return null;
-
-            var metadata = new Dictionary<string, object?>();
-            if (root.TryGetProperty("stepId", out var stepIdEl))
-                metadata["stepId"] = stepIdEl.GetString();
-            if (root.TryGetProperty("title", out var titleEl))
-                metadata["title"] = titleEl.GetString();
-            if (metadata.Count == 0)
-                return null;
-
-            using var metadataDoc = JsonDocument.Parse(JsonSerializer.Serialize(metadata));
-            return metadataDoc.RootElement.Clone();
-        }
-        catch
-        {
-            return null;
-        }
+        return MessagePartMetadata.Extract(payloadJson);
     }
 
     private async Task SyncPlannedStepsAsync(long chatId, Guid messageId, IReadOnlyList<Step> steps)

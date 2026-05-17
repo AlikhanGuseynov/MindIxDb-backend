@@ -43,12 +43,23 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         context.PlanHistory.Add(context.Plan);
         await _traceWriter.PersistPlanAsync(context, context.Plan, ct);
 
+        PrimaryArtifactCandidate? primaryArtifactCandidate = null;
+        var hasVisiblePrimaryArtifact = false;
+        var explicitChartRequest = IsExplicitChartRequest(context.UserInput);
+        var explicitTableRequest = IsExplicitTableRequest(context.UserInput);
+
         while (context.RunState.IterationCount < _options.MaxIterations)
         {
             var step = SelectNextStep(context);
             if (step is null)
             {
                 context.FinalAnswer ??= await _resultInterpreter.BuildFinalAnswerAsync(context, ct);
+                hasVisiblePrimaryArtifact = await PromotePrimaryArtifactIfNeededAsync(
+                    context,
+                    primaryArtifactCandidate,
+                    hasVisiblePrimaryArtifact,
+                    ct);
+                await PublishFinalAnswerAsync(context, "final", context.FinalAnswer, ct);
                 context.RunState.CompletionStatus = "Completed";
                 context.RunState.StopReason = "NoMoreSteps";
                 return new AgentRunOutcome(true, context.FinalAnswer);
@@ -77,12 +88,17 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     step.Type,
                     step.AttemptCount
                 }, ct);
-                await _traceWriter.AddTextPartAsync(context, step.Id, answer, ct);
                 await _traceWriter.CompleteStepAsync(context, answerStep, "Success", new
                 {
                     text = answer,
                     outcome = "Success"
                 }, null, ct);
+                hasVisiblePrimaryArtifact = await PromotePrimaryArtifactIfNeededAsync(
+                    context,
+                    primaryArtifactCandidate,
+                    hasVisiblePrimaryArtifact,
+                    ct);
+                await PublishFinalAnswerAsync(context, step.Id, answer, ct);
 
                 context.Results[step.Id] = new AgentStepObservation
                 {
@@ -125,9 +141,42 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     context.Results[step.Id] = chartObservation;
                     step.LastObservationId = chartObservation.ObservationId;
 
-                    await _traceWriter.AddChartPartAsync(context, step.Id, $"Chart ({step.Id})", chartResult.Data!, ct);
+                    var chartPresentation = explicitChartRequest
+                        ? MessagePartPresentation.VisibleArtifact(step.Id, "chart requested by user")
+                        : MessagePartPresentation.CollapsedArtifact(step.Id, "supporting chart artifact");
+
+                    var chartPart = await _traceWriter.AddChartPartAsync(
+                        context,
+                        step.Id,
+                        $"Chart ({step.Id})",
+                        chartResult.Data!,
+                        chartPresentation,
+                        ct);
+
+                    if (explicitChartRequest)
+                    {
+                        hasVisiblePrimaryArtifact = true;
+                    }
+                    else
+                    {
+                        primaryArtifactCandidate = SelectPrimaryArtifactCandidate(
+                        primaryArtifactCandidate,
+                            new PrimaryArtifactCandidate(chartPart.Id, step.Id, 10, chartPart.Order));
+                    }
+
                     if (!string.IsNullOrWhiteSpace(chartResult.Text))
-                        await _traceWriter.AddTextPartAsync(context, step.Id, chartResult.Text!, ct);
+                    {
+                        var chartTextPresentation = explicitChartRequest
+                            ? MessagePartPresentation.VisibleFinding(step.Id, "chart finding")
+                            : MessagePartPresentation.CollapsedTrace(step.Id, "supporting chart observation");
+
+                        await _traceWriter.AddTextPartAsync(
+                            context,
+                            step.Id,
+                            chartResult.Text!,
+                            chartTextPresentation,
+                            ct);
+                    }
 
                     await _traceWriter.CompleteStepAsync(context, persistedChartStep, "Success", new
                     {
@@ -153,10 +202,6 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 context.Results[step.Id] = observation;
                 step.LastObservationId = observation.ObservationId;
 
-                await _traceWriter.AddTablePartAsync(context, step.Id, $"Result ({step.Id})", executionResult, ct);
-                if (!string.IsNullOrWhiteSpace(observation.Text))
-                    await _traceWriter.AddTextPartAsync(context, step.Id, observation.Text, ct);
-
                 await _traceWriter.CompleteStepAsync(context, persistedStep, "Success", new
                 {
                     request.Sql,
@@ -166,6 +211,44 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
                 var decision = await _observer.ObserveAsync(context, step, observation, ct);
                 activity?.SetTag("agent.decision", decision.Action);
+
+                var resultPresentation = decision.Finish
+                    ? MessagePartPresentation.VisibleArtifact(step.Id, "final supporting SQL result")
+                    : MessagePartPresentation.CollapsedArtifact(step.Id, "intermediate SQL result");
+
+                var tablePart = await _traceWriter.AddTablePartAsync(
+                    context,
+                    step.Id,
+                    $"Result ({step.Id})",
+                    executionResult,
+                    resultPresentation,
+                    ct);
+
+                if (decision.Finish)
+                {
+                    hasVisiblePrimaryArtifact = true;
+                }
+                else if (!decision.Retry && !decision.Replan && GetResultRowCount(executionResult) > 0)
+                {
+                    primaryArtifactCandidate = SelectPrimaryArtifactCandidate(
+                        primaryArtifactCandidate,
+                        new PrimaryArtifactCandidate(
+                            tablePart.Id,
+                            step.Id,
+                            explicitTableRequest ? 30 : 20,
+                            tablePart.Order));
+                }
+
+                if (!string.IsNullOrWhiteSpace(observation.Text) && !decision.Finish)
+                {
+                    await _traceWriter.AddTextPartAsync(
+                        context,
+                        step.Id,
+                        observation.Text,
+                        MessagePartPresentation.CollapsedTrace(step.Id, "intermediate observation"),
+                        ct);
+                }
+
                 if (decision.Retry)
                 {
                     context.RunState.RecoverableFailureCount++;
@@ -186,6 +269,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 if (decision.Finish)
                 {
                     context.FinalAnswer = observation.Text ?? await _resultInterpreter.BuildFinalAnswerAsync(context, ct);
+                    await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
                     context.RunState.CompletionStatus = "Completed";
                     context.RunState.StopReason = "ConfidenceReached";
                     context.RunState.ConfidenceScore = observation.ConfidenceScore;
@@ -198,7 +282,12 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             {
                 step.Status = "Failed";
                 context.RunState.RecoverableFailureCount++;
-                await _traceWriter.AddErrorPartAsync(context, step.Id, ex.Message, ct);
+                await _traceWriter.AddErrorPartAsync(
+                    context,
+                    step.Id,
+                    ex.Message,
+                    MessagePartPresentation.CollapsedError(step.Id, "recoverable step error"),
+                    ct);
 
                 var failedStep = await _traceWriter.StartStepAsync(context, step, "ExecuteSql", new
                 {
@@ -224,6 +313,8 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         context.RunState.CompletionStatus = "Stopped";
         context.RunState.StopReason = "MaxIterations";
         context.FinalAnswer ??= "A reliable answer could not be produced within the configured agent limits.";
+        await PromotePrimaryArtifactIfNeededAsync(context, primaryArtifactCandidate, hasVisiblePrimaryArtifact, ct);
+        await PublishFinalAnswerAsync(context, "final", context.FinalAnswer, ct);
         return new AgentRunOutcome(false, context.FinalAnswer, context.RunState.StopReason);
     }
 
@@ -234,6 +325,105 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             !string.Equals(step.Status, "Skipped", StringComparison.OrdinalIgnoreCase) &&
             step.DependsOn.All(id => context.Results.ContainsKey(id)));
     }
+
+    private async Task<bool> PromotePrimaryArtifactIfNeededAsync(
+        AgentExecutionContext context,
+        PrimaryArtifactCandidate? candidate,
+        bool hasVisiblePrimaryArtifact,
+        CancellationToken ct)
+    {
+        if (hasVisiblePrimaryArtifact || candidate is null)
+            return hasVisiblePrimaryArtifact;
+
+        await _traceWriter.PromotePartPresentationAsync(
+            context.ChatId,
+            candidate.PartId,
+            MessagePartPresentation.VisibleArtifact(candidate.StepId, "primary supporting result"),
+            ct);
+
+        return true;
+    }
+
+    private static PrimaryArtifactCandidate SelectPrimaryArtifactCandidate(
+        PrimaryArtifactCandidate? current,
+        PrimaryArtifactCandidate next)
+    {
+        if (current is null)
+            return next;
+
+        if (next.Priority > current.Priority)
+            return next;
+
+        return next.Priority == current.Priority && next.Order >= current.Order
+            ? next
+            : current;
+    }
+
+    private static int GetResultRowCount(string executionResult)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(executionResult);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("rowCount", out var rowCountEl) && rowCountEl.ValueKind == JsonValueKind.Number)
+                return rowCountEl.GetInt32();
+
+            return root.TryGetProperty("rows", out var rowsEl) && rowsEl.ValueKind == JsonValueKind.Array
+                ? rowsEl.GetArrayLength()
+                : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private Task PublishFinalAnswerAsync(
+        AgentExecutionContext context,
+        string stepId,
+        string answer,
+        CancellationToken ct)
+    {
+        return _traceWriter.AddTextPartAsync(
+            context,
+            stepId,
+            answer,
+            MessagePartPresentation.Final(stepId, "final answer"),
+            ct);
+    }
+
+    private static bool IsExplicitChartRequest(string userInput)
+    {
+        if (string.IsNullOrWhiteSpace(userInput))
+            return false;
+
+        var normalized = userInput.ToLowerInvariant();
+        return normalized.Contains("chart") ||
+               normalized.Contains("graph") ||
+               normalized.Contains("plot") ||
+               normalized.Contains("visual") ||
+               normalized.Contains("\u0433\u0440\u0430\u0444\u0438\u043a") ||
+               normalized.Contains("\u0434\u0438\u0430\u0433\u0440\u0430\u043c") ||
+               normalized.Contains("\u0432\u0438\u0437\u0443\u0430\u043b");
+    }
+
+    private static bool IsExplicitTableRequest(string userInput)
+    {
+        if (string.IsNullOrWhiteSpace(userInput))
+            return false;
+
+        var normalized = userInput.ToLowerInvariant();
+        return normalized.Contains("table") ||
+               normalized.Contains("tabular") ||
+               normalized.Contains("\u0442\u0430\u0431\u043b\u0438\u0446");
+    }
+
+    private sealed record PrimaryArtifactCandidate(
+        Guid PartId,
+        string StepId,
+        int Priority,
+        int Order);
 
     private async Task<StepResult> BuildChartAsync(AgentExecutionContext context, AgentExecutionStep step, CancellationToken ct)
     {
