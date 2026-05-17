@@ -238,6 +238,12 @@ encoding.x and encoding.y must reference dataset columns.
                  - Include LIMIT or rely on rowLimit.
                  - Use only known schema elements.
                  - No markdown fences.
+
+                 Business metric rules:
+                 - When the user asks for sales/revenue/продажи/выручку, use a canonical monetary total if the schema clearly provides one, such as total, amount, revenue, or sales.
+                 - If no canonical total exists but the schema has UnitPrice, Quantity, and Discount fields, calculate net sales as UnitPrice * Quantity * (1 - Discount).
+                 - If the user explicitly asks for gross sales, sales before discount, or без скидок, calculate gross sales as UnitPrice * Quantity.
+                 - Alias calculated sales/revenue metrics clearly, for example total_sales or revenue.
                  """;
     }
 
@@ -274,7 +280,10 @@ encoding.x and encoding.y must reference dataset columns.
                  """;
     }
 
-    public string BuildFinalAnswerPrompt(string userQuestion, IReadOnlyCollection<AgentStepObservation> observations)
+    public string BuildFinalAnswerPrompt(
+        string userQuestion,
+        IReadOnlyCollection<AgentStepObservation> observations,
+        FinalAnswerPresentationContext presentationContext)
     {
         var observationsJson = System.Text.Json.JsonSerializer.Serialize(observations.Select(x => new
         {
@@ -284,6 +293,7 @@ encoding.x and encoding.y must reference dataset columns.
             x.ConfidenceScore,
             Data = TableDataCompactor.CompactForAi(x.Data)
         }));
+        var presentationJson = System.Text.Json.JsonSerializer.Serialize(presentationContext);
 
         return $$$"""
                  Provide a concise final answer grounded only in the validated observations below.
@@ -291,6 +301,16 @@ encoding.x and encoding.y must reference dataset columns.
                  Answer in the same language as USER QUESTION.
                  If USER QUESTION is Russian, answer in Russian.
                  Do not switch to English unless the user asked in English.
+                 Keep the final answer to 1-3 short sentences.
+
+                 PRESENTATION CONTEXT:
+                 {{{presentationJson}}}
+
+                 Structured artifact rule:
+                 - If hasVisibleStructuredArtifact is true, the UI already shows the main table/chart.
+                 - In that case, do not output markdown tables, pipe tables, CSV-like rows, or a full row-by-row list.
+                 - In that case, summarize what was built and mention the calculation method only briefly.
+                 - If sales/revenue was calculated from UnitPrice, Quantity, and Discount, say briefly that sales are calculated with discounts.
 
                  USER QUESTION:
                  {{{userQuestion}}}

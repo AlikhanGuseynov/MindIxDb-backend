@@ -48,7 +48,10 @@ public sealed class ResultInterpreter : IResultInterpreter
         }
     }
 
-    public async Task<string> BuildFinalAnswerAsync(AgentExecutionContext context, CancellationToken ct)
+    public async Task<string> BuildFinalAnswerAsync(
+        AgentExecutionContext context,
+        FinalAnswerPresentationContext presentationContext,
+        CancellationToken ct)
     {
         var successfulObservations = context.Results.Values
             .Where(x => string.Equals(x.Outcome, "Success", StringComparison.OrdinalIgnoreCase))
@@ -60,15 +63,22 @@ public sealed class ResultInterpreter : IResultInterpreter
         try
         {
             var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
-            var prompt = _promptBuilder.BuildFinalAnswerPrompt(context.UserInput, successfulObservations);
+            var prompt = _promptBuilder.BuildFinalAnswerPrompt(context.UserInput, successfulObservations, presentationContext);
             var answer = await ai.GenerateAnswerAsync(prompt, ct);
-            return string.IsNullOrWhiteSpace(answer)
+            var finalAnswer = string.IsNullOrWhiteSpace(answer)
                 ? successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput)
                 : answer.Trim();
+
+            return ShouldSuppressTabularFinalAnswer(finalAnswer, presentationContext)
+                ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
+                : finalAnswer;
         }
         catch
         {
-            return successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput);
+            var fallback = successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput);
+            return ShouldSuppressTabularFinalAnswer(fallback, presentationContext)
+                ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
+                : fallback;
         }
     }
 
@@ -132,6 +142,50 @@ public sealed class ResultInterpreter : IResultInterpreter
         return ContainsCyrillic(userInput)
             ? "\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u043e\u043b\u0443\u0447\u0438\u0442\u044c \u043d\u0430\u0434\u0435\u0436\u043d\u044b\u0439 \u043e\u0442\u0432\u0435\u0442 \u043d\u0430 \u043e\u0441\u043d\u043e\u0432\u0435 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0445 \u0434\u0430\u043d\u043d\u044b\u0445 \u043f\u0440\u043e\u0435\u043a\u0442\u0430."
             : "A reliable answer could not be produced from the available project data.";
+    }
+
+    private static bool ShouldSuppressTabularFinalAnswer(
+        string answer,
+        FinalAnswerPresentationContext presentationContext)
+    {
+        return presentationContext.HasVisibleStructuredArtifact && LooksLikeMarkdownTable(answer);
+    }
+
+    private static bool LooksLikeMarkdownTable(string answer)
+    {
+        var lines = answer
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToArray();
+
+        var pipeRowCount = lines.Count(line => line.Count(c => c == '|') >= 2);
+        if (pipeRowCount >= 2)
+            return true;
+
+        if (answer.Count(c => c == '|') >= 6)
+            return true;
+
+        return lines.Any(line =>
+            line.Contains('|') &&
+            line.Contains("---", StringComparison.Ordinal));
+    }
+
+    private static string BuildStructuredArtifactFallbackText(
+        string userInput,
+        FinalAnswerPresentationContext presentationContext)
+    {
+        var useRussian = ContainsCyrillic(userInput);
+        var artifactKind = presentationContext.PrimaryArtifactKind;
+
+        if (useRussian)
+        {
+            return string.Equals(artifactKind, "chart", StringComparison.OrdinalIgnoreCase)
+                ? "\u0413\u0440\u0430\u0444\u0438\u043a \u0441 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u043c \u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d. \u0420\u0430\u0441\u0447\u0435\u0442 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d \u043f\u043e \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u043c \u0434\u0430\u043d\u043d\u044b\u043c; \u0434\u0435\u0442\u0430\u043b\u0438 \u043f\u0440\u043e\u043c\u0435\u0436\u0443\u0442\u043e\u0447\u043d\u044b\u0445 \u0448\u0430\u0433\u043e\u0432 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0432 \"\u0428\u0430\u0433\u0430\u0445 \u0430\u043d\u0430\u043b\u0438\u0437\u0430\"."
+                : "\u0422\u0430\u0431\u043b\u0438\u0446\u0430 \u0441 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u043c \u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d\u0430. \u0420\u0430\u0441\u0447\u0435\u0442 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d \u043f\u043e \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u043c \u0434\u0430\u043d\u043d\u044b\u043c; \u0434\u0435\u0442\u0430\u043b\u0438 \u043f\u0440\u043e\u043c\u0435\u0436\u0443\u0442\u043e\u0447\u043d\u044b\u0445 \u0448\u0430\u0433\u043e\u0432 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0432 \"\u0428\u0430\u0433\u0430\u0445 \u0430\u043d\u0430\u043b\u0438\u0437\u0430\".";
+        }
+
+        return string.Equals(artifactKind, "chart", StringComparison.OrdinalIgnoreCase)
+            ? "The result chart has been built. The calculation uses the available data; intermediate details are available in Analysis steps."
+            : "The result table has been built. The calculation uses the available data; intermediate details are available in Analysis steps.";
     }
 
     private static bool ContainsCyrillic(string text)

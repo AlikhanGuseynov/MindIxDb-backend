@@ -45,6 +45,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
         PrimaryArtifactCandidate? primaryArtifactCandidate = null;
         var hasVisiblePrimaryArtifact = false;
+        string? visiblePrimaryArtifactKind = null;
         var explicitChartRequest = IsExplicitChartRequest(context.UserInput);
         var explicitTableRequest = IsExplicitTableRequest(context.UserInput);
 
@@ -53,7 +54,15 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             var step = SelectNextStep(context);
             if (step is null)
             {
-                context.FinalAnswer ??= await _resultInterpreter.BuildFinalAnswerAsync(context, ct);
+                context.FinalAnswer ??= await _resultInterpreter.BuildFinalAnswerAsync(
+                    context,
+                    BuildFinalAnswerPresentationContext(
+                        hasVisiblePrimaryArtifact,
+                        visiblePrimaryArtifactKind,
+                        primaryArtifactCandidate,
+                        explicitTableRequest,
+                        explicitChartRequest),
+                    ct);
                 hasVisiblePrimaryArtifact = await PromotePrimaryArtifactIfNeededAsync(
                     context,
                     primaryArtifactCandidate,
@@ -78,7 +87,15 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(step.Type, "Summarize", StringComparison.OrdinalIgnoreCase))
             {
-                var answer = await _resultInterpreter.BuildFinalAnswerAsync(context, ct);
+                var answer = await _resultInterpreter.BuildFinalAnswerAsync(
+                    context,
+                    BuildFinalAnswerPresentationContext(
+                        hasVisiblePrimaryArtifact,
+                        visiblePrimaryArtifactKind,
+                        primaryArtifactCandidate,
+                        explicitTableRequest,
+                        explicitChartRequest),
+                    ct);
                 context.FinalAnswer = answer;
                 step.Status = "Completed";
 
@@ -156,12 +173,13 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     if (explicitChartRequest)
                     {
                         hasVisiblePrimaryArtifact = true;
+                        visiblePrimaryArtifactKind = "chart";
                     }
                     else
                     {
                         primaryArtifactCandidate = SelectPrimaryArtifactCandidate(
-                        primaryArtifactCandidate,
-                            new PrimaryArtifactCandidate(chartPart.Id, step.Id, 10, chartPart.Order));
+                            primaryArtifactCandidate,
+                            new PrimaryArtifactCandidate(chartPart.Id, step.Id, "chart", 10, chartPart.Order));
                     }
 
                     if (!string.IsNullOrWhiteSpace(chartResult.Text))
@@ -227,6 +245,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 if (decision.Finish)
                 {
                     hasVisiblePrimaryArtifact = true;
+                    visiblePrimaryArtifactKind = "table";
                 }
                 else if (!decision.Retry && !decision.Replan && GetResultRowCount(executionResult) > 0)
                 {
@@ -235,6 +254,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                         new PrimaryArtifactCandidate(
                             tablePart.Id,
                             step.Id,
+                            "table",
                             explicitTableRequest ? 30 : 20,
                             tablePart.Order));
                 }
@@ -268,7 +288,15 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
                 if (decision.Finish)
                 {
-                    context.FinalAnswer = observation.Text ?? await _resultInterpreter.BuildFinalAnswerAsync(context, ct);
+                    context.FinalAnswer = await _resultInterpreter.BuildFinalAnswerAsync(
+                        context,
+                        BuildFinalAnswerPresentationContext(
+                            hasVisiblePrimaryArtifact,
+                            visiblePrimaryArtifactKind,
+                            primaryArtifactCandidate,
+                            explicitTableRequest,
+                            explicitChartRequest),
+                        ct);
                     await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
                     context.RunState.CompletionStatus = "Completed";
                     context.RunState.StopReason = "ConfidenceReached";
@@ -359,6 +387,20 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             : current;
     }
 
+    private static FinalAnswerPresentationContext BuildFinalAnswerPresentationContext(
+        bool hasVisiblePrimaryArtifact,
+        string? visiblePrimaryArtifactKind,
+        PrimaryArtifactCandidate? candidate,
+        bool userAskedForTable,
+        bool userAskedForChart)
+    {
+        return new FinalAnswerPresentationContext(
+            hasVisiblePrimaryArtifact || candidate is not null,
+            visiblePrimaryArtifactKind ?? candidate?.Kind,
+            userAskedForTable,
+            userAskedForChart);
+    }
+
     private static int GetResultRowCount(string executionResult)
     {
         try
@@ -422,6 +464,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
     private sealed record PrimaryArtifactCandidate(
         Guid PartId,
         string StepId,
+        string Kind,
         int Priority,
         int Order);
 

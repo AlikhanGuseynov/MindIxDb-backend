@@ -9,5 +9,8 @@ public interface IResultInterpreter
         string executionResult,
         CancellationToken ct);
 
-    Task<string> BuildFinalAnswerAsync(AgentExecutionContext context, CancellationToken ct);
+    Task<string> BuildFinalAnswerAsync(
+        AgentExecutionContext context,
+        FinalAnswerPresentationContext presentationContext,
+        CancellationToken ct);
 }
