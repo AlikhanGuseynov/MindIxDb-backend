@@ -17,6 +17,7 @@ public sealed class AgentExecutionContext
     public Dictionary<string, AgentStepObservation> Results { get; } = new();
     public Dictionary<string, AgentDatasetDescriptor> ResultDatasets { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, object?> Artifacts { get; } = new();
+    public AgentInvestigationState Investigation { get; } = new();
     public string? FinalAnswer { get; set; }
 }
 
@@ -29,6 +30,9 @@ public sealed class AgentExecutionPlan
     public DateTime? UpdatedAtUtc { get; set; }
     public AiModel PlannerModel { get; init; } = AiModel.Gpt41Mini;
     public string Status { get; set; } = "Planned";
+    public string? InvestigationGoal { get; init; }
+    public string? BusinessQuestion { get; init; }
+    public string? MetricDefinition { get; init; }
     public List<AgentExecutionStep> Steps { get; init; } = new();
 }
 
@@ -73,8 +77,22 @@ public sealed class AgentStepObservation
     public string Outcome { get; init; } = "Success";
     public string? Text { get; init; }
     public object? Data { get; init; }
+    public string? Hypothesis { get; init; }
+    public string? HypothesisStatus { get; init; }
+    public List<string> Findings { get; init; } = new();
+    public List<string> Evidence { get; init; } = new();
+    public List<string> Assumptions { get; init; } = new();
+    public List<string> Contradictions { get; init; } = new();
+    public List<string> RemainingUnknowns { get; init; } = new();
+    public string? NextBestAction { get; init; }
     public bool RetryRecommended { get; init; }
     public bool ReplanRecommended { get; init; }
+    public bool NeedsClarification { get; init; }
+    public string? ClarificationQuestion { get; init; }
+    public bool AnswerReady { get; init; }
+    public double? InformationGain { get; init; }
+    public double? ConfidenceDelta { get; init; }
+    public double? ContradictionRisk { get; init; }
     public double? ConfidenceScore { get; init; }
     public DateTime OccurredAtUtc { get; init; } = DateTime.UtcNow;
 }
@@ -87,3 +105,18 @@ public sealed record AgentObservationDecision(
     bool Replan = false);
 
 public sealed record AgentRunOutcome(bool Success, string? FinalAnswer, string? ErrorMessage = null);
+
+public sealed class AgentInvestigationState
+{
+    public string? InvestigationGoal { get; set; }
+    public string? BusinessQuestion { get; set; }
+    public List<string> MetricDefinitions { get; } = new();
+    public List<string> Assumptions { get; } = new();
+    public List<string> Hypotheses { get; } = new();
+    public List<string> Evidence { get; } = new();
+    public List<string> Findings { get; } = new();
+    public List<string> Contradictions { get; } = new();
+    public List<string> RemainingUnknowns { get; } = new();
+    public List<string> NextBestAnalyses { get; } = new();
+    public List<string> DecisionRecommendations { get; } = new();
+}

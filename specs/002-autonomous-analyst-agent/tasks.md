@@ -1,0 +1,262 @@
+# Tasks: Autonomous Analyst Agent
+
+**Input**: `overview.md`, `architecture.md`, `evals-and-metrics.md`, `release-plan.md`
+
+**Current baseline**: `specs/001-agent-query-workflow/` and the existing agent runtime under `MindIxDb/src/Application/Services/Agent*.cs`
+
+**Goal**: Implement a top-tier autonomous analytical behavior layer on top of the current agent runtime.
+
+## Format
+
+`[ID] [P?] [Area] Description`
+
+- `[P]` means the task can be done in parallel with other tasks if file ownership does not conflict.
+- Each task includes target paths and acceptance criteria.
+- Tests are mandatory for runtime behavior, planner contracts, observer decisions, memory, and eval scoring.
+
+## Phase 0: Baseline and Scope Lock
+
+**Purpose**: Prevent vague implementation. Establish exactly what "top-tier analyst" means in this product before changing behavior.
+
+- [ ] T001 [Analysis] Capture 20 current agent runs across simple SQL, comparison, anomaly, and RCA questions. Store anonymized findings in `MindIxDb-backend/specs/002-autonomous-analyst-agent/baseline-runs.md`.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/AgentTraceWriter.cs`
+  - Acceptance: Each run records user question, plan, SQL/tools used, final answer, failure mode, and missing analytical behavior.
+
+- [ ] T002 [Analysis] Define 30-50 target user scenarios in `MindIxDb-backend/specs/002-autonomous-analyst-agent/scenarios.md`.
+  - Include: metric lookup, trend, comparison, RCA, anomaly, cohort, funnel, segmentation, no-answer cases, contradiction cases.
+  - Acceptance: Each scenario has expected behavior, not only expected text.
+
+- [ ] T003 [Analysis] Create a quality rubric in `MindIxDb-backend/specs/002-autonomous-analyst-agent/quality-rubric.md`.
+  - Acceptance: Rubric scores correctness, groundedness, hypothesis quality, evidence quality, uncertainty handling, and next-best-analysis quality.
+
+- [ ] T004 [Analysis] Decide release modes and query budgets in `MindIxDb/appsettings.json`.
+  - Target options: quick, standard, deep.
+  - Acceptance: Product owner agrees when the agent should stop, ask clarification, or continue investigating.
+
+## Phase 1: Analytical Runtime Contracts
+
+**Purpose**: Make analytical thinking first-class in code instead of prompt-only behavior.
+
+- [ ] T010 [Contracts] Replace string-only analytical fields with structured models in `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`.
+  - Add: `InvestigationGoal`, `BusinessQuestion`, `MetricDefinition`, `DataProfile`, `Hypothesis`, `Evidence`, `Finding`, `Contradiction`, `Assumption`, `Uncertainty`, `NextBestAnalysis`, `DecisionRecommendation`.
+  - Acceptance: Models serialize cleanly to JSON and can be persisted in current trace artifacts.
+
+- [ ] T011 [Contracts] Update `MindIxDb/src/Application/Orchestration/AgentExecutionModels.cs` to reference structured analytical models.
+  - Acceptance: `AgentInvestigationState` no longer relies only on `List<string>` for hypotheses, evidence, findings, contradictions, and assumptions.
+
+- [ ] T012 [Contracts] Add status transitions for hypotheses.
+  - Target statuses: `Proposed`, `Testing`, `Supported`, `Weakened`, `Rejected`, `Unresolved`.
+  - Acceptance: Invalid transitions are rejected by unit tests.
+
+- [ ] T013 [P] [Contracts] Add confidence and uncertainty reason codes.
+  - Paths: `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`, `MindIxDb.Tests/AgentAnalyticalModelTests.cs`
+  - Acceptance: Confidence must include a level and reason; high confidence is impossible without evidence.
+
+- [ ] T014 [P] [Contracts] Define analytical step metadata contract.
+  - Paths: `MindIxDb/src/Application/DTOs/Message/ChatMessageStepDto.cs`, `MindIxDb/src/Application/DTOs/Message/MessagePartMetadata.cs`
+  - Acceptance: Steps can expose purpose, hypothesis id, evidence ids, and presentation mode without breaking existing clients.
+
+## Phase 2: Planner Upgrade
+
+**Purpose**: Turn planning into investigation design.
+
+- [ ] T020 [Planner] Rewrite `PromptBuilder.BuildAgentPlanPrompt` to require investigation strategy fields.
+  - Path: `MindIxDb/src/Application/Services/PromptBuilder.cs`
+  - Acceptance: Planner output includes investigation goal, normalized business question, assumptions, metric definition or metric-definition step, hypotheses or hypothesis-generation step, validation strategy, and stop criteria.
+
+- [ ] T021 [Planner] Add strict JSON schema validation for plans.
+  - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb.Tests/AgentPlannerTests.cs`
+  - Acceptance: Invalid step types, missing dependencies, duplicate ids, missing stop criteria, and malformed analytical fields fail fast or fall back safely.
+
+- [ ] T022 [Planner] Add plan scoring before execution.
+  - Path: `MindIxDb/src/Application/Services/AgentPlanner.cs`
+  - Acceptance: Plans are scored for coverage of profile, hypotheses, tests, validation, synthesis, and user intent.
+
+- [ ] T023 [Planner] Add clarify-or-assume policy.
+  - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
+  - Acceptance: The agent asks the user only for high-impact ambiguity; otherwise it records assumptions in state.
+
+- [ ] T024 [P] [Planner] Add planner tests for RCA, anomaly, comparison, and no-answer cases.
+  - Path: `MindIxDb.Tests/AgentPlannerTests.cs`
+  - Acceptance: Each case produces a valid investigation plan and does not jump directly to final answer unless the answer is already knowable.
+
+## Phase 3: Step Execution Workflows
+
+**Purpose**: Implement analytical workflows as behavior, not only as labels.
+
+- [ ] T030 [Execution] Split reasoning-only steps from SQL-backed steps in `AgentOrchestrator`.
+  - Path: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`
+  - Acceptance: `ClarifyOrAssume`, `DefineMetric`, `GenerateHypotheses`, and `SynthesizeFindings` run without generating SQL.
+
+- [ ] T031 [Execution] Implement `ProfileData` workflow.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
+  - Acceptance: Before important metric conclusions, agent checks date coverage, row counts, nulls in key fields, cardinality, and grain sanity.
+
+- [ ] T032 [Execution] Implement `GenerateHypotheses` workflow.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
+  - Acceptance: RCA/anomaly questions produce at least 3 plausible hypotheses when schema permits.
+
+- [ ] T033 [Execution] Implement `TestHypothesis` workflow.
+  - Paths: `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
+  - Acceptance: Every SQL query has a hypothesis id, expected evidence, and interpretation contract.
+
+- [ ] T034 [Execution] Implement `CompareSegments` workflow.
+  - Paths: `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
+  - Acceptance: Agent can compare periods, cohorts, segments, products, channels, or customers and identify material differences.
+
+- [ ] T035 [Execution] Implement `InvestigateAnomaly` workflow.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`
+  - Acceptance: Workflow performs baseline, deviation, affected-slice drilldown, and candidate-cause ranking.
+
+- [ ] T036 [Execution] Implement `RootCauseAnalysis` workflow.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
+  - Acceptance: Metric movement is decomposed into drivers such as volume, rate, price, refunds, segment mix, or funnel stage when data supports it.
+
+- [ ] T037 [Execution] Implement `ValidateFinding` workflow.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
+  - Acceptance: High-confidence findings require at least one robustness or contradiction check.
+
+- [ ] T038 [Execution] Implement `SynthesizeFindings` workflow.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
+  - Acceptance: Final answer follows analyst brief format: answer, evidence, caveats, confidence, recommended next checks.
+
+## Phase 4: Reflective Observer and Adaptive Replanning
+
+**Purpose**: Make the agent choose the next step based on analytical value, not only SQL success or failure.
+
+- [ ] T040 [Observer] Redesign `AgentObserver.ObserveAsync` around information gain, contradiction risk, remaining unknowns, and confidence delta.
+  - Path: `MindIxDb/src/Application/Services/AgentObserver.cs`
+  - Acceptance: Observer can continue, retry, replan, finish, ask clarification, or fail with explicit analytical reason.
+
+- [ ] T041 [Observer] Add next-best-analysis ranking.
+  - Paths: `MindIxDb/src/Application/Services/AgentObserver.cs`, `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`
+  - Acceptance: Next step is selected by expected uncertainty reduction, business impact, cost, and dependency readiness.
+
+- [ ] T042 [Observer] Add contradiction resolution policy.
+  - Path: `MindIxDb/src/Application/Services/AgentObserver.cs`
+  - Acceptance: Agent cannot finish with high confidence while unresolved high-impact contradiction exists.
+
+- [ ] T043 [Observer] Add stop criteria by mode.
+  - Paths: `MindIxDb/src/Application/DTOs/Agent/AgentRuntimeOptions.cs`, `MindIxDb/appsettings.json`
+  - Acceptance: Quick, standard, and deep investigation modes have different max steps, query budgets, confidence thresholds, and validation requirements.
+
+- [ ] T044 [P] [Tests] Add observer unit tests for continue, replan, contradiction, low information gain, clarify, and finish decisions.
+  - Path: `MindIxDb.Tests/AgentObserverTests.cs`
+  - Acceptance: Each decision has deterministic tests independent of LLM output.
+
+## Phase 5: Analytical Memory
+
+**Purpose**: Give the agent durable business context without polluting memory with unvalidated guesses.
+
+- [ ] T050 [Memory] Design memory schema in `MindIxDb/src/Domain/Entities/AnalyticalMemoryItem.cs`.
+  - Categories: canonical metric, known join, business entity, caveat, validated finding, rejected assumption, user preference.
+  - Acceptance: Memory item includes scope, source, confidence, validation status, timestamps, and expiration policy.
+
+- [ ] T051 [Memory] Add application service interfaces.
+  - Paths: `MindIxDb/src/Application/Interfaces/IAnalyticalMemoryService.cs`, `MindIxDb/src/Application/Services/AnalyticalMemoryService.cs`
+  - Acceptance: Runtime can retrieve relevant memory before planning and propose memory writes after validation.
+
+- [ ] T052 [Memory] Add memory retrieval to planning.
+  - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
+  - Acceptance: Planner receives canonical metrics, known joins, caveats, and prior validated findings relevant to the current project/database.
+
+- [ ] T053 [Memory] Add controlled memory writes after validated findings.
+  - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/AnalyticalMemoryService.cs`
+  - Acceptance: Only validated findings and explicit user preferences can be stored automatically.
+
+- [ ] T054 [P] [Tests] Add memory tests.
+  - Path: `MindIxDb.Tests/AnalyticalMemoryServiceTests.cs`
+  - Acceptance: Tests cover retrieval by scope, rejection of unvalidated findings, expiration, and conflict handling.
+
+## Phase 6: Evidence and Trace UX
+
+**Purpose**: Expose useful reasoning artifacts without turning the UI into a verbose internal log.
+
+- [ ] T060 [Backend] Extend message part metadata for evidence, caveats, confidence, and presentation mode.
+  - Paths: `MindIxDb/src/Application/DTOs/Message/MessagePartMetadata.cs`, `MindIxDb/src/Application/Services/AgentTraceWriter.cs`
+  - Acceptance: Existing frontend remains compatible if it ignores new fields.
+
+- [ ] T061 [Frontend] Update generated/manual API models if response shape changes.
+  - Paths: `MindIxDb-front/src/api/chat/models/message-part.res.ts`, `MindIxDb-front/src/api/chat/models/message.res.ts`
+  - Acceptance: TypeScript models include optional analytical metadata without breaking old messages.
+
+- [ ] T062 [Frontend] Add compact evidence and caveat display to chat message rendering.
+  - Paths: `MindIxDb-front/src/app/features/chat/chat/chat.component.ts`, `MindIxDb-front/src/app/features/chat/chat/chat.component.html`, `MindIxDb-front/src/app/features/chat/chat/chat.component.scss`
+  - Acceptance: Final answer shows evidence, caveats, and confidence compactly; intermediate traces stay collapsed by default.
+
+- [ ] T063 [Frontend] Add tests for analytical message rendering.
+  - Path: `MindIxDb-front/src/app/features/chat/chat/chat.component.spec.ts`
+  - Acceptance: Tests cover visible final evidence, collapsed trace parts, and old messages with no metadata.
+
+## Phase 7: Evaluation System
+
+**Purpose**: Make quality measurable and regression-safe.
+
+- [ ] T070 [Evals] Create eval scenario fixtures.
+  - Path: `MindIxDb.Tests/Evals/Fixtures/`
+  - Acceptance: Fixtures cover revenue drop, retention cohort, funnel conversion, anomaly, contradiction, and no-answer scenarios.
+
+- [ ] T071 [Evals] Build synthetic ground-truth datasets.
+  - Path: `MindIxDb.Tests/Evals/Data/`
+  - Acceptance: Each dataset has known drivers and expected findings.
+
+- [ ] T072 [Evals] Add eval runner.
+  - Path: `MindIxDb.Tests/Evals/AgentEvalRunnerTests.cs`
+  - Acceptance: Runner executes scenarios and records correctness, groundedness, hypothesis coverage, contradiction handling, and confidence calibration.
+
+- [ ] T073 [Evals] Add prompt contract tests.
+  - Path: `MindIxDb.Tests/AgentPromptContractTests.cs`
+  - Acceptance: Planner, SQL generation, observation, and synthesis prompts produce parseable structured outputs under mocked LLM responses.
+
+- [ ] T074 [P] [Evals] Add human review template.
+  - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/human-review-template.md`
+  - Acceptance: Reviewers can score answer quality consistently using the quality rubric.
+
+## Phase 8: Release Hardening
+
+**Purpose**: Ship safely behind gates and prove quality before broad rollout.
+
+- [ ] T080 [Release] Add feature flags for autonomous analyst behavior.
+  - Path: `MindIxDb/appsettings.json`
+  - Acceptance: Existing agent mode can run without autonomous analyst features; new behavior can be enabled per environment.
+
+- [ ] T081 [Release] Add regression suite for legacy path and autonomous analyst path.
+  - Paths: `MindIxDb.Tests/IntegrationTests.cs`, `MindIxDb.Tests/AgentOrchestratorTests.cs`
+  - Acceptance: Feature-flag-off behavior remains stable; feature-flag-on behavior passes core evals.
+
+- [ ] T082 [Release] Create release checklist and rollback notes.
+  - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/release-plan.md`
+  - Acceptance: Checklist includes alpha, beta, production gates, metrics, and fallback.
+
+- [ ] T083 [Release] Run final quality scorecard.
+  - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/release-scorecard.md`
+  - Acceptance: Release cannot proceed until scorecard is filled with eval results and known limitations.
+
+## Suggested Execution Order
+
+1. Complete Phase 0 before coding. Without scenario and rubric lock, "better agent" remains unmeasurable.
+2. Complete Phase 1 before changing prompts. Prompt changes without contracts will be unstable.
+3. Complete Phases 2-4 together for a first useful MVP.
+4. Add Phase 5 memory only after evidence validation exists, otherwise memory will store weak assumptions.
+5. Add Phase 6 UX after backend metadata is stable.
+6. Run Phase 7 evals continuously from MVP onward.
+7. Release only through Phase 8 gates.
+
+## MVP Scope
+
+Minimum useful MVP:
+
+- structured analytical contracts;
+- upgraded planner;
+- `ProfileData`, `GenerateHypotheses`, `TestHypothesis`, `ValidateFinding`, `SynthesizeFindings`;
+- observer with information gain and contradiction handling;
+- eval runner with at least 15 scenarios;
+- final analyst brief format.
+
+Not required for MVP:
+
+- durable analytical memory;
+- full frontend evidence UX;
+- all advanced RCA/anomaly templates;
+- broad production rollout.
+

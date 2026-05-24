@@ -27,20 +27,52 @@ public sealed class ResultInterpreter : IResultInterpreter
             var raw = await ai.GenerateAnswerAsync(prompt, ct);
             var normalized = NormalizeJson(raw);
             using var doc = JsonDocument.Parse(normalized);
-            var root = doc.RootElement;
+            return ParseObservation(doc.RootElement, heuristic, executionResult);
+        }
+        catch
+        {
+            return heuristic;
+        }
+    }
 
-            return new AgentStepObservation
+    public async Task<AgentStepObservation> InterpretReasoningStepAsync(
+        AgentExecutionContext context,
+        AgentExecutionStep step,
+        CancellationToken ct)
+    {
+        var heuristic = new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = step.Goal,
+            Findings = new List<string> { step.Goal },
+            NextBestAction = "Continue the investigation plan.",
+            InformationGain = 0.25,
+            ConfidenceDelta = 0.0,
+            ContradictionRisk = 0.0,
+            ConfidenceScore = 0.45,
+            Data = new
             {
-                StepId = step.Id,
-                Outcome = root.TryGetProperty("outcome", out var outcomeEl) ? outcomeEl.GetString() ?? heuristic.Outcome : heuristic.Outcome,
-                Text = root.TryGetProperty("text", out var textEl) ? textEl.GetString() ?? heuristic.Text : heuristic.Text,
-                RetryRecommended = root.TryGetProperty("retryRecommended", out var retryEl) && retryEl.ValueKind == JsonValueKind.True,
-                ReplanRecommended = root.TryGetProperty("replanRecommended", out var replanEl) && replanEl.ValueKind == JsonValueKind.True,
-                ConfidenceScore = root.TryGetProperty("confidenceScore", out var confidenceEl) && confidenceEl.ValueKind == JsonValueKind.Number
-                    ? confidenceEl.GetDouble()
-                    : heuristic.ConfidenceScore,
-                Data = executionResult
-            };
+                step.Type,
+                step.Goal,
+                Args = step.Args?.GetRawText()
+            }
+        };
+
+        try
+        {
+            var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
+            var schema = await _promptBuilder.BuildSchemaDescription(context.ProjectId, context.DatabaseId, context.UserId);
+            var prompt = _promptBuilder.BuildReasoningStepPrompt(
+                context.UserInput,
+                schema,
+                step,
+                context.Results.Values.ToArray(),
+                context.Investigation);
+            var raw = await ai.GenerateAnswerAsync(prompt, ct);
+            var normalized = NormalizeJson(raw);
+            using var doc = JsonDocument.Parse(normalized);
+            return ParseObservation(doc.RootElement, heuristic, heuristic.Data);
         }
         catch
         {
@@ -56,8 +88,11 @@ public sealed class ResultInterpreter : IResultInterpreter
         var successfulObservations = context.Results.Values
             .Where(x => string.Equals(x.Outcome, "Success", StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        var answerObservations = successfulObservations.Length > 0
+            ? successfulObservations
+            : context.Results.Values.ToArray();
 
-        if (successfulObservations.Length == 0)
+        if (answerObservations.Length == 0)
         {
             return presentationContext.ChartBuildFailed && presentationContext.HasVisibleFallbackArtifact
                 ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
@@ -67,10 +102,14 @@ public sealed class ResultInterpreter : IResultInterpreter
         try
         {
             var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
-            var prompt = _promptBuilder.BuildFinalAnswerPrompt(context.UserInput, successfulObservations, presentationContext);
+            var prompt = _promptBuilder.BuildFinalAnswerPrompt(
+                context.UserInput,
+                answerObservations,
+                context.Investigation,
+                presentationContext);
             var answer = await ai.GenerateAnswerAsync(prompt, ct);
             var finalAnswer = string.IsNullOrWhiteSpace(answer)
-                ? successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput)
+                ? answerObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput)
                 : answer.Trim();
 
             if (ShouldUseChartFailureFallback(finalAnswer, presentationContext))
@@ -82,7 +121,7 @@ public sealed class ResultInterpreter : IResultInterpreter
         }
         catch
         {
-            var fallback = successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput);
+            var fallback = answerObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput);
             if (ShouldUseChartFailureFallback(fallback, presentationContext))
                 return BuildStructuredArtifactFallbackText(context.UserInput, presentationContext);
 
@@ -114,6 +153,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                         : "The query returned no rows for this step.",
                     RetryRecommended = true,
                     ReplanRecommended = step.AttemptCount > 0,
+                    RemainingUnknowns = new List<string> { useRussian ? "Нет данных для проверки этого шага." : "No data was returned for this analytical check." },
+                    NextBestAction = useRussian ? "Расширить или пересобрать проверку." : "Broaden or revise the analytical check.",
+                    InformationGain = 0.0,
+                    ConfidenceDelta = -0.2,
+                    ContradictionRisk = 0.0,
                     ConfidenceScore = 0.1,
                     Data = executionResult
                 };
@@ -126,6 +170,17 @@ public sealed class ResultInterpreter : IResultInterpreter
                 Text = useRussian
                     ? $"\u0428\u0430\u0433 \u0432\u0435\u0440\u043d\u0443\u043b {rowCount} \u0441\u0442\u0440\u043e\u043a \u0434\u0430\u043d\u043d\u044b\u0445 \u043f\u0440\u043e\u0435\u043a\u0442\u0430."
                     : $"The step returned {rowCount} rows of project data.",
+                Evidence = new List<string>
+                {
+                    useRussian ? $"Получено строк: {rowCount}." : $"Returned rows: {rowCount}."
+                },
+                Findings = new List<string>
+                {
+                    useRussian ? "Получен набор данных для дальнейшей аналитической проверки." : "A dataset is available for further analytical evaluation."
+                },
+                InformationGain = rowCount > 0 ? 0.45 : 0.0,
+                ConfidenceDelta = rowCount > 0 ? 0.2 : -0.2,
+                ContradictionRisk = 0.0,
                 ConfidenceScore = rowCount > 0 ? 0.8 : 0.1,
                 Data = executionResult
             };
@@ -141,10 +196,89 @@ public sealed class ResultInterpreter : IResultInterpreter
                     : "The query result could not be interpreted.",
                 RetryRecommended = true,
                 ReplanRecommended = true,
+                RemainingUnknowns = new List<string> { useRussian ? "Нужно заново получить интерпретируемый результат." : "A parseable result is needed before analysis can continue." },
+                NextBestAction = useRussian ? "Пересобрать запрос или план проверки." : "Regenerate the query or replan the check.",
+                InformationGain = 0.0,
+                ConfidenceDelta = -0.4,
+                ContradictionRisk = 0.0,
                 ConfidenceScore = 0.0,
                 Data = executionResult
             };
         }
+    }
+
+    private static AgentStepObservation ParseObservation(JsonElement root, AgentStepObservation fallback, object? data)
+    {
+        return new AgentStepObservation
+        {
+            StepId = fallback.StepId,
+            Outcome = ReadString(root, "outcome") ?? fallback.Outcome,
+            Text = ReadString(root, "text") ?? fallback.Text,
+            Hypothesis = ReadString(root, "hypothesis") ?? fallback.Hypothesis,
+            HypothesisStatus = ReadString(root, "hypothesisStatus") ?? fallback.HypothesisStatus,
+            Findings = ReadStringList(root, "findings", fallback.Findings),
+            Evidence = ReadStringList(root, "evidence", fallback.Evidence),
+            Assumptions = ReadStringList(root, "assumptions", fallback.Assumptions),
+            Contradictions = ReadStringList(root, "contradictions", fallback.Contradictions),
+            RemainingUnknowns = ReadStringList(root, "remainingUnknowns", fallback.RemainingUnknowns),
+            NextBestAction = ReadString(root, "nextBestAction") ?? fallback.NextBestAction,
+            RetryRecommended = ReadBool(root, "retryRecommended", fallback.RetryRecommended),
+            ReplanRecommended = ReadBool(root, "replanRecommended", fallback.ReplanRecommended),
+            NeedsClarification = ReadBool(root, "needsClarification", fallback.NeedsClarification),
+            ClarificationQuestion = ReadString(root, "clarificationQuestion") ?? fallback.ClarificationQuestion,
+            AnswerReady = ReadBool(root, "answerReady", fallback.AnswerReady),
+            InformationGain = ReadDouble(root, "informationGain", fallback.InformationGain),
+            ConfidenceDelta = ReadDouble(root, "confidenceDelta", fallback.ConfidenceDelta),
+            ContradictionRisk = ReadDouble(root, "contradictionRisk", fallback.ContradictionRisk),
+            ConfidenceScore = ReadDouble(root, "confidenceScore", fallback.ConfidenceScore),
+            Data = data
+        };
+    }
+
+    private static string? ReadString(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var element))
+            return null;
+
+        if (element.ValueKind == JsonValueKind.Null)
+            return null;
+
+        return element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+    }
+
+    private static bool ReadBool(JsonElement root, string propertyName, bool fallback)
+    {
+        if (!root.TryGetProperty(propertyName, out var element))
+            return fallback;
+
+        return element.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => fallback
+        };
+    }
+
+    private static double? ReadDouble(JsonElement root, string propertyName, double? fallback)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.Number)
+            return fallback;
+
+        return element.GetDouble();
+    }
+
+    private static List<string> ReadStringList(JsonElement root, string propertyName, List<string> fallback)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.Array)
+            return fallback;
+
+        return element
+            .EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!)
+            .ToList();
     }
 
     private static string BuildNoReliableAnswerText(string userInput)

@@ -9,6 +9,11 @@ public interface IResultInterpreter
         string executionResult,
         CancellationToken ct);
 
+    Task<AgentStepObservation> InterpretReasoningStepAsync(
+        AgentExecutionContext context,
+        AgentExecutionStep step,
+        CancellationToken ct);
+
     Task<string> BuildFinalAnswerAsync(
         AgentExecutionContext context,
         FinalAnswerPresentationContext presentationContext,

@@ -46,17 +46,34 @@ public sealed class AgentPlanner : IAgentPlanner
             x.StepId,
             x.Outcome,
             x.Text,
+            x.Hypothesis,
+            x.HypothesisStatus,
+            x.Findings,
+            x.Evidence,
+            x.Assumptions,
+            x.Contradictions,
+            x.RemainingUnknowns,
+            x.NextBestAction,
             x.RetryRecommended,
             x.ReplanRecommended,
+            x.NeedsClarification,
+            x.AnswerReady,
+            x.InformationGain,
+            x.ContradictionRisk,
             x.ConfidenceScore
         }));
+        var analyticalContextJson = JsonSerializer.Serialize(new
+        {
+            Investigation = context.Investigation,
+            Observations = JsonSerializer.Deserialize<object>(observationJson)
+        });
         var priorPlanJson = JsonSerializer.Serialize(context.Plan);
         var prompt = _promptBuilder.BuildAgentPlanPrompt(
                          context.UserInput,
                          intro,
                          schema,
                          $"Refine the plan based on this issue: {reason}",
-                         observationJson,
+                         analyticalContextJson,
                          context.ResultDatasets.Values.ToArray(),
                          reason)
                      + $"\nPRIOR PLAN JSON:\n{priorPlanJson}";
@@ -74,6 +91,15 @@ public sealed class AgentPlanner : IAgentPlanner
             var root = doc.RootElement;
             var summary = root.TryGetProperty("summary", out var summaryEl) ? summaryEl.GetString() ?? string.Empty : string.Empty;
             var version = root.TryGetProperty("version", out var versionEl) ? versionEl.GetString() ?? "1.0" : "1.0";
+            var investigationGoal = root.TryGetProperty("investigationGoal", out var investigationGoalEl)
+                ? investigationGoalEl.GetString()
+                : null;
+            var businessQuestion = root.TryGetProperty("businessQuestion", out var businessQuestionEl)
+                ? businessQuestionEl.GetString()
+                : null;
+            var metricDefinition = root.TryGetProperty("metricDefinition", out var metricDefinitionEl)
+                ? metricDefinitionEl.GetString()
+                : null;
 
             var steps = new List<AgentExecutionStep>();
             if (root.TryGetProperty("steps", out var stepsEl) && stepsEl.ValueKind == JsonValueKind.Array)
@@ -102,7 +128,7 @@ public sealed class AgentPlanner : IAgentPlanner
                 }
             }
 
-            if (!steps.Any(x => string.Equals(x.Type, "Answer", StringComparison.OrdinalIgnoreCase)))
+            if (!steps.Any(x => IsTerminalStep(x.Type)))
             {
                 steps.Add(new AgentExecutionStep
                 {
@@ -120,6 +146,9 @@ public sealed class AgentPlanner : IAgentPlanner
                 Revision = revision,
                 Summary = string.IsNullOrWhiteSpace(summary) ? "Agent query plan" : summary,
                 Version = version,
+                InvestigationGoal = investigationGoal,
+                BusinessQuestion = businessQuestion,
+                MetricDefinition = metricDefinition,
                 Steps = steps,
                 Status = "Planned"
             };
@@ -136,23 +165,34 @@ public sealed class AgentPlanner : IAgentPlanner
         {
             Revision = revision,
             Summary = "Fallback plan",
+            InvestigationGoal = "Answer the user's data question with grounded evidence.",
+            BusinessQuestion = "User data question",
             Steps = new List<AgentExecutionStep>
             {
                 new()
                 {
                     Id = "s1",
-                    Title = "Retrieve relevant project data",
-                    Type = "Retrieve",
-                    Goal = "Find the most relevant rows for the user's question",
-                    ToolKind = "SqlExecution"
+                    Title = "Define analysis assumptions",
+                    Type = "ClarifyOrAssume",
+                    Goal = "Frame the question and record safe assumptions before querying",
+                    ToolKind = "Reasoning"
                 },
                 new()
                 {
                     Id = "s2",
+                    Title = "Retrieve relevant project evidence",
+                    Type = "TestHypothesis",
+                    Goal = "Find the most relevant project evidence for the user's question",
+                    DependsOn = new List<string> { "s1" },
+                    ToolKind = "SqlExecution"
+                },
+                new()
+                {
+                    Id = "s3",
                     Title = "Answer the user",
                     Type = "Answer",
                     Goal = "Provide the final grounded answer for the user",
-                    DependsOn = new List<string> { "s1" },
+                    DependsOn = new List<string> { "s2" },
                     ToolKind = "DirectAnswer"
                 }
             }
@@ -179,10 +219,27 @@ public sealed class AgentPlanner : IAgentPlanner
             "retrieve" => "SqlExecution",
             "aggregate" => "SqlExecution",
             "analyze" => "SqlExecution",
+            "clarifyorassume" => "Reasoning",
+            "definemetric" => "Reasoning",
+            "generatehypotheses" => "Reasoning",
+            "synthesizefindings" => "DirectAnswer",
+            "profiledata" => "SqlExecution",
+            "testhypothesis" => "SqlExecution",
+            "comparesegments" => "SqlExecution",
+            "investigateanomaly" => "SqlExecution",
+            "rootcauseanalysis" => "SqlExecution",
+            "validatefinding" => "SqlExecution",
             "buildchart" => "Chart",
             "summarize" => "DirectAnswer",
             "answer" => "DirectAnswer",
             _ => "SqlExecution"
         };
+    }
+
+    private static bool IsTerminalStep(string stepType)
+    {
+        return string.Equals(stepType, "Answer", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(stepType, "Summarize", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(stepType, "SynthesizeFindings", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -21,8 +21,15 @@ public interface IPromptBuilder
         IReadOnlyCollection<AgentStepObservation> priorObservations,
         int defaultRowLimit);
     string BuildObservationPrompt(string userQuestion, AgentExecutionStep step, string sql, string executionResult);
+    string BuildReasoningStepPrompt(
+        string userQuestion,
+        string schema,
+        AgentExecutionStep step,
+        IReadOnlyCollection<AgentStepObservation> priorObservations,
+        AgentInvestigationState investigation);
     string BuildFinalAnswerPrompt(
         string userQuestion,
         IReadOnlyCollection<AgentStepObservation> observations,
+        AgentInvestigationState investigation,
         FinalAnswerPresentationContext presentationContext);
 }

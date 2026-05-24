@@ -40,6 +40,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
     public async Task<AgentRunOutcome> RunAsync(AgentExecutionContext context, CancellationToken ct)
     {
         context.Plan = await _planner.CreateInitialPlanAsync(context, ct);
+        ApplyPlanToInvestigation(context);
         context.PlanHistory.Add(context.Plan);
         await _traceWriter.PersistPlanAsync(context, context.Plan, ct);
 
@@ -88,8 +89,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             activity?.SetTag("agent.step.id", step.Id);
             activity?.SetTag("agent.step.type", step.Type);
 
-            if (string.Equals(step.Type, "Answer", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(step.Type, "Summarize", StringComparison.OrdinalIgnoreCase))
+            if (IsFinalStepType(step.Type))
             {
                 var answer = await _resultInterpreter.BuildFinalAnswerAsync(
                     context,
@@ -105,7 +105,11 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 context.FinalAnswer = answer;
                 step.Status = "Completed";
 
-                var answerStep = await _traceWriter.StartStepAsync(context, step, "Answer", new
+                var finalStepType = string.Equals(step.Type, "SynthesizeFindings", StringComparison.OrdinalIgnoreCase)
+                    ? "SynthesizeFindings"
+                    : "Answer";
+
+                var answerStep = await _traceWriter.StartStepAsync(context, step, finalStepType, new
                 {
                     step.Goal,
                     step.Type,
@@ -128,8 +132,14 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     StepId = step.Id,
                     Outcome = "Success",
                     Text = answer,
+                    Findings = new List<string> { answer },
+                    AnswerReady = true,
+                    InformationGain = 1.0,
+                    ConfidenceDelta = 0.0,
+                    ContradictionRisk = 0.0,
                     ConfidenceScore = 1.0
                 };
+                ApplyObservationToInvestigation(context, context.Results[step.Id]);
 
                 context.RunState.CompletionStatus = "Completed";
                 context.RunState.StopReason = "ConfidenceReached";
@@ -160,10 +170,18 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                         Outcome = "Success",
                         Text = chartResult.Text,
                         Data = chartResult.Data,
+                        Findings = string.IsNullOrWhiteSpace(chartResult.Text)
+                            ? new List<string> { "Chart artifact was built from available evidence." }
+                            : new List<string> { chartResult.Text! },
+                        Evidence = new List<string> { "Chart specification generated from a validated dataset." },
+                        InformationGain = 0.35,
+                        ConfidenceDelta = 0.1,
+                        ContradictionRisk = 0.0,
                         ConfidenceScore = 1.0
                     };
 
                     context.Results[step.Id] = chartObservation;
+                    ApplyObservationToInvestigation(context, chartObservation);
                     step.LastObservationId = chartObservation.ObservationId;
 
                     var chartPresentation = explicitChartRequest
@@ -213,6 +231,65 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     continue;
                 }
 
+                if (IsReasoningOnlyStepType(step.Type))
+                {
+                    var persistedReasoningStep = await _traceWriter.StartStepAsync(context, step, step.Type, new
+                    {
+                        step.Title,
+                        step.Goal,
+                        args = step.Args,
+                        attempt = step.AttemptCount
+                    }, ct);
+
+                    var reasoningObservation = await _resultInterpreter.InterpretReasoningStepAsync(context, step, ct);
+                    context.Results[step.Id] = reasoningObservation;
+                    ApplyObservationToInvestigation(context, reasoningObservation);
+                    step.LastObservationId = reasoningObservation.ObservationId;
+
+                    await _traceWriter.CompleteStepAsync(context, persistedReasoningStep, "Success", new
+                    {
+                        observation = reasoningObservation
+                    }, null, ct);
+
+                    if (!string.IsNullOrWhiteSpace(reasoningObservation.Text))
+                    {
+                        await _traceWriter.AddTextPartAsync(
+                            context,
+                            step.Id,
+                            reasoningObservation.Text,
+                            MessagePartPresentation.CollapsedTrace(step.Id, "analytical reasoning observation"),
+                            ct);
+                    }
+
+                    var reasoningDecision = await _observer.ObserveAsync(context, step, reasoningObservation, ct);
+                    activity?.SetTag("agent.decision", reasoningDecision.Action);
+
+                    var reasoningOutcome = await HandleDecisionAsync(
+                            context,
+                            step,
+                            reasoningDecision,
+                            primaryArtifactCandidate,
+                            hasVisiblePrimaryArtifact,
+                            visiblePrimaryArtifactKind,
+                            explicitTableRequest,
+                            explicitChartRequest,
+                            chartBuildFailed,
+                            chartFailureReason,
+                            ct);
+                    if (reasoningOutcome is not null)
+                    {
+                        return reasoningOutcome;
+                    }
+
+                    if (string.Equals(step.Status, "NeedsRefinement", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    step.Status = "Completed";
+                    continue;
+                }
+
                 var request = await _sqlGenerationTool.GenerateAsync(context, step, ct);
                 var persistedStep = await _traceWriter.StartStepAsync(context, step, "ExecuteSql", new
                 {
@@ -226,6 +303,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 var executionResult = await _sqlExecutionTool.ExecuteAsync(context, step, request, ct);
                 var observation = await _resultInterpreter.InterpretAsync(context, step, request, executionResult, ct);
                 context.Results[step.Id] = observation;
+                ApplyObservationToInvestigation(context, observation);
                 step.LastObservationId = observation.ObservationId;
 
                 await _traceWriter.CompleteStepAsync(context, persistedStep, "Success", new
@@ -297,6 +375,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     context.RunState.RecoverableFailureCount++;
                     step.Status = "NeedsRefinement";
                     context.Plan = await _planner.RefinePlanAsync(context, decision.Detail ?? "Replan requested", ct);
+                    ApplyPlanToInvestigation(context);
                     context.PlanHistory.Add(context.Plan);
                     await _traceWriter.PersistPlanAsync(context, context.Plan, ct);
                     continue;
@@ -322,6 +401,25 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     return new AgentRunOutcome(true, context.FinalAnswer);
                 }
 
+                if (string.Equals(decision.Action, "Fail", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.RunState.CompletionStatus = "Failed";
+                    context.RunState.StopReason = "Unanswerable";
+                    context.FinalAnswer = await _resultInterpreter.BuildFinalAnswerAsync(
+                        context,
+                        BuildFinalAnswerPresentationContext(
+                            hasVisiblePrimaryArtifact,
+                            visiblePrimaryArtifactKind,
+                            primaryArtifactCandidate,
+                            explicitTableRequest,
+                            explicitChartRequest,
+                            chartBuildFailed,
+                            chartFailureReason),
+                        ct);
+                    await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
+                    return new AgentRunOutcome(false, context.FinalAnswer, decision.Detail);
+                }
+
                 step.Status = "Completed";
             }
             catch (Exception ex)
@@ -341,7 +439,13 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     MessagePartPresentation.CollapsedError(step.Id, "recoverable step error"),
                     ct);
 
-                var failedStep = await _traceWriter.StartStepAsync(context, step, "ExecuteSql", new
+                var failedStepType = string.Equals(step.Type, "BuildChart", StringComparison.OrdinalIgnoreCase)
+                    ? "BuildChart"
+                    : IsReasoningOnlyStepType(step.Type)
+                        ? step.Type
+                        : "ExecuteSql";
+
+                var failedStep = await _traceWriter.StartStepAsync(context, step, failedStepType, new
                 {
                     step.Title,
                     step.Goal,
@@ -357,6 +461,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 }
 
                 context.Plan = await _planner.RefinePlanAsync(context, ex.Message, ct);
+                ApplyPlanToInvestigation(context);
                 context.PlanHistory.Add(context.Plan);
                 await _traceWriter.PersistPlanAsync(context, context.Plan, ct);
             }
@@ -386,6 +491,144 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             !string.Equals(step.Status, "Completed", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(step.Status, "Skipped", StringComparison.OrdinalIgnoreCase) &&
             step.DependsOn.All(id => context.Results.ContainsKey(id)));
+    }
+
+    private async Task<AgentRunOutcome?> HandleDecisionAsync(
+        AgentExecutionContext context,
+        AgentExecutionStep step,
+        AgentObservationDecision decision,
+        PrimaryArtifactCandidate? primaryArtifactCandidate,
+        bool hasVisiblePrimaryArtifact,
+        string? visiblePrimaryArtifactKind,
+        bool explicitTableRequest,
+        bool explicitChartRequest,
+        bool chartBuildFailed,
+        string? chartFailureReason,
+        CancellationToken ct)
+    {
+        if (decision.Retry)
+        {
+            context.RunState.RecoverableFailureCount++;
+            step.Status = "NeedsRefinement";
+            return null;
+        }
+
+        if (decision.Replan)
+        {
+            context.RunState.RecoverableFailureCount++;
+            step.Status = "NeedsRefinement";
+            context.Plan = await _planner.RefinePlanAsync(context, decision.Detail ?? "Replan requested", ct);
+            ApplyPlanToInvestigation(context);
+            context.PlanHistory.Add(context.Plan);
+            await _traceWriter.PersistPlanAsync(context, context.Plan, ct);
+            return null;
+        }
+
+        if (decision.Finish)
+        {
+            step.Status = "Completed";
+            context.FinalAnswer = await _resultInterpreter.BuildFinalAnswerAsync(
+                context,
+                BuildFinalAnswerPresentationContext(
+                    hasVisiblePrimaryArtifact,
+                    visiblePrimaryArtifactKind,
+                    primaryArtifactCandidate,
+                    explicitTableRequest,
+                    explicitChartRequest,
+                    chartBuildFailed,
+                    chartFailureReason),
+                ct);
+            await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
+            context.RunState.CompletionStatus = "Completed";
+            context.RunState.StopReason = "ConfidenceReached";
+            context.RunState.ConfidenceScore = context.Results.TryGetValue(step.Id, out var observation)
+                ? observation.ConfidenceScore
+                : null;
+            return new AgentRunOutcome(true, context.FinalAnswer);
+        }
+
+        if (string.Equals(decision.Action, "Fail", StringComparison.OrdinalIgnoreCase))
+        {
+            step.Status = "Failed";
+            context.RunState.CompletionStatus = "Failed";
+            context.RunState.StopReason = "Unanswerable";
+            context.FinalAnswer = await _resultInterpreter.BuildFinalAnswerAsync(
+                context,
+                BuildFinalAnswerPresentationContext(
+                    hasVisiblePrimaryArtifact,
+                    visiblePrimaryArtifactKind,
+                    primaryArtifactCandidate,
+                    explicitTableRequest,
+                    explicitChartRequest,
+                    chartBuildFailed,
+                    chartFailureReason),
+                ct);
+            await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
+            return new AgentRunOutcome(false, context.FinalAnswer, decision.Detail);
+        }
+
+        return null;
+    }
+
+    private static bool IsFinalStepType(string stepType)
+    {
+        return string.Equals(stepType, "Answer", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(stepType, "Summarize", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(stepType, "SynthesizeFindings", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsReasoningOnlyStepType(string stepType)
+    {
+        return string.Equals(stepType, "ClarifyOrAssume", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(stepType, "DefineMetric", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(stepType, "GenerateHypotheses", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ApplyPlanToInvestigation(AgentExecutionContext context)
+    {
+        if (context.Plan is null)
+            return;
+
+        if (!string.IsNullOrWhiteSpace(context.Plan.InvestigationGoal))
+            context.Investigation.InvestigationGoal = context.Plan.InvestigationGoal;
+
+        if (!string.IsNullOrWhiteSpace(context.Plan.BusinessQuestion))
+            context.Investigation.BusinessQuestion = context.Plan.BusinessQuestion;
+
+        AddUnique(context.Investigation.MetricDefinitions, context.Plan.MetricDefinition);
+    }
+
+    private static void ApplyObservationToInvestigation(
+        AgentExecutionContext context,
+        AgentStepObservation observation)
+    {
+        AddUnique(context.Investigation.Hypotheses, observation.Hypothesis);
+        AddRangeUnique(context.Investigation.Evidence, observation.Evidence);
+        AddRangeUnique(context.Investigation.Findings, observation.Findings);
+        AddRangeUnique(context.Investigation.Assumptions, observation.Assumptions);
+        AddRangeUnique(context.Investigation.Contradictions, observation.Contradictions);
+        AddRangeUnique(context.Investigation.RemainingUnknowns, observation.RemainingUnknowns);
+        AddUnique(context.Investigation.NextBestAnalyses, observation.NextBestAction);
+
+        if (observation.AnswerReady)
+            AddUnique(context.Investigation.DecisionRecommendations, observation.Text);
+    }
+
+    private static void AddRangeUnique(List<string> target, IEnumerable<string> values)
+    {
+        foreach (var value in values)
+        {
+            AddUnique(target, value);
+        }
+    }
+
+    private static void AddUnique(List<string> target, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        if (!target.Any(existing => string.Equals(existing, value, StringComparison.OrdinalIgnoreCase)))
+            target.Add(value);
     }
 
     private async Task<bool> PromotePrimaryArtifactIfNeededAsync(

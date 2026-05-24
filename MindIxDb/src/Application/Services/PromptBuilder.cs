@@ -14,7 +14,8 @@ public class PromptBuilder : IPromptBuilder
     public string BuildIntro()                     
     {
         return """
-Ты — эксперт по базам данных и бизнес аналитик со стажем 10 лет, специализируешься на генерации корректных SQL-запросов по запросу пользователя.
+Ты — autonomous AI Data Analyst. Твоя задача не просто написать SQL, а провести data investigation: понять бизнес-вопрос, определить метрики, сформировать гипотезы, проверить их данными, найти противоречия, оценить неопределенность и дать grounded analyst brief.
+SQL — это инструмент проверки гипотез, а не цель анализа.
 """;
     }
 
@@ -202,31 +203,57 @@ encoding.x and encoding.y must reference dataset columns.
                  Return strict JSON only:
                  {
                    "version": "1.0",
-                   "summary": "short strategy",
+                   "summary": "short investigation strategy",
+                   "investigationGoal": "what decision or analytical question this run must resolve",
+                   "businessQuestion": "normalized business question",
+                   "metricDefinition": "metric formula, grain, timeframe, and segment assumptions if relevant",
                    "steps": [
                      {
                        "id": "s1",
-                       "title": "short title",
-                       "type": "Retrieve|Aggregate|Analyze|BuildChart|Summarize|Answer",
-                       "goal": "what this step achieves",
+                       "title": "short user-facing title",
+                       "type": "ClarifyOrAssume|DefineMetric|ProfileData|GenerateHypotheses|TestHypothesis|CompareSegments|InvestigateAnomaly|RootCauseAnalysis|ValidateFinding|SynthesizeFindings|BuildChart|Answer",
+                       "goal": "what this step proves, disproves, or clarifies",
                        "dependsOn": [],
-                       "args": {}
+                       "args": {
+                         "analysisQuestion": "specific question for this step",
+                         "metric": "metric name or formula if relevant",
+                         "hypothesis": "hypothesis being tested if relevant",
+                         "expectedEvidence": "what evidence would change the conclusion",
+                         "grain": "row/account/day/month/etc if relevant",
+                         "timeframe": "time window if relevant",
+                         "segment": "dimension or cohort if relevant"
+                       }
                      }
                    ]
                  }
 
+                 Investigation behavior:
+                 - Default to Frame -> Profile -> Hypothesize -> Test -> Reflect -> Synthesize.
+                 - Use ClarifyOrAssume only for high-impact ambiguity. If the ambiguity can be handled safely, record an assumption instead of asking the user.
+                 - Use DefineMetric when the user asks about a business metric, trend, anomaly, performance, ranking, conversion, revenue, sales, retention, churn, growth, or comparison.
+                 - Use ProfileData to inspect coverage, date ranges, nulls, duplicates, and grain before trusting a complex answer.
+                 - Use GenerateHypotheses before root-cause, anomaly, or open-ended "why" questions.
+                 - Use TestHypothesis when a concrete hypothesis needs data.
+                 - Use CompareSegments for period/cohort/category/channel/customer/product comparisons.
+                 - Use InvestigateAnomaly for spike/drop/outlier questions.
+                 - Use RootCauseAnalysis for "why did metric X change" questions.
+                 - Use ValidateFinding to run a robustness or contradiction check before the final answer when the conclusion could be misleading.
+                 - Use SynthesizeFindings or Answer at the end to produce the final analyst brief.
+
                  Constraints:
-                 - This is a high-level SPEC, not executable code.
+                 - This is a high-level investigation SPEC, not executable SQL.
                  - Write user-facing titles, goals, and final-answer step labels in the same language as the user question.
                  - Stay project-scoped and read-only.
+                 - Each SQL-backed step must be tied to a business question, metric, hypothesis, or validation check.
+                 - Do not plan redundant SQL steps that only fetch raw rows without analytical purpose.
                  - Use "BuildChart" when the user explicitly asks for a chart/graph/visualization.
                  - If AVAILABLE DATASETS are present, BuildChart must reuse one of them via sourceStepId.
                  - If AVAILABLE DATASETS are present, every BuildChart encoding field must exactly match an existing dataset column name from the referenced sourceStepId.
                  - Do not invent composite or semantic column names such as "category|date" unless that exact column literally exists in the chosen dataset.
                  - A "BuildChart" step must depend on a prior data-retrieval step and include args like:
                    { "sourceStepId": "s1", "chartType": "line|bar|pie|area", "encoding": { "x": "column", "y": ["metric"], "series": "optional_column" } }
-                 - Include an ending "Answer" step.
-                 - Use at most 5 steps.
+                 - Include an ending "SynthesizeFindings" or "Answer" step.
+                 - Use at most 8 steps.
                  - No markdown fences or commentary.
 
                  USER QUESTION:
@@ -246,11 +273,22 @@ encoding.x and encoding.y must reference dataset columns.
             x.StepId,
             x.Outcome,
             x.Text,
+            x.Hypothesis,
+            x.HypothesisStatus,
+            x.Findings,
+            x.Evidence,
+            x.Assumptions,
+            x.Contradictions,
+            x.RemainingUnknowns,
+            x.NextBestAction,
+            x.InformationGain,
             x.ConfidenceScore
         }));
+        var stepArgsJson = step.Args.HasValue ? step.Args.Value.GetRawText() : "{}";
 
         return $$$"""
-                 You generate safe read-only SQL for an agent step.
+                 You generate safe read-only SQL for an autonomous data analyst step.
+                 SQL must serve the analytical goal, not merely fetch raw rows.
 
                  USER QUESTION:
                  {{{userQuestion}}}
@@ -258,6 +296,8 @@ encoding.x and encoding.y must reference dataset columns.
                  STEP:
                  {{{step.Title}}} | {{{step.Type}}}
                  Goal: {{{step.Goal}}}
+                 Args JSON:
+                 {{{stepArgsJson}}}
 
                  PROJECT SCHEMA:
                  {{{schema}}}
@@ -277,6 +317,14 @@ encoding.x and encoding.y must reference dataset columns.
                  - Include LIMIT or rely on rowLimit.
                  - Use only known schema elements.
                  - No markdown fences.
+                 - Prefer aggregated evidence over raw row dumps.
+                 - Alias every calculated metric with clear business names.
+                 - For ProfileData, inspect row counts, date ranges, null rates, duplicate-risk keys, cardinality, and available grains using compact aggregate queries.
+                 - For TestHypothesis, make the query directly prove or weaken the hypothesis in STEP args.
+                 - For CompareSegments, return comparable metrics by segment/time/cohort with enough baseline context.
+                 - For InvestigateAnomaly, compute baseline, current value, delta, and candidate dimensions for drilldown.
+                 - For RootCauseAnalysis, decompose the metric by likely driver dimensions instead of returning all raw records.
+                 - For ValidateFinding, run an independent robustness or contradiction check against prior observations.
 
                  Business metric rules:
                  - When the user asks for sales/revenue/продажи/выручку, use a canonical monetary total if the schema clearly provides one, such as total, amount, revenue, or sales.
@@ -289,7 +337,8 @@ encoding.x and encoding.y must reference dataset columns.
     public string BuildObservationPrompt(string userQuestion, AgentExecutionStep step, string sql, string executionResult)
     {
         return $$$"""
-                 You are evaluating the result of an agent step.
+                 You are evaluating the result of an autonomous data analyst step.
+                 Do not just report that rows were returned. Interpret what changed in the investigation.
 
                  USER QUESTION:
                  {{{userQuestion}}}
@@ -308,10 +357,32 @@ encoding.x and encoding.y must reference dataset columns.
                  {
                    "outcome": "Success|Empty|Insufficient|ValidationFailed|ExecutionFailed|Rejected",
                    "text": "short business explanation in the same language as the user question",
+                   "hypothesis": "hypothesis tested or null",
+                   "hypothesisStatus": "Supported|Weakened|Contradicted|Inconclusive|NotApplicable",
+                   "findings": ["specific finding grounded in RESULT JSON"],
+                   "evidence": ["numbers, comparisons, row counts, date ranges, or other concrete evidence"],
+                   "assumptions": ["assumptions used by this step"],
+                   "contradictions": ["conflicts with prior expectations or data, if any"],
+                   "remainingUnknowns": ["what still needs to be checked"],
+                   "nextBestAction": "most useful next analysis step or null",
                    "retryRecommended": false,
                    "replanRecommended": false,
+                   "needsClarification": false,
+                   "clarificationQuestion": null,
+                   "answerReady": false,
+                   "informationGain": 0.0,
+                   "confidenceDelta": 0.0,
+                   "contradictionRisk": 0.0,
                    "confidenceScore": 0.0
                  }
+
+                 Evaluation rules:
+                 - informationGain: 0.0 means no useful evidence, 1.0 means the result materially changes or resolves the analysis.
+                 - contradictionRisk: 0.0 means no conflict, 1.0 means strong conflict or likely misleading result.
+                 - answerReady can be true only if evidence is sufficient to answer the original user question.
+                 - If the result is empty but the analytical question is still answerable with a broader query, set retryRecommended or replanRecommended.
+                 - If a key definition/timeframe/grain ambiguity blocks a reliable answer, set needsClarification and write one concise clarificationQuestion.
+                 - Keep findings and evidence concrete. Do not invent facts not present in RESULT JSON.
 
                  Language rule:
                  - The "text" field must use the same language as USER QUESTION.
@@ -319,9 +390,93 @@ encoding.x and encoding.y must reference dataset columns.
                  """;
     }
 
+    public string BuildReasoningStepPrompt(
+        string userQuestion,
+        string schema,
+        AgentExecutionStep step,
+        IReadOnlyCollection<AgentStepObservation> priorObservations,
+        AgentInvestigationState investigation)
+    {
+        var observationsJson = System.Text.Json.JsonSerializer.Serialize(priorObservations.Select(x => new
+        {
+            x.StepId,
+            x.Outcome,
+            x.Text,
+            x.Hypothesis,
+            x.HypothesisStatus,
+            x.Findings,
+            x.Evidence,
+            x.Assumptions,
+            x.Contradictions,
+            x.RemainingUnknowns,
+            x.NextBestAction,
+            x.InformationGain,
+            x.ContradictionRisk,
+            x.ConfidenceScore
+        }));
+        var investigationJson = System.Text.Json.JsonSerializer.Serialize(investigation);
+        var stepArgsJson = step.Args.HasValue ? step.Args.Value.GetRawText() : "{}";
+
+        return $$$"""
+                 You are performing a reasoning-only step for an autonomous AI Data Analyst.
+                 This step must improve the investigation without executing SQL.
+
+                 USER QUESTION:
+                 {{{userQuestion}}}
+
+                 STEP:
+                 {{{step.Title}}} | {{{step.Type}}}
+                 Goal: {{{step.Goal}}}
+                 Args JSON:
+                 {{{stepArgsJson}}}
+
+                 PROJECT SCHEMA:
+                 {{{schema}}}
+
+                 INVESTIGATION STATE:
+                 {{{investigationJson}}}
+
+                 PRIOR OBSERVATIONS:
+                 {{{observationsJson}}}
+
+                 Return strict JSON only:
+                 {
+                   "outcome": "Success|Insufficient",
+                   "text": "short analytical note in the same language as the user question",
+                   "hypothesis": "new or active hypothesis, or null",
+                   "hypothesisStatus": "Supported|Weakened|Contradicted|Inconclusive|NotApplicable",
+                   "findings": ["reasoning finding or analytical framing"],
+                   "evidence": ["evidence already known from prior observations, if any"],
+                   "assumptions": ["assumptions being adopted"],
+                   "contradictions": ["contradictions or risks noticed"],
+                   "remainingUnknowns": ["unknowns that still matter"],
+                   "nextBestAction": "most useful next analysis step",
+                   "retryRecommended": false,
+                   "replanRecommended": false,
+                   "needsClarification": false,
+                   "clarificationQuestion": null,
+                   "answerReady": false,
+                   "informationGain": 0.0,
+                   "confidenceDelta": 0.0,
+                   "contradictionRisk": 0.0,
+                   "confidenceScore": 0.0
+                 }
+
+                 Step behavior:
+                 - ClarifyOrAssume: ask one clarification only when ambiguity would materially change the answer; otherwise record explicit assumptions.
+                 - DefineMetric: define metric formula, grain, timeframe, filters, and baseline assumptions.
+                 - GenerateHypotheses: produce 3-5 candidate hypotheses or analytical paths, prioritized by expected information gain.
+                 - SynthesizeFindings: set answerReady true only when the evidence is enough for a final analyst brief.
+                 - Keep output concise and concrete.
+                 - Do not invent data values that were not observed.
+                 - No markdown fences or commentary.
+                 """;
+    }
+
     public string BuildFinalAnswerPrompt(
         string userQuestion,
         IReadOnlyCollection<AgentStepObservation> observations,
+        AgentInvestigationState investigation,
         FinalAnswerPresentationContext presentationContext)
     {
         var observationsJson = System.Text.Json.JsonSerializer.Serialize(observations.Select(x => new
@@ -329,21 +484,36 @@ encoding.x and encoding.y must reference dataset columns.
             x.StepId,
             x.Outcome,
             x.Text,
+            x.Hypothesis,
+            x.HypothesisStatus,
+            x.Findings,
+            x.Evidence,
+            x.Assumptions,
+            x.Contradictions,
+            x.RemainingUnknowns,
+            x.NextBestAction,
+            x.InformationGain,
+            x.ConfidenceDelta,
+            x.ContradictionRisk,
             x.ConfidenceScore,
             Data = TableDataCompactor.CompactForAi(x.Data)
         }));
+        var investigationJson = System.Text.Json.JsonSerializer.Serialize(investigation);
         var presentationJson = System.Text.Json.JsonSerializer.Serialize(presentationContext);
 
         return $$$"""
-                 Provide a concise final answer grounded only in the validated observations below.
+                 Provide a concise analyst brief grounded only in the validated observations below.
                  If the observations are insufficient, explain why a reliable answer could not be produced.
                  Answer in the same language as USER QUESTION.
                  If USER QUESTION is Russian, answer in Russian.
                  Do not switch to English unless the user asked in English.
-                 Keep the final answer to 1-3 short sentences.
+                 Keep the final answer compact: answer first, then evidence/caveat only if useful.
 
                  PRESENTATION CONTEXT:
                  {{{presentationJson}}}
+
+                 INVESTIGATION STATE:
+                 {{{investigationJson}}}
 
                  Structured artifact rule:
                  - If hasVisibleStructuredArtifact is true, the UI already shows the main table/chart.
@@ -352,6 +522,13 @@ encoding.x and encoding.y must reference dataset columns.
                  - If sales/revenue was calculated from UnitPrice, Quantity, and Discount, say briefly that sales are calculated with discounts.
                  - If chartBuildFailed is true and hasVisibleFallbackArtifact is true, explicitly say that the chart could not be built and that the prepared fallback data is shown in the table.
                  - If chartFailureReason is present, summarize the reason briefly without exposing raw stack traces.
+
+                 Analyst brief rules:
+                 - Start with the direct answer or the best-supported conclusion.
+                 - Mention the strongest evidence, not every intermediate step.
+                 - Mention major assumptions, caveats, or contradictions if they affect the conclusion.
+                 - If a clarification is required, ask exactly one concise follow-up question.
+                 - Do not overstate certainty. Use confidence and uncertainty from observations.
 
                  USER QUESTION:
                  {{{userQuestion}}}
