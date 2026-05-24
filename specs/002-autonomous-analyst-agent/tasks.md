@@ -69,9 +69,10 @@
 
 **Purpose**: Turn planning into investigation design.
 
-- [ ] T020 [Planner] Rewrite `PromptBuilder.BuildAgentPlanPrompt` to require investigation strategy fields.
+- [X] T020 [Planner] Rewrite `PromptBuilder.BuildAgentPlanPrompt` to require investigation strategy fields.
   - Path: `MindIxDb/src/Application/Services/PromptBuilder.cs`
   - Acceptance: Planner output includes investigation goal, normalized business question, assumptions, metric definition or metric-definition step, hypotheses or hypothesis-generation step, validation strategy, and stop criteria.
+  - Done: Updated `BuildAgentPlanPrompt` to require explicit investigation strategy fields, including assumptions, ambiguity risks, validation strategy, stop criteria, and analytical step metadata. Strengthened planning instructions for metric definition, profiling, hypotheses, validation, contradiction checks, and preferred synthesis behavior.
 
 - [ ] T021 [Planner] Add strict JSON schema validation for plans.
   - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb.Tests/AgentPlannerTests.cs`

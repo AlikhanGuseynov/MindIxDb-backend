@@ -207,6 +207,14 @@ encoding.x and encoding.y must reference dataset columns.
                    "investigationGoal": "what decision or analytical question this run must resolve",
                    "businessQuestion": "normalized business question",
                    "metricDefinition": "metric formula, grain, timeframe, and segment assumptions if relevant",
+                   "assumptions": ["explicit assumptions accepted instead of asking the user"],
+                   "ambiguityRisks": ["ambiguities that could materially change the answer"],
+                   "validationStrategy": "how the agent will avoid misleading conclusions",
+                   "stopCriteria": {
+                     "enoughEvidence": "what evidence is sufficient to answer",
+                     "mustNotAnswerIf": ["conditions that require caveat, clarification, or no-answer"],
+                     "requiredChecks": ["profile, hypothesis test, comparison, or validation checks required before synthesis"]
+                   },
                    "steps": [
                      {
                        "id": "s1",
@@ -214,6 +222,12 @@ encoding.x and encoding.y must reference dataset columns.
                        "type": "ClarifyOrAssume|DefineMetric|ProfileData|GenerateHypotheses|TestHypothesis|CompareSegments|InvestigateAnomaly|RootCauseAnalysis|ValidateFinding|SynthesizeFindings|BuildChart|Answer",
                        "goal": "what this step proves, disproves, or clarifies",
                        "dependsOn": [],
+                       "metadata": {
+                         "analyticalPurpose": "frame|profile|hypothesize|test|compare|investigate_anomaly|root_cause|validate|synthesize|visualize",
+                         "hypothesisId": "stable hypothesis id if this step tests one, otherwise null",
+                         "evidenceIds": ["expected or prior evidence ids if known"],
+                         "presentationMode": "visible|collapsed|final"
+                       },
                        "args": {
                          "analysisQuestion": "specific question for this step",
                          "metric": "metric name or formula if relevant",
@@ -229,6 +243,10 @@ encoding.x and encoding.y must reference dataset columns.
 
                  Investigation behavior:
                  - Default to Frame -> Profile -> Hypothesize -> Test -> Reflect -> Synthesize.
+                 - Always make the investigation strategy explicit in summary, assumptions, ambiguityRisks, validationStrategy, and stopCriteria.
+                 - If the user asks a metric question, define the metric or add a DefineMetric step before SQL-backed evidence.
+                 - If the user asks "why", "what changed", "root cause", "spike", "drop", "anomaly", or requests a recommendation, include hypotheses and at least one validation or contradiction check unless the schema makes the question unanswerable.
+                 - If data may be missing or partial, include ProfileData before final synthesis.
                  - Use ClarifyOrAssume only for high-impact ambiguity. If the ambiguity can be handled safely, record an assumption instead of asking the user.
                  - Use DefineMetric when the user asks about a business metric, trend, anomaly, performance, ranking, conversion, revenue, sales, retention, churn, growth, or comparison.
                  - Use ProfileData to inspect coverage, date ranges, nulls, duplicates, and grain before trusting a complex answer.
@@ -245,6 +263,8 @@ encoding.x and encoding.y must reference dataset columns.
                  - Write user-facing titles, goals, and final-answer step labels in the same language as the user question.
                  - Stay project-scoped and read-only.
                  - Each SQL-backed step must be tied to a business question, metric, hypothesis, or validation check.
+                 - Each step must include metadata.analyticalPurpose.
+                 - Hypothesis-testing steps should use stable ids such as h1, h2, h3 in metadata.hypothesisId and args.hypothesis.
                  - Do not plan redundant SQL steps that only fetch raw rows without analytical purpose.
                  - Use "BuildChart" when the user explicitly asks for a chart/graph/visualization.
                  - If AVAILABLE DATASETS are present, BuildChart must reuse one of them via sourceStepId.
@@ -253,6 +273,7 @@ encoding.x and encoding.y must reference dataset columns.
                  - A "BuildChart" step must depend on a prior data-retrieval step and include args like:
                    { "sourceStepId": "s1", "chartType": "line|bar|pie|area", "encoding": { "x": "column", "y": ["metric"], "series": "optional_column" } }
                  - Include an ending "SynthesizeFindings" or "Answer" step.
+                 - Prefer SynthesizeFindings over Answer when any data was gathered.
                  - Use at most 8 steps.
                  - No markdown fences or commentary.
 
