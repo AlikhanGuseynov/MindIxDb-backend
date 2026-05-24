@@ -58,6 +58,68 @@ public sealed class Hypothesis
     public List<string> SupportingEvidenceIds { get; init; } = new();
     public List<string> WeakeningEvidenceIds { get; init; } = new();
     public ConfidenceAssessment Confidence { get; set; } = ConfidenceAssessment.Low("Not tested yet");
+
+    public bool TryTransitionTo(string nextStatus)
+    {
+        if (!HypothesisStatusPolicy.CanTransition(Status, nextStatus))
+            return false;
+
+        Status = HypothesisStatusPolicy.Normalize(nextStatus);
+        return true;
+    }
+}
+
+public static class HypothesisStatusPolicy
+{
+    public const string Proposed = "Proposed";
+    public const string Testing = "Testing";
+    public const string Supported = "Supported";
+    public const string Weakened = "Weakened";
+    public const string Rejected = "Rejected";
+    public const string Unresolved = "Unresolved";
+
+    private static readonly HashSet<string> KnownStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        Proposed,
+        Testing,
+        Supported,
+        Weakened,
+        Rejected,
+        Unresolved
+    };
+
+    private static readonly Dictionary<string, string[]> AllowedTransitions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [Proposed] = new[] { Testing, Supported, Weakened, Rejected, Unresolved },
+        [Testing] = new[] { Supported, Weakened, Rejected, Unresolved },
+        [Supported] = new[] { Weakened, Rejected, Unresolved },
+        [Weakened] = new[] { Testing, Supported, Rejected, Unresolved },
+        [Rejected] = new[] { Testing, Unresolved },
+        [Unresolved] = new[] { Testing, Supported, Weakened, Rejected }
+    };
+
+    public static bool IsKnown(string status)
+    {
+        return KnownStatuses.Contains(status);
+    }
+
+    public static string Normalize(string status)
+    {
+        return KnownStatuses.FirstOrDefault(known => string.Equals(known, status, StringComparison.OrdinalIgnoreCase))
+               ?? Proposed;
+    }
+
+    public static bool CanTransition(string currentStatus, string nextStatus)
+    {
+        var current = Normalize(currentStatus);
+        var next = Normalize(nextStatus);
+
+        if (string.Equals(current, next, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return AllowedTransitions.TryGetValue(current, out var allowed) &&
+               allowed.Any(status => string.Equals(status, next, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 public sealed class Evidence
@@ -160,4 +222,3 @@ public sealed class ConfidenceAssessment
         Reason = reason
     };
 }
-

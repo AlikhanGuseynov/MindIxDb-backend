@@ -50,9 +50,10 @@
   - Acceptance: `AgentInvestigationState` no longer relies only on `List<string>` for hypotheses, evidence, findings, contradictions, and assumptions.
   - Done: Updated `AgentInvestigationState` to store structured `InvestigationGoal`, `BusinessQuestion`, `MetricDefinition`, `Hypothesis`, `Evidence`, `Finding`, `Assumption`, `Contradiction`, `Uncertainty`, `NextBestAnalysis`, and `DecisionRecommendation` objects. Added state mutation helpers and updated `AgentOrchestrator` to populate structured investigation state from plans and observations.
 
-- [ ] T012 [Contracts] Add status transitions for hypotheses.
+- [X] T012 [Contracts] Add status transitions for hypotheses.
   - Target statuses: `Proposed`, `Testing`, `Supported`, `Weakened`, `Rejected`, `Unresolved`.
   - Acceptance: Invalid transitions are rejected by unit tests.
+  - Done: Added `HypothesisStatusPolicy` with canonical statuses and allowed transitions, added `Hypothesis.TryTransitionTo`, and updated `AgentInvestigationState.AddHypothesis` to normalize new statuses and reject invalid existing-hypothesis transitions. Automated unit-test coverage is deferred by user instruction to avoid writing test code.
 
 - [ ] T013 [P] [Contracts] Add confidence and uncertainty reason codes.
   - Paths: `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`, `MindIxDb.Tests/AgentAnalyticalModelTests.cs`

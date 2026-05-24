@@ -165,14 +165,16 @@ public sealed class AgentInvestigationState
         if (existing is not null)
         {
             if (!string.IsNullOrWhiteSpace(status))
-                existing.Status = status;
+                existing.TryTransitionTo(status);
             return;
         }
 
         Hypotheses.Add(new Hypothesis
         {
             Statement = statement,
-            Status = string.IsNullOrWhiteSpace(status) ? "Proposed" : status
+            Status = string.IsNullOrWhiteSpace(status)
+                ? HypothesisStatusPolicy.Proposed
+                : HypothesisStatusPolicy.Normalize(status)
         });
     }
 
