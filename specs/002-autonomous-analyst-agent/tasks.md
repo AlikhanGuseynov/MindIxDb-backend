@@ -60,9 +60,10 @@
   - Acceptance: Confidence must include a level and reason; high confidence is impossible without evidence.
   - Done: Added canonical `ConfidenceLevels`, `ConfidenceReasonCodes`, and `UncertaintyReasonCodes`; extended `ConfidenceAssessment` with evidence ids and evidence-backed high-confidence detection; changed high-confidence creation to require evidence ids; added uncertainty reason codes to remaining-unknown capture. Test-file work is deferred by user instruction to avoid writing test code.
 
-- [ ] T014 [P] [Contracts] Define analytical step metadata contract.
+- [X] T014 [P] [Contracts] Define analytical step metadata contract.
   - Paths: `MindIxDb/src/Application/DTOs/Message/ChatMessageStepDto.cs`, `MindIxDb/src/Application/DTOs/Message/MessagePartMetadata.cs`
   - Acceptance: Steps can expose purpose, hypothesis id, evidence ids, and presentation mode without breaking existing clients.
+  - Done: Extended chat step DTO metadata with optional analytical purpose, hypothesis id, evidence ids, and presentation mode; updated metadata serialization/extraction helpers; extended agent trace writing to persist analytical step metadata from `AgentExecutionStep.Metadata` while preserving backward compatibility for existing clients.
 
 ## Phase 2: Planner Upgrade
 

@@ -74,7 +74,11 @@ public sealed class AgentTraceWriter
             args,
             ResolveStepOrder(context, step.Id),
             step.Title,
-            step.Goal);
+            step.Goal,
+            analyticalPurpose: ResolveStepMetadata(step, "analyticalPurpose") ?? step.Goal,
+            hypothesisId: ResolveStepMetadata(step, "hypothesisId"),
+            evidenceIds: ResolveStepMetadataList(step, "evidenceIds"),
+            presentationMode: ResolveStepMetadata(step, "presentationMode"));
         persisted.Status = "Running";
         persisted.StartedAt = DateTime.UtcNow;
         persisted.FinishedAt = null;
@@ -354,7 +358,11 @@ public sealed class AgentTraceWriter
                 },
                 planStep.Order,
                 planStep.Step.Title,
-                planStep.Step.Goal);
+                planStep.Step.Goal,
+                analyticalPurpose: ResolveStepMetadata(planStep.Step, "analyticalPurpose") ?? planStep.Step.Goal,
+                hypothesisId: ResolveStepMetadata(planStep.Step, "hypothesisId"),
+                evidenceIds: ResolveStepMetadataList(planStep.Step, "evidenceIds"),
+                presentationMode: ResolveStepMetadata(planStep.Step, "presentationMode"));
 
             if (string.Equals(persisted.Status, "Success", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(persisted.Status, "Failed", StringComparison.OrdinalIgnoreCase) ||
@@ -388,5 +396,23 @@ public sealed class AgentTraceWriter
             .FirstOrDefault(x => string.Equals(x.Id, stepId, StringComparison.OrdinalIgnoreCase));
 
         return match?.Order ?? 0;
+    }
+
+    private static string? ResolveStepMetadata(AgentExecutionStep step, string key)
+    {
+        return step.Metadata.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
+            ? value
+            : null;
+    }
+
+    private static IEnumerable<string> ResolveStepMetadataList(AgentExecutionStep step, string key)
+    {
+        var value = ResolveStepMetadata(step, key);
+        if (string.IsNullOrWhiteSpace(value))
+            return Array.Empty<string>();
+
+        return value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(item => !string.IsNullOrWhiteSpace(item));
     }
 }

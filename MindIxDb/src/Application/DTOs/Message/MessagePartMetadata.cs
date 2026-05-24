@@ -21,6 +21,18 @@ public static class MessagePartMetadata
             if (root.TryGetProperty("title", out var titleEl))
                 metadata["title"] = ReadJsonValue(titleEl);
 
+            if (root.TryGetProperty("analyticalPurpose", out var analyticalPurposeEl))
+                metadata["analyticalPurpose"] = ReadJsonValue(analyticalPurposeEl);
+
+            if (root.TryGetProperty("hypothesisId", out var hypothesisIdEl))
+                metadata["hypothesisId"] = ReadJsonValue(hypothesisIdEl);
+
+            if (root.TryGetProperty("evidenceIds", out var evidenceIdsEl) &&
+                evidenceIdsEl.ValueKind == JsonValueKind.Array)
+            {
+                metadata["evidenceIds"] = JsonSerializer.Deserialize<object>(evidenceIdsEl.GetRawText());
+            }
+
             if (root.TryGetProperty("presentation", out var presentationEl) &&
                 presentationEl.ValueKind == JsonValueKind.Object)
             {

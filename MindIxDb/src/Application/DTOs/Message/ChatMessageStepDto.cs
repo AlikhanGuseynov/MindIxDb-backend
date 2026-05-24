@@ -15,6 +15,10 @@ public sealed class ChatMessageStepDto
     public DateTime? CompletedAt { get; set; }
     public string? Detail { get; set; }
     public string? Error { get; set; }
+    public string? AnalyticalPurpose { get; set; }
+    public string? HypothesisId { get; set; }
+    public List<string> EvidenceIds { get; set; } = new();
+    public string? PresentationMode { get; set; }
 }
 
 public sealed class ChatMessageStepUpdateDto
@@ -29,6 +33,10 @@ internal sealed class MessageStepMetadata
     public string? Title { get; init; }
     public string? Description { get; init; }
     public string? Detail { get; init; }
+    public string? AnalyticalPurpose { get; init; }
+    public string? HypothesisId { get; init; }
+    public List<string> EvidenceIds { get; init; } = new();
+    public string? PresentationMode { get; init; }
 }
 
 public static class ChatMessageStepExtensions
@@ -50,7 +58,11 @@ public static class ChatMessageStepExtensions
             StartedAt = normalizedStatus == "Pending" ? null : step.StartedAt,
             CompletedAt = step.FinishedAt,
             Detail = metadata?.Detail,
-            Error = step.Error
+            Error = step.Error,
+            AnalyticalPurpose = metadata?.AnalyticalPurpose,
+            HypothesisId = metadata?.HypothesisId,
+            EvidenceIds = metadata?.EvidenceIds ?? new List<string>(),
+            PresentationMode = metadata?.PresentationMode
         };
     }
 
@@ -63,13 +75,40 @@ public static class ChatMessageStepExtensions
         };
     }
 
-    public static string BuildArgsJsonWithMetadata(JsonElement args, int order, string title, string? description, string? detail = null)
+    public static string BuildArgsJsonWithMetadata(
+        JsonElement args,
+        int order,
+        string title,
+        string? description,
+        string? detail = null,
+        string? analyticalPurpose = null,
+        string? hypothesisId = null,
+        IEnumerable<string>? evidenceIds = null,
+        string? presentationMode = null)
     {
         var argsObject = JsonSerializer.Deserialize<object?>(args.GetRawText());
-        return BuildArgsJsonWithMetadata(argsObject, order, title, description, detail);
+        return BuildArgsJsonWithMetadata(
+            argsObject,
+            order,
+            title,
+            description,
+            detail,
+            analyticalPurpose,
+            hypothesisId,
+            evidenceIds,
+            presentationMode);
     }
 
-    public static string BuildArgsJsonWithMetadata(object? args, int order, string title, string? description, string? detail = null)
+    public static string BuildArgsJsonWithMetadata(
+        object? args,
+        int order,
+        string title,
+        string? description,
+        string? detail = null,
+        string? analyticalPurpose = null,
+        string? hypothesisId = null,
+        IEnumerable<string>? evidenceIds = null,
+        string? presentationMode = null)
     {
         return JsonSerializer.Serialize(new
         {
@@ -78,7 +117,11 @@ public static class ChatMessageStepExtensions
                 order,
                 title,
                 description,
-                detail
+                detail,
+                analyticalPurpose,
+                hypothesisId,
+                evidenceIds = evidenceIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                presentationMode
             },
             args
         });
@@ -118,6 +161,24 @@ public static class ChatMessageStepExtensions
                     : null,
                 Detail = metadataElement.TryGetProperty("detail", out var detailElement) && detailElement.ValueKind == JsonValueKind.String
                     ? detailElement.GetString()
+                    : null,
+                AnalyticalPurpose = metadataElement.TryGetProperty("analyticalPurpose", out var analyticalPurposeElement) && analyticalPurposeElement.ValueKind == JsonValueKind.String
+                    ? analyticalPurposeElement.GetString()
+                    : null,
+                HypothesisId = metadataElement.TryGetProperty("hypothesisId", out var hypothesisIdElement) && hypothesisIdElement.ValueKind == JsonValueKind.String
+                    ? hypothesisIdElement.GetString()
+                    : null,
+                EvidenceIds = metadataElement.TryGetProperty("evidenceIds", out var evidenceIdsElement) && evidenceIdsElement.ValueKind == JsonValueKind.Array
+                    ? evidenceIdsElement
+                        .EnumerateArray()
+                        .Where(element => element.ValueKind == JsonValueKind.String)
+                        .Select(element => element.GetString())
+                        .Where(value => !string.IsNullOrWhiteSpace(value))
+                        .Select(value => value!)
+                        .ToList()
+                    : new List<string>(),
+                PresentationMode = metadataElement.TryGetProperty("presentationMode", out var presentationModeElement) && presentationModeElement.ValueKind == JsonValueKind.String
+                    ? presentationModeElement.GetString()
                     : null
             };
         }
