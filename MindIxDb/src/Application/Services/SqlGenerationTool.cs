@@ -53,7 +53,9 @@ public sealed class SqlGenerationTool : ISqlGenerationTool
                         : null,
                     ["hypothesisId"] = step.Metadata.TryGetValue("hypothesisId", out var hypothesisId)
                         ? hypothesisId
-                        : null
+                        : null,
+                    ["hypothesis"] = ReadStepArgString(step, "hypothesis"),
+                    ["expectedEvidence"] = ReadStepArgString(step, "expectedEvidence")
                 });
         }
         catch (Exception ex)
@@ -73,5 +75,18 @@ public sealed class SqlGenerationTool : ISqlGenerationTool
             .Where(line => !line.TrimStart().StartsWith("```", StringComparison.Ordinal))
             .ToArray();
         return string.Join('\n', lines).Trim();
+    }
+
+    private static string? ReadStepArgString(AgentExecutionStep step, string propertyName)
+    {
+        if (!step.Args.HasValue)
+            return null;
+
+        var args = step.Args.Value;
+        return args.ValueKind == JsonValueKind.Object &&
+               args.TryGetProperty(propertyName, out var element) &&
+               element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
     }
 }

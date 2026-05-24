@@ -300,6 +300,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     step.Goal,
                     request.Sql,
                     request.RowLimit,
+                    request.Metadata,
                     attempt = step.AttemptCount
                 }, ct);
 

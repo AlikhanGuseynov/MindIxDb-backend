@@ -358,6 +358,8 @@ encoding.x and encoding.y must reference dataset columns.
                  - ProfileData should include null/unknown bucket checks when segmentation, category, cohort, customer, product, channel, or region analysis is involved.
                  - ProfileData should include duplicate-risk checks when an obvious id field exists for the requested entity.
                  - For TestHypothesis, make the query directly prove or weaken the hypothesis in STEP args.
+                 - TestHypothesis must use args.hypothesis and args.expectedEvidence. The SQL should return the smallest aggregate evidence needed to mark the hypothesis Supported, Weakened, Rejected, or Unresolved.
+                 - TestHypothesis should include comparable baseline values when the hypothesis is about change, spike, drop, growth, decline, or relative performance.
                  - For CompareSegments, return comparable metrics by segment/time/cohort with enough baseline context.
                  - For InvestigateAnomaly, compute baseline, current value, delta, and candidate dimensions for drilldown.
                  - For RootCauseAnalysis, decompose the metric by likely driver dimensions instead of returning all raw records.

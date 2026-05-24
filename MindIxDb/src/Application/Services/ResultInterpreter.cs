@@ -168,6 +168,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                 return BuildProfileDataObservation(step, executionResult, rowCount, useRussian);
             }
 
+            if (string.Equals(step.Type, "TestHypothesis", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildTestHypothesisObservation(step, executionResult, rowCount, useRussian);
+            }
+
             return new AgentStepObservation
             {
                 StepId = step.Id,
@@ -210,6 +215,55 @@ public sealed class ResultInterpreter : IResultInterpreter
                 Data = executionResult
             };
         }
+    }
+
+    private static AgentStepObservation BuildTestHypothesisObservation(
+        AgentExecutionStep step,
+        string executionResult,
+        int rowCount,
+        bool useRussian)
+    {
+        var hypothesis = ReadStepArgString(step, "hypothesis") ?? step.Goal;
+        var expectedEvidence = ReadStepArgString(step, "expectedEvidence");
+        var evidence = new List<string>
+        {
+            useRussian
+                ? $"Проверка гипотезы вернула {rowCount} строк данных."
+                : $"Hypothesis test returned {rowCount} rows of evidence."
+        };
+
+        if (!string.IsNullOrWhiteSpace(expectedEvidence))
+        {
+            evidence.Add(useRussian
+                ? $"Ожидаемое evidence: {expectedEvidence}."
+                : $"Expected evidence: {expectedEvidence}.");
+        }
+
+        return new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = useRussian
+                ? "Гипотеза получила проверяемое evidence; статус нужно уточнять по интерпретации результата."
+                : "The hypothesis now has testable evidence; interpret the result before treating it as a finding.",
+            Hypothesis = hypothesis,
+            HypothesisStatus = "Testing",
+            Evidence = evidence,
+            Findings = new List<string>
+            {
+                useRussian
+                    ? "Получено evidence для проверки конкретной гипотезы."
+                    : "Evidence was collected for a specific hypothesis."
+            },
+            NextBestAction = useRussian
+                ? "Интерпретировать evidence и при необходимости проверить альтернативную гипотезу."
+                : "Interpret the evidence and test an alternative hypothesis if needed.",
+            InformationGain = 0.7,
+            ConfidenceDelta = 0.2,
+            ContradictionRisk = 0.15,
+            ConfidenceScore = 0.7,
+            Data = executionResult
+        };
     }
 
     private static AgentStepObservation BuildProfileDataObservation(
@@ -282,6 +336,19 @@ public sealed class ResultInterpreter : IResultInterpreter
         {
             return new List<string>();
         }
+    }
+
+    private static string? ReadStepArgString(AgentExecutionStep step, string propertyName)
+    {
+        if (!step.Args.HasValue)
+            return null;
+
+        var args = step.Args.Value;
+        return args.ValueKind == JsonValueKind.Object &&
+               args.TryGetProperty(propertyName, out var element) &&
+               element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
     }
 
     private static AgentStepObservation ParseObservation(JsonElement root, AgentStepObservation fallback, object? data)

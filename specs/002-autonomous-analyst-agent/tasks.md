@@ -113,9 +113,10 @@
   - Acceptance: RCA/anomaly questions produce at least 3 plausible hypotheses when schema permits.
   - Done: Added multi-hypothesis support to `AgentStepObservation`, reasoning/observation prompt schemas, final-answer context, result parsing, and investigation-state ingestion. `GenerateHypotheses` can now return a structured `hypotheses` array with 3-5 candidate explanations instead of compressing hypotheses into one text field.
 
-- [ ] T033 [Execution] Implement `TestHypothesis` workflow.
+- [X] T033 [Execution] Implement `TestHypothesis` workflow.
   - Paths: `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
   - Acceptance: Every SQL query has a hypothesis id, expected evidence, and interpretation contract.
+  - Done: Added hypothesis and expected-evidence extraction to SQL tool request metadata, persisted request metadata in step args, strengthened SQL-generation instructions for `TestHypothesis`, and added a hypothesis-specific heuristic interpreter that marks the hypothesis as testing and records expected evidence for downstream interpretation.
 
 - [ ] T034 [Execution] Implement `CompareSegments` workflow.
   - Paths: `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
