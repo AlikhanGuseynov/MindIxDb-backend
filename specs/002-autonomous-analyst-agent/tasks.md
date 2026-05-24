@@ -41,9 +41,10 @@
 
 **Purpose**: Make analytical thinking first-class in code instead of prompt-only behavior.
 
-- [ ] T010 [Contracts] Replace string-only analytical fields with structured models in `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`.
+- [X] T010 [Contracts] Replace string-only analytical fields with structured models in `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`.
   - Add: `InvestigationGoal`, `BusinessQuestion`, `MetricDefinition`, `DataProfile`, `Hypothesis`, `Evidence`, `Finding`, `Contradiction`, `Assumption`, `Uncertainty`, `NextBestAnalysis`, `DecisionRecommendation`.
   - Acceptance: Models serialize cleanly to JSON and can be persisted in current trace artifacts.
+  - Done: Added `AgentAnalyticalModels.cs` with structured investigation goal, business question, metric definition, data profile, hypothesis, evidence, finding, contradiction, assumption, uncertainty, next-best-analysis, decision recommendation, and confidence assessment models. Kept the models serialization-friendly and disconnected from runtime flow so `T011` can wire them separately.
 
 - [ ] T011 [Contracts] Update `MindIxDb/src/Application/Orchestration/AgentExecutionModels.cs` to reference structured analytical models.
   - Acceptance: `AgentInvestigationState` no longer relies only on `List<string>` for hypotheses, evidence, findings, contradictions, and assumptions.
