@@ -589,46 +589,25 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         if (context.Plan is null)
             return;
 
-        if (!string.IsNullOrWhiteSpace(context.Plan.InvestigationGoal))
-            context.Investigation.InvestigationGoal = context.Plan.InvestigationGoal;
-
-        if (!string.IsNullOrWhiteSpace(context.Plan.BusinessQuestion))
-            context.Investigation.BusinessQuestion = context.Plan.BusinessQuestion;
-
-        AddUnique(context.Investigation.MetricDefinitions, context.Plan.MetricDefinition);
+        context.Investigation.SetInvestigationGoal(context.Plan.InvestigationGoal);
+        context.Investigation.SetBusinessQuestion(context.UserInput, context.Plan.BusinessQuestion);
+        context.Investigation.AddMetricDefinition(context.Plan.MetricDefinition);
     }
 
     private static void ApplyObservationToInvestigation(
         AgentExecutionContext context,
         AgentStepObservation observation)
     {
-        AddUnique(context.Investigation.Hypotheses, observation.Hypothesis);
-        AddRangeUnique(context.Investigation.Evidence, observation.Evidence);
-        AddRangeUnique(context.Investigation.Findings, observation.Findings);
-        AddRangeUnique(context.Investigation.Assumptions, observation.Assumptions);
-        AddRangeUnique(context.Investigation.Contradictions, observation.Contradictions);
-        AddRangeUnique(context.Investigation.RemainingUnknowns, observation.RemainingUnknowns);
-        AddUnique(context.Investigation.NextBestAnalyses, observation.NextBestAction);
+        context.Investigation.AddHypothesis(observation.Hypothesis, observation.HypothesisStatus);
+        context.Investigation.AddEvidence(observation.Evidence, observation.StepId, observation.Hypothesis);
+        context.Investigation.AddFindings(observation.Findings);
+        context.Investigation.AddAssumptions(observation.Assumptions);
+        context.Investigation.AddContradictions(observation.Contradictions);
+        context.Investigation.AddRemainingUnknowns(observation.RemainingUnknowns);
+        context.Investigation.AddNextBestAnalysis(observation.NextBestAction);
 
         if (observation.AnswerReady)
-            AddUnique(context.Investigation.DecisionRecommendations, observation.Text);
-    }
-
-    private static void AddRangeUnique(List<string> target, IEnumerable<string> values)
-    {
-        foreach (var value in values)
-        {
-            AddUnique(target, value);
-        }
-    }
-
-    private static void AddUnique(List<string> target, string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return;
-
-        if (!target.Any(existing => string.Equals(existing, value, StringComparison.OrdinalIgnoreCase)))
-            target.Add(value);
+            context.Investigation.AddDecisionRecommendation(observation.Text);
     }
 
     private async Task<bool> PromotePrimaryArtifactIfNeededAsync(

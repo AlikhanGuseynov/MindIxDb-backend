@@ -46,8 +46,9 @@
   - Acceptance: Models serialize cleanly to JSON and can be persisted in current trace artifacts.
   - Done: Added `AgentAnalyticalModels.cs` with structured investigation goal, business question, metric definition, data profile, hypothesis, evidence, finding, contradiction, assumption, uncertainty, next-best-analysis, decision recommendation, and confidence assessment models. Kept the models serialization-friendly and disconnected from runtime flow so `T011` can wire them separately.
 
-- [ ] T011 [Contracts] Update `MindIxDb/src/Application/Orchestration/AgentExecutionModels.cs` to reference structured analytical models.
+- [X] T011 [Contracts] Update `MindIxDb/src/Application/Orchestration/AgentExecutionModels.cs` to reference structured analytical models.
   - Acceptance: `AgentInvestigationState` no longer relies only on `List<string>` for hypotheses, evidence, findings, contradictions, and assumptions.
+  - Done: Updated `AgentInvestigationState` to store structured `InvestigationGoal`, `BusinessQuestion`, `MetricDefinition`, `Hypothesis`, `Evidence`, `Finding`, `Assumption`, `Contradiction`, `Uncertainty`, `NextBestAnalysis`, and `DecisionRecommendation` objects. Added state mutation helpers and updated `AgentOrchestrator` to populate structured investigation state from plans and observations.
 
 - [ ] T012 [Contracts] Add status transitions for hypotheses.
   - Target statuses: `Proposed`, `Testing`, `Supported`, `Weakened`, `Rejected`, `Unresolved`.
