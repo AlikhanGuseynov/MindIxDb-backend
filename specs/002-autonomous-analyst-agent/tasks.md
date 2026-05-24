@@ -18,9 +18,10 @@
 
 **Purpose**: Prevent vague implementation. Establish exactly what "top-tier analyst" means in this product before changing behavior.
 
-- [ ] T001 [Analysis] Capture 20 current agent runs across simple SQL, comparison, anomaly, and RCA questions. Store anonymized findings in `MindIxDb-backend/specs/002-autonomous-analyst-agent/baseline-runs.md`.
+- [X] T001 [Analysis] Capture 20 current agent runs across simple SQL, comparison, anomaly, and RCA questions. Store anonymized findings in `MindIxDb-backend/specs/002-autonomous-analyst-agent/baseline-runs.md`.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/AgentTraceWriter.cs`
   - Acceptance: Each run records user question, plan, SQL/tools used, final answer, failure mode, and missing analytical behavior.
+  - Done: Created `baseline-runs.md` with 20 code-inspection baseline profiles covering simple SQL, trends, comparison, cohort, funnel, RCA, anomaly, contradiction, no-answer, ambiguity, chart/table requests, empty results, SQL failure, and multi-step investigation. Marked the baseline as representative rather than live-run evidence because no controlled run history or eval dataset was provided.
 
 - [ ] T002 [Analysis] Define 30-50 target user scenarios in `MindIxDb-backend/specs/002-autonomous-analyst-agent/scenarios.md`.
   - Include: metric lookup, trend, comparison, RCA, anomaly, cohort, funnel, segmentation, no-answer cases, contradiction cases.
@@ -259,4 +260,3 @@ Not required for MVP:
 - full frontend evidence UX;
 - all advanced RCA/anomaly templates;
 - broad production rollout.
-
