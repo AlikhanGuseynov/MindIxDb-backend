@@ -23,9 +23,10 @@
   - Acceptance: Each run records user question, plan, SQL/tools used, final answer, failure mode, and missing analytical behavior.
   - Done: Created `baseline-runs.md` with 20 code-inspection baseline profiles covering simple SQL, trends, comparison, cohort, funnel, RCA, anomaly, contradiction, no-answer, ambiguity, chart/table requests, empty results, SQL failure, and multi-step investigation. Marked the baseline as representative rather than live-run evidence because no controlled run history or eval dataset was provided.
 
-- [ ] T002 [Analysis] Define 30-50 target user scenarios in `MindIxDb-backend/specs/002-autonomous-analyst-agent/scenarios.md`.
+- [X] T002 [Analysis] Define 30-50 target user scenarios in `MindIxDb-backend/specs/002-autonomous-analyst-agent/scenarios.md`.
   - Include: metric lookup, trend, comparison, RCA, anomaly, cohort, funnel, segmentation, no-answer cases, contradiction cases.
   - Acceptance: Each scenario has expected behavior, not only expected text.
+  - Done: Created `scenarios.md` with 40 target behavior scenarios covering metric lookup, trend, comparison, root-cause analysis, anomaly investigation, cohort, funnel, segmentation, contradiction, no-answer, recommendation, memory, context follow-up, and validation cases. Each scenario defines expected investigation behavior, required evidence, final answer behavior, and forbidden behavior.
 
 - [ ] T003 [Analysis] Create a quality rubric in `MindIxDb-backend/specs/002-autonomous-analyst-agent/quality-rubric.md`.
   - Acceptance: Rubric scores correctness, groundedness, hypothesis quality, evidence quality, uncertainty handling, and next-best-analysis quality.
