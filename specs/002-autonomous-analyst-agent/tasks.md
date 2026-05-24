@@ -79,9 +79,10 @@
   - Acceptance: Invalid step types, missing dependencies, duplicate ids, missing stop criteria, and malformed analytical fields fail fast or fall back safely.
   - Done: Added plan-level assumptions, ambiguity risks, validation strategy, and stop criteria models; updated `AgentPlanner` parsing to read analytical metadata and stop criteria; added validation for empty plans, missing stop criteria, duplicate ids, unsupported step types, missing goals, missing `metadata.analyticalPurpose`, and unknown dependencies. Invalid plans fall back to the safe fallback plan. Test-file work is deferred by user instruction.
 
-- [ ] T022 [Planner] Add plan scoring before execution.
+- [X] T022 [Planner] Add plan scoring before execution.
   - Path: `MindIxDb/src/Application/Services/AgentPlanner.cs`
   - Acceptance: Plans are scored for coverage of profile, hypotheses, tests, validation, synthesis, and user intent.
+  - Done: Added `AgentPlanScore` to execution plans and deterministic plan scoring in `AgentPlanner` before execution. Scoring now evaluates user intent coverage, data profiling, hypothesis coverage, SQL-backed evidence coverage, validation/stop criteria, and synthesis coverage, with strengths and weaknesses persisted in the plan snapshot.
 
 - [ ] T023 [Planner] Add clarify-or-assume policy.
   - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`

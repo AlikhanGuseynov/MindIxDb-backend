@@ -37,6 +37,7 @@ public sealed class AgentExecutionPlan
     public List<string> AmbiguityRisks { get; init; } = new();
     public string? ValidationStrategy { get; init; }
     public AgentPlanStopCriteria StopCriteria { get; init; } = new();
+    public AgentPlanScore Score { get; set; } = new();
     public List<AgentExecutionStep> Steps { get; init; } = new();
 }
 
@@ -45,6 +46,19 @@ public sealed class AgentPlanStopCriteria
     public string EnoughEvidence { get; init; } = string.Empty;
     public List<string> MustNotAnswerIf { get; init; } = new();
     public List<string> RequiredChecks { get; init; } = new();
+}
+
+public sealed class AgentPlanScore
+{
+    public double Overall { get; set; }
+    public double IntentCoverage { get; set; }
+    public double DataProfilingCoverage { get; set; }
+    public double HypothesisCoverage { get; set; }
+    public double EvidenceCoverage { get; set; }
+    public double ValidationCoverage { get; set; }
+    public double SynthesisCoverage { get; set; }
+    public List<string> Strengths { get; init; } = new();
+    public List<string> Weaknesses { get; init; } = new();
 }
 
 public sealed class AgentExecutionStep

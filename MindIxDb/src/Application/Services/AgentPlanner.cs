@@ -167,6 +167,7 @@ public sealed class AgentPlanner : IAgentPlanner
             };
 
             ValidatePlan(plan);
+            plan.Score = ScorePlan(plan);
             return plan;
         }
         catch
@@ -177,7 +178,7 @@ public sealed class AgentPlanner : IAgentPlanner
 
     private static AgentExecutionPlan BuildFallbackPlan(int revision)
     {
-        return new AgentExecutionPlan
+        var plan = new AgentExecutionPlan
         {
             Revision = revision,
             Summary = "Fallback plan",
@@ -224,6 +225,9 @@ public sealed class AgentPlanner : IAgentPlanner
                 }
             }
         };
+
+        plan.Score = ScorePlan(plan);
+        return plan;
     }
 
     private static List<string> ReadStringArray(JsonElement root, string propertyName)
@@ -316,6 +320,71 @@ public sealed class AgentPlanner : IAgentPlanner
                     throw new InvalidOperationException($"Agent step '{step.Id}' depends on unknown step '{dependency}'.");
             }
         }
+    }
+
+    private static AgentPlanScore ScorePlan(AgentExecutionPlan plan)
+    {
+        var stepTypes = plan.Steps.Select(step => step.Type).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hasMetricDefinition = !string.IsNullOrWhiteSpace(plan.MetricDefinition) || stepTypes.Contains("DefineMetric");
+        var hasProfile = stepTypes.Contains("ProfileData");
+        var hasHypotheses = stepTypes.Contains("GenerateHypotheses") || plan.Steps.Any(step =>
+            step.Metadata.TryGetValue("hypothesisId", out var hypothesisId) &&
+            !string.IsNullOrWhiteSpace(hypothesisId));
+        var hasEvidence = plan.Steps.Any(step =>
+            string.Equals(MapToolKind(step.Type), "SqlExecution", StringComparison.OrdinalIgnoreCase));
+        var hasValidation = stepTypes.Contains("ValidateFinding") ||
+                            !string.IsNullOrWhiteSpace(plan.ValidationStrategy) ||
+                            plan.StopCriteria.RequiredChecks.Any(check =>
+                                check.Contains("valid", StringComparison.OrdinalIgnoreCase) ||
+                                check.Contains("contradiction", StringComparison.OrdinalIgnoreCase));
+        var hasSynthesis = stepTypes.Contains("SynthesizeFindings") || stepTypes.Contains("Answer");
+        var hasStopCriteria = !string.IsNullOrWhiteSpace(plan.StopCriteria.EnoughEvidence) &&
+                              plan.StopCriteria.RequiredChecks.Count > 0;
+
+        var score = new AgentPlanScore
+        {
+            IntentCoverage = HasIntentCoverage(plan, hasMetricDefinition) ? 1.0 : 0.4,
+            DataProfilingCoverage = hasProfile ? 1.0 : 0.35,
+            HypothesisCoverage = hasHypotheses ? 1.0 : 0.45,
+            EvidenceCoverage = hasEvidence ? 1.0 : 0.25,
+            ValidationCoverage = hasValidation && hasStopCriteria ? 1.0 : hasValidation ? 0.65 : 0.25,
+            SynthesisCoverage = hasSynthesis ? 1.0 : 0.0
+        };
+
+        score.Overall = Math.Round(
+            score.IntentCoverage * 0.2 +
+            score.DataProfilingCoverage * 0.15 +
+            score.HypothesisCoverage * 0.2 +
+            score.EvidenceCoverage * 0.2 +
+            score.ValidationCoverage * 0.15 +
+            score.SynthesisCoverage * 0.1,
+            3);
+
+        AddScoreFinding(score.Strengths, hasMetricDefinition, "Metric definition is explicit or planned.");
+        AddScoreFinding(score.Weaknesses, !hasMetricDefinition, "Metric definition is missing or implicit.");
+        AddScoreFinding(score.Strengths, hasProfile, "Plan includes data profiling.");
+        AddScoreFinding(score.Weaknesses, !hasProfile, "Plan may trust data without profiling.");
+        AddScoreFinding(score.Strengths, hasHypotheses, "Plan includes hypothesis handling.");
+        AddScoreFinding(score.Weaknesses, !hasHypotheses, "Plan has weak hypothesis coverage.");
+        AddScoreFinding(score.Strengths, hasValidation, "Plan includes validation or contradiction policy.");
+        AddScoreFinding(score.Weaknesses, !hasValidation, "Plan lacks explicit validation before final answer.");
+        AddScoreFinding(score.Strengths, hasStopCriteria, "Plan defines stop criteria.");
+        AddScoreFinding(score.Weaknesses, !hasStopCriteria, "Plan lacks sufficient stop criteria.");
+
+        return score;
+    }
+
+    private static bool HasIntentCoverage(AgentExecutionPlan plan, bool hasMetricDefinition)
+    {
+        return !string.IsNullOrWhiteSpace(plan.InvestigationGoal) &&
+               !string.IsNullOrWhiteSpace(plan.BusinessQuestion) &&
+               (!string.IsNullOrWhiteSpace(plan.MetricDefinition) || hasMetricDefinition || plan.Assumptions.Count > 0);
+    }
+
+    private static void AddScoreFinding(List<string> target, bool condition, string finding)
+    {
+        if (condition)
+            target.Add(finding);
     }
 
     private static string NormalizeJson(string raw)
