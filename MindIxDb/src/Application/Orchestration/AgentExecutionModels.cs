@@ -33,7 +33,18 @@ public sealed class AgentExecutionPlan
     public string? InvestigationGoal { get; init; }
     public string? BusinessQuestion { get; init; }
     public string? MetricDefinition { get; init; }
+    public List<string> Assumptions { get; init; } = new();
+    public List<string> AmbiguityRisks { get; init; } = new();
+    public string? ValidationStrategy { get; init; }
+    public AgentPlanStopCriteria StopCriteria { get; init; } = new();
     public List<AgentExecutionStep> Steps { get; init; } = new();
+}
+
+public sealed class AgentPlanStopCriteria
+{
+    public string EnoughEvidence { get; init; } = string.Empty;
+    public List<string> MustNotAnswerIf { get; init; } = new();
+    public List<string> RequiredChecks { get; init; } = new();
 }
 
 public sealed class AgentExecutionStep

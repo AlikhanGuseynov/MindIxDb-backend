@@ -74,9 +74,10 @@
   - Acceptance: Planner output includes investigation goal, normalized business question, assumptions, metric definition or metric-definition step, hypotheses or hypothesis-generation step, validation strategy, and stop criteria.
   - Done: Updated `BuildAgentPlanPrompt` to require explicit investigation strategy fields, including assumptions, ambiguity risks, validation strategy, stop criteria, and analytical step metadata. Strengthened planning instructions for metric definition, profiling, hypotheses, validation, contradiction checks, and preferred synthesis behavior.
 
-- [ ] T021 [Planner] Add strict JSON schema validation for plans.
+- [X] T021 [Planner] Add strict JSON schema validation for plans.
   - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb.Tests/AgentPlannerTests.cs`
   - Acceptance: Invalid step types, missing dependencies, duplicate ids, missing stop criteria, and malformed analytical fields fail fast or fall back safely.
+  - Done: Added plan-level assumptions, ambiguity risks, validation strategy, and stop criteria models; updated `AgentPlanner` parsing to read analytical metadata and stop criteria; added validation for empty plans, missing stop criteria, duplicate ids, unsupported step types, missing goals, missing `metadata.analyticalPurpose`, and unknown dependencies. Invalid plans fall back to the safe fallback plan. Test-file work is deferred by user instruction.
 
 - [ ] T022 [Planner] Add plan scoring before execution.
   - Path: `MindIxDb/src/Application/Services/AgentPlanner.cs`

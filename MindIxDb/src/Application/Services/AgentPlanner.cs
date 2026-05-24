@@ -100,6 +100,12 @@ public sealed class AgentPlanner : IAgentPlanner
             var metricDefinition = root.TryGetProperty("metricDefinition", out var metricDefinitionEl)
                 ? metricDefinitionEl.GetString()
                 : null;
+            var assumptions = ReadStringArray(root, "assumptions");
+            var ambiguityRisks = ReadStringArray(root, "ambiguityRisks");
+            var validationStrategy = root.TryGetProperty("validationStrategy", out var validationStrategyEl)
+                ? validationStrategyEl.GetString()
+                : null;
+            var stopCriteria = ReadStopCriteria(root);
 
             var steps = new List<AgentExecutionStep>();
             if (root.TryGetProperty("steps", out var stepsEl) && stepsEl.ValueKind == JsonValueKind.Array)
@@ -114,6 +120,7 @@ public sealed class AgentPlanner : IAgentPlanner
                         ? dependsOnEl.EnumerateArray().Select(x => x.GetString()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList()
                         : new List<string>();
                     var args = stepEl.TryGetProperty("args", out var argsEl) ? argsEl.Clone() : (JsonElement?)null;
+                    var metadata = ReadMetadata(stepEl);
 
                     steps.Add(new AgentExecutionStep
                     {
@@ -123,7 +130,8 @@ public sealed class AgentPlanner : IAgentPlanner
                         Goal = goal,
                         DependsOn = dependsOn,
                         Args = args,
-                        ToolKind = MapToolKind(stepType)
+                        ToolKind = MapToolKind(stepType),
+                        Metadata = metadata
                     });
                 }
             }
@@ -137,11 +145,12 @@ public sealed class AgentPlanner : IAgentPlanner
                     Type = "Answer",
                     Goal = "Provide the final grounded answer for the user",
                     DependsOn = steps.Select(x => x.Id).ToList(),
-                    ToolKind = "DirectAnswer"
+                    ToolKind = "DirectAnswer",
+                    Metadata = new Dictionary<string, string?> { ["analyticalPurpose"] = "synthesize", ["presentationMode"] = "final" }
                 });
             }
 
-            return new AgentExecutionPlan
+            var plan = new AgentExecutionPlan
             {
                 Revision = revision,
                 Summary = string.IsNullOrWhiteSpace(summary) ? "Agent query plan" : summary,
@@ -149,9 +158,16 @@ public sealed class AgentPlanner : IAgentPlanner
                 InvestigationGoal = investigationGoal,
                 BusinessQuestion = businessQuestion,
                 MetricDefinition = metricDefinition,
+                Assumptions = assumptions,
+                AmbiguityRisks = ambiguityRisks,
+                ValidationStrategy = validationStrategy,
+                StopCriteria = stopCriteria,
                 Steps = steps,
                 Status = "Planned"
             };
+
+            ValidatePlan(plan);
+            return plan;
         }
         catch
         {
@@ -167,6 +183,14 @@ public sealed class AgentPlanner : IAgentPlanner
             Summary = "Fallback plan",
             InvestigationGoal = "Answer the user's data question with grounded evidence.",
             BusinessQuestion = "User data question",
+            Assumptions = new List<string> { "Fallback plan used because the model returned an invalid investigation plan." },
+            ValidationStrategy = "Use the minimum safe evidence path and avoid unsupported claims.",
+            StopCriteria = new AgentPlanStopCriteria
+            {
+                EnoughEvidence = "A direct evidence query and grounded final answer are available.",
+                MustNotAnswerIf = new List<string> { "No relevant project data can be retrieved." },
+                RequiredChecks = new List<string> { "clarify_or_assume", "evidence_query", "grounded_answer" }
+            },
             Steps = new List<AgentExecutionStep>
             {
                 new()
@@ -175,7 +199,8 @@ public sealed class AgentPlanner : IAgentPlanner
                     Title = "Define analysis assumptions",
                     Type = "ClarifyOrAssume",
                     Goal = "Frame the question and record safe assumptions before querying",
-                    ToolKind = "Reasoning"
+                    ToolKind = "Reasoning",
+                    Metadata = new Dictionary<string, string?> { ["analyticalPurpose"] = "frame", ["presentationMode"] = "collapsed" }
                 },
                 new()
                 {
@@ -184,7 +209,8 @@ public sealed class AgentPlanner : IAgentPlanner
                     Type = "TestHypothesis",
                     Goal = "Find the most relevant project evidence for the user's question",
                     DependsOn = new List<string> { "s1" },
-                    ToolKind = "SqlExecution"
+                    ToolKind = "SqlExecution",
+                    Metadata = new Dictionary<string, string?> { ["analyticalPurpose"] = "test", ["hypothesisId"] = "h1", ["presentationMode"] = "collapsed" }
                 },
                 new()
                 {
@@ -193,10 +219,103 @@ public sealed class AgentPlanner : IAgentPlanner
                     Type = "Answer",
                     Goal = "Provide the final grounded answer for the user",
                     DependsOn = new List<string> { "s2" },
-                    ToolKind = "DirectAnswer"
+                    ToolKind = "DirectAnswer",
+                    Metadata = new Dictionary<string, string?> { ["analyticalPurpose"] = "synthesize", ["presentationMode"] = "final" }
                 }
             }
         };
+    }
+
+    private static List<string> ReadStringArray(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.Array)
+            return new List<string>();
+
+        return element
+            .EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!)
+            .ToList();
+    }
+
+    private static AgentPlanStopCriteria ReadStopCriteria(JsonElement root)
+    {
+        if (!root.TryGetProperty("stopCriteria", out var stopEl) || stopEl.ValueKind != JsonValueKind.Object)
+            return new AgentPlanStopCriteria();
+
+        return new AgentPlanStopCriteria
+        {
+            EnoughEvidence = stopEl.TryGetProperty("enoughEvidence", out var enoughEl) && enoughEl.ValueKind == JsonValueKind.String
+                ? enoughEl.GetString() ?? string.Empty
+                : string.Empty,
+            MustNotAnswerIf = ReadStringArray(stopEl, "mustNotAnswerIf"),
+            RequiredChecks = ReadStringArray(stopEl, "requiredChecks")
+        };
+    }
+
+    private static Dictionary<string, string?> ReadMetadata(JsonElement stepEl)
+    {
+        var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (!stepEl.TryGetProperty("metadata", out var metadataEl) || metadataEl.ValueKind != JsonValueKind.Object)
+            return metadata;
+
+        foreach (var property in metadataEl.EnumerateObject())
+        {
+            metadata[property.Name] = property.Value.ValueKind switch
+            {
+                JsonValueKind.String => property.Value.GetString(),
+                JsonValueKind.Array => string.Join(",", property.Value.EnumerateArray()
+                    .Where(item => item.ValueKind == JsonValueKind.String)
+                    .Select(item => item.GetString())
+                    .Where(value => !string.IsNullOrWhiteSpace(value))),
+                JsonValueKind.Null => null,
+                _ => property.Value.GetRawText()
+            };
+        }
+
+        return metadata;
+    }
+
+    private static void ValidatePlan(AgentExecutionPlan plan)
+    {
+        if (plan.Steps.Count == 0)
+            throw new InvalidOperationException("Agent plan must include at least one step.");
+
+        if (string.IsNullOrWhiteSpace(plan.StopCriteria.EnoughEvidence) ||
+            plan.StopCriteria.RequiredChecks.Count == 0)
+        {
+            throw new InvalidOperationException("Agent plan must include usable stop criteria.");
+        }
+
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in plan.Steps)
+        {
+            if (string.IsNullOrWhiteSpace(step.Id) || !ids.Add(step.Id))
+                throw new InvalidOperationException("Agent plan contains missing or duplicate step ids.");
+
+            if (!IsAllowedStepType(step.Type))
+                throw new InvalidOperationException($"Agent plan contains unsupported step type '{step.Type}'.");
+
+            if (string.IsNullOrWhiteSpace(step.Goal))
+                throw new InvalidOperationException($"Agent step '{step.Id}' is missing a goal.");
+
+            if (!step.Metadata.TryGetValue("analyticalPurpose", out var analyticalPurpose) ||
+                string.IsNullOrWhiteSpace(analyticalPurpose))
+            {
+                throw new InvalidOperationException($"Agent step '{step.Id}' is missing metadata.analyticalPurpose.");
+            }
+        }
+
+        foreach (var step in plan.Steps)
+        {
+            foreach (var dependency in step.DependsOn)
+            {
+                if (!ids.Contains(dependency))
+                    throw new InvalidOperationException($"Agent step '{step.Id}' depends on unknown step '{dependency}'.");
+            }
+        }
     }
 
     private static string NormalizeJson(string raw)
@@ -233,6 +352,30 @@ public sealed class AgentPlanner : IAgentPlanner
             "summarize" => "DirectAnswer",
             "answer" => "DirectAnswer",
             _ => "SqlExecution"
+        };
+    }
+
+    private static bool IsAllowedStepType(string stepType)
+    {
+        return stepType.ToLowerInvariant() switch
+        {
+            "retrieve" => true,
+            "aggregate" => true,
+            "analyze" => true,
+            "clarifyorassume" => true,
+            "definemetric" => true,
+            "generatehypotheses" => true,
+            "synthesizefindings" => true,
+            "profiledata" => true,
+            "testhypothesis" => true,
+            "comparesegments" => true,
+            "investigateanomaly" => true,
+            "rootcauseanalysis" => true,
+            "validatefinding" => true,
+            "buildchart" => true,
+            "summarize" => true,
+            "answer" => true,
+            _ => false
         };
     }
 
