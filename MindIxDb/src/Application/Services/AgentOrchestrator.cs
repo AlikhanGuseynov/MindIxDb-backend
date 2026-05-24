@@ -89,7 +89,10 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             activity?.SetTag("agent.step.id", step.Id);
             activity?.SetTag("agent.step.type", step.Type);
 
-            if (IsFinalStepType(step.Type))
+            var executionRoute = ResolveExecutionRoute(step.Type);
+            activity?.SetTag("agent.step.route", executionRoute.ToString());
+
+            if (executionRoute == AgentStepExecutionRoute.Final)
             {
                 var answer = await _resultInterpreter.BuildFinalAnswerAsync(
                     context,
@@ -151,7 +154,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
             try
             {
-                if (string.Equals(step.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+                if (executionRoute == AgentStepExecutionRoute.Chart)
                 {
                     var persistedChartStep = await _traceWriter.StartStepAsync(context, step, "BuildChart", new
                     {
@@ -231,7 +234,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     continue;
                 }
 
-                if (IsReasoningOnlyStepType(step.Type))
+                if (executionRoute == AgentStepExecutionRoute.ReasoningOnly)
                 {
                     var persistedReasoningStep = await _traceWriter.StartStepAsync(context, step, step.Type, new
                     {
@@ -584,6 +587,20 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                string.Equals(stepType, "GenerateHypotheses", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static AgentStepExecutionRoute ResolveExecutionRoute(string stepType)
+    {
+        if (IsFinalStepType(stepType))
+            return AgentStepExecutionRoute.Final;
+
+        if (string.Equals(stepType, "BuildChart", StringComparison.OrdinalIgnoreCase))
+            return AgentStepExecutionRoute.Chart;
+
+        if (IsReasoningOnlyStepType(stepType))
+            return AgentStepExecutionRoute.ReasoningOnly;
+
+        return AgentStepExecutionRoute.SqlBacked;
+    }
+
     private static void ApplyPlanToInvestigation(AgentExecutionContext context)
     {
         if (context.Plan is null)
@@ -730,6 +747,14 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         string Kind,
         int Priority,
         int Order);
+
+    private enum AgentStepExecutionRoute
+    {
+        ReasoningOnly,
+        SqlBacked,
+        Chart,
+        Final
+    }
 
     private async Task<StepResult> BuildChartAsync(AgentExecutionContext context, AgentExecutionStep step, CancellationToken ct)
     {

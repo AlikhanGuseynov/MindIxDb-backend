@@ -98,9 +98,10 @@
 
 **Purpose**: Implement analytical workflows as behavior, not only as labels.
 
-- [ ] T030 [Execution] Split reasoning-only steps from SQL-backed steps in `AgentOrchestrator`.
+- [X] T030 [Execution] Split reasoning-only steps from SQL-backed steps in `AgentOrchestrator`.
   - Path: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`
   - Acceptance: `ClarifyOrAssume`, `DefineMetric`, `GenerateHypotheses`, and `SynthesizeFindings` run without generating SQL.
+  - Done: Added explicit `AgentStepExecutionRoute` resolution in `AgentOrchestrator` so final, chart, reasoning-only, and SQL-backed steps are routed separately. `ClarifyOrAssume`, `DefineMetric`, and `GenerateHypotheses` use reasoning-only execution; `SynthesizeFindings` is routed as a final step and never generates SQL.
 
 - [ ] T031 [Execution] Implement `ProfileData` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
