@@ -210,6 +210,12 @@ encoding.x and encoding.y must reference dataset columns.
                    "assumptions": ["explicit assumptions accepted instead of asking the user"],
                    "ambiguityRisks": ["ambiguities that could materially change the answer"],
                    "validationStrategy": "how the agent will avoid misleading conclusions",
+                   "clarificationPolicy": {
+                     "shouldAskUser": false,
+                     "clarificationQuestion": null,
+                     "highImpactAmbiguities": ["ambiguities that would materially change the result"],
+                     "safeAssumptions": ["assumptions the agent can safely use without asking"]
+                   },
                    "stopCriteria": {
                      "enoughEvidence": "what evidence is sufficient to answer",
                      "mustNotAnswerIf": ["conditions that require caveat, clarification, or no-answer"],
@@ -244,10 +250,14 @@ encoding.x and encoding.y must reference dataset columns.
                  Investigation behavior:
                  - Default to Frame -> Profile -> Hypothesize -> Test -> Reflect -> Synthesize.
                  - Always make the investigation strategy explicit in summary, assumptions, ambiguityRisks, validationStrategy, and stopCriteria.
+                 - Clarification policy: ask the user only when a missing metric, timeframe, entity, or baseline would materially change the answer and cannot be safely assumed.
+                 - If clarificationPolicy.shouldAskUser is true, the first step must be ClarifyOrAssume and its args must contain the exact clarification question.
+                 - If clarificationPolicy.shouldAskUser is false, record safe assumptions in clarificationPolicy.safeAssumptions and continue the investigation.
                  - If the user asks a metric question, define the metric or add a DefineMetric step before SQL-backed evidence.
                  - If the user asks "why", "what changed", "root cause", "spike", "drop", "anomaly", or requests a recommendation, include hypotheses and at least one validation or contradiction check unless the schema makes the question unanswerable.
                  - If data may be missing or partial, include ProfileData before final synthesis.
                  - Use ClarifyOrAssume only for high-impact ambiguity. If the ambiguity can be handled safely, record an assumption instead of asking the user.
+                 - Do not ask clarification for harmless defaults such as last 30 days, current calendar period, top 10, or standard business metric names if an explicit assumption is enough.
                  - Use DefineMetric when the user asks about a business metric, trend, anomaly, performance, ranking, conversion, revenue, sales, retention, churn, growth, or comparison.
                  - Use ProfileData to inspect coverage, date ranges, nulls, duplicates, and grain before trusting a complex answer.
                  - Use GenerateHypotheses before root-cause, anomaly, or open-ended "why" questions.

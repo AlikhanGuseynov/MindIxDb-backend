@@ -105,6 +105,7 @@ public sealed class AgentPlanner : IAgentPlanner
             var validationStrategy = root.TryGetProperty("validationStrategy", out var validationStrategyEl)
                 ? validationStrategyEl.GetString()
                 : null;
+            var clarificationPolicy = ReadClarificationPolicy(root);
             var stopCriteria = ReadStopCriteria(root);
 
             var steps = new List<AgentExecutionStep>();
@@ -161,6 +162,7 @@ public sealed class AgentPlanner : IAgentPlanner
                 Assumptions = assumptions,
                 AmbiguityRisks = ambiguityRisks,
                 ValidationStrategy = validationStrategy,
+                ClarificationPolicy = clarificationPolicy,
                 StopCriteria = stopCriteria,
                 Steps = steps,
                 Status = "Planned"
@@ -186,6 +188,11 @@ public sealed class AgentPlanner : IAgentPlanner
             BusinessQuestion = "User data question",
             Assumptions = new List<string> { "Fallback plan used because the model returned an invalid investigation plan." },
             ValidationStrategy = "Use the minimum safe evidence path and avoid unsupported claims.",
+            ClarificationPolicy = new AgentClarificationPolicy
+            {
+                ShouldAskUser = false,
+                SafeAssumptions = new List<string> { "Use the safest project-scoped interpretation unless evidence shows the question is unanswerable." }
+            },
             StopCriteria = new AgentPlanStopCriteria
             {
                 EnoughEvidence = "A direct evidence query and grounded final answer are available.",
@@ -256,6 +263,30 @@ public sealed class AgentPlanner : IAgentPlanner
                 : string.Empty,
             MustNotAnswerIf = ReadStringArray(stopEl, "mustNotAnswerIf"),
             RequiredChecks = ReadStringArray(stopEl, "requiredChecks")
+        };
+    }
+
+    private static AgentClarificationPolicy ReadClarificationPolicy(JsonElement root)
+    {
+        if (!root.TryGetProperty("clarificationPolicy", out var policyEl) || policyEl.ValueKind != JsonValueKind.Object)
+        {
+            return new AgentClarificationPolicy
+            {
+                SafeAssumptions = ReadStringArray(root, "assumptions"),
+                HighImpactAmbiguities = ReadStringArray(root, "ambiguityRisks")
+            };
+        }
+
+        return new AgentClarificationPolicy
+        {
+            ShouldAskUser = policyEl.TryGetProperty("shouldAskUser", out var shouldAskEl) &&
+                            shouldAskEl.ValueKind == JsonValueKind.True,
+            ClarificationQuestion = policyEl.TryGetProperty("clarificationQuestion", out var questionEl) &&
+                                    questionEl.ValueKind == JsonValueKind.String
+                ? questionEl.GetString()
+                : null,
+            HighImpactAmbiguities = ReadStringArray(policyEl, "highImpactAmbiguities"),
+            SafeAssumptions = ReadStringArray(policyEl, "safeAssumptions")
         };
     }
 

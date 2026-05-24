@@ -84,9 +84,10 @@
   - Acceptance: Plans are scored for coverage of profile, hypotheses, tests, validation, synthesis, and user intent.
   - Done: Added `AgentPlanScore` to execution plans and deterministic plan scoring in `AgentPlanner` before execution. Scoring now evaluates user intent coverage, data profiling, hypothesis coverage, SQL-backed evidence coverage, validation/stop criteria, and synthesis coverage, with strengths and weaknesses persisted in the plan snapshot.
 
-- [ ] T023 [Planner] Add clarify-or-assume policy.
+- [X] T023 [Planner] Add clarify-or-assume policy.
   - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
   - Acceptance: The agent asks the user only for high-impact ambiguity; otherwise it records assumptions in state.
+  - Done: Added `AgentClarificationPolicy` to execution plans, parser support in `AgentPlanner`, fallback safe assumptions, and prompt instructions requiring explicit `shouldAskUser`, high-impact ambiguities, safe assumptions, and a first `ClarifyOrAssume` step only when clarification is truly blocking.
 
 - [ ] T024 [P] [Planner] Add planner tests for RCA, anomaly, comparison, and no-answer cases.
   - Path: `MindIxDb.Tests/AgentPlannerTests.cs`

@@ -36,9 +36,18 @@ public sealed class AgentExecutionPlan
     public List<string> Assumptions { get; init; } = new();
     public List<string> AmbiguityRisks { get; init; } = new();
     public string? ValidationStrategy { get; init; }
+    public AgentClarificationPolicy ClarificationPolicy { get; init; } = new();
     public AgentPlanStopCriteria StopCriteria { get; init; } = new();
     public AgentPlanScore Score { get; set; } = new();
     public List<AgentExecutionStep> Steps { get; init; } = new();
+}
+
+public sealed class AgentClarificationPolicy
+{
+    public bool ShouldAskUser { get; init; }
+    public string? ClarificationQuestion { get; init; }
+    public List<string> HighImpactAmbiguities { get; init; } = new();
+    public List<string> SafeAssumptions { get; init; } = new();
 }
 
 public sealed class AgentPlanStopCriteria
