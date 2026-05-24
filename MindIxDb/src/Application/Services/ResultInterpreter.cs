@@ -292,6 +292,7 @@ public sealed class ResultInterpreter : IResultInterpreter
             Outcome = ReadString(root, "outcome") ?? fallback.Outcome,
             Text = ReadString(root, "text") ?? fallback.Text,
             Hypothesis = ReadString(root, "hypothesis") ?? fallback.Hypothesis,
+            Hypotheses = ReadStringList(root, "hypotheses", fallback.Hypotheses),
             HypothesisStatus = ReadString(root, "hypothesisStatus") ?? fallback.HypothesisStatus,
             Findings = ReadStringList(root, "findings", fallback.Findings),
             Evidence = ReadStringList(root, "evidence", fallback.Evidence),

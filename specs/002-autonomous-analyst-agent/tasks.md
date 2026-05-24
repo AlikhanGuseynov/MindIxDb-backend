@@ -108,9 +108,10 @@
   - Acceptance: Before important metric conclusions, agent checks date coverage, row counts, nulls in key fields, cardinality, and grain sanity.
   - Done: Strengthened SQL generation instructions for `ProfileData` to require compact profiling evidence instead of raw records, including row counts, date coverage/range, null/unknown buckets, duplicate-risk checks, cardinality, and grain checks relevant to the user question. Added analytical metadata to SQL tool requests and a profile-specific heuristic interpreter so profiling results are treated as data-quality evidence for later conclusions.
 
-- [ ] T032 [Execution] Implement `GenerateHypotheses` workflow.
+- [X] T032 [Execution] Implement `GenerateHypotheses` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
   - Acceptance: RCA/anomaly questions produce at least 3 plausible hypotheses when schema permits.
+  - Done: Added multi-hypothesis support to `AgentStepObservation`, reasoning/observation prompt schemas, final-answer context, result parsing, and investigation-state ingestion. `GenerateHypotheses` can now return a structured `hypotheses` array with 3-5 candidate explanations instead of compressing hypotheses into one text field.
 
 - [ ] T033 [Execution] Implement `TestHypothesis` workflow.
   - Paths: `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`

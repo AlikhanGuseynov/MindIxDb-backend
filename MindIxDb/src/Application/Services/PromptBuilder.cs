@@ -305,6 +305,7 @@ encoding.x and encoding.y must reference dataset columns.
             x.Outcome,
             x.Text,
             x.Hypothesis,
+            x.Hypotheses,
             x.HypothesisStatus,
             x.Findings,
             x.Evidence,
@@ -394,6 +395,7 @@ encoding.x and encoding.y must reference dataset columns.
                    "outcome": "Success|Empty|Insufficient|ValidationFailed|ExecutionFailed|Rejected",
                    "text": "short business explanation in the same language as the user question",
                    "hypothesis": "hypothesis tested or null",
+                   "hypotheses": ["for GenerateHypotheses, return 3-5 candidate hypotheses or analytical paths"],
                    "hypothesisStatus": "Supported|Weakened|Contradicted|Inconclusive|NotApplicable",
                    "findings": ["specific finding grounded in RESULT JSON"],
                    "evidence": ["numbers, comparisons, row counts, date ranges, or other concrete evidence"],
@@ -439,6 +441,7 @@ encoding.x and encoding.y must reference dataset columns.
             x.Outcome,
             x.Text,
             x.Hypothesis,
+            x.Hypotheses,
             x.HypothesisStatus,
             x.Findings,
             x.Evidence,
@@ -480,6 +483,7 @@ encoding.x and encoding.y must reference dataset columns.
                    "outcome": "Success|Insufficient",
                    "text": "short analytical note in the same language as the user question",
                    "hypothesis": "new or active hypothesis, or null",
+                   "hypotheses": ["for GenerateHypotheses, return 3-5 candidate hypotheses or analytical paths"],
                    "hypothesisStatus": "Supported|Weakened|Contradicted|Inconclusive|NotApplicable",
                    "findings": ["reasoning finding or analytical framing"],
                    "evidence": ["evidence already known from prior observations, if any"],
@@ -502,6 +506,8 @@ encoding.x and encoding.y must reference dataset columns.
                  - ClarifyOrAssume: ask one clarification only when ambiguity would materially change the answer; otherwise record explicit assumptions.
                  - DefineMetric: define metric formula, grain, timeframe, filters, and baseline assumptions.
                  - GenerateHypotheses: produce 3-5 candidate hypotheses or analytical paths, prioritized by expected information gain.
+                 - For GenerateHypotheses, fill the "hypotheses" array with separate candidate explanations. Do not compress all hypotheses into one paragraph.
+                 - For GenerateHypotheses, set nextBestAction to the highest-value hypothesis test.
                  - SynthesizeFindings: set answerReady true only when the evidence is enough for a final analyst brief.
                  - Keep output concise and concrete.
                  - Do not invent data values that were not observed.
@@ -521,6 +527,7 @@ encoding.x and encoding.y must reference dataset columns.
             x.Outcome,
             x.Text,
             x.Hypothesis,
+            x.Hypotheses,
             x.HypothesisStatus,
             x.Findings,
             x.Evidence,

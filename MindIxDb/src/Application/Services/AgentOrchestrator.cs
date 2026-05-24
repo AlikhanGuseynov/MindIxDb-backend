@@ -616,6 +616,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         AgentStepObservation observation)
     {
         context.Investigation.AddHypothesis(observation.Hypothesis, observation.HypothesisStatus);
+        context.Investigation.AddHypotheses(observation.Hypotheses, observation.HypothesisStatus);
         context.Investigation.AddEvidence(observation.Evidence, observation.StepId, observation.Hypothesis);
         context.Investigation.AddFindings(observation.Findings);
         context.Investigation.AddAssumptions(observation.Assumptions);

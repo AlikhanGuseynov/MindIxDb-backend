@@ -112,6 +112,7 @@ public sealed class AgentStepObservation
     public string? Text { get; init; }
     public object? Data { get; init; }
     public string? Hypothesis { get; init; }
+    public List<string> Hypotheses { get; init; } = new();
     public string? HypothesisStatus { get; init; }
     public List<string> Findings { get; init; } = new();
     public List<string> Evidence { get; init; } = new();
@@ -210,6 +211,14 @@ public sealed class AgentInvestigationState
                 ? HypothesisStatusPolicy.Proposed
                 : HypothesisStatusPolicy.Normalize(status)
         });
+    }
+
+    public void AddHypotheses(IEnumerable<string> hypotheses, string? status)
+    {
+        foreach (var hypothesis in hypotheses)
+        {
+            AddHypothesis(hypothesis, status);
+        }
     }
 
     public void AddEvidence(IEnumerable<string> evidence, string stepId, string? hypothesis)
