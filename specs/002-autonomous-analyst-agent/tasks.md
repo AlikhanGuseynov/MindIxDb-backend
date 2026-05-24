@@ -92,6 +92,7 @@
 - [ ] T024 [P] [Planner] Add planner tests for RCA, anomaly, comparison, and no-answer cases.
   - Path: `MindIxDb.Tests/AgentPlannerTests.cs`
   - Acceptance: Each case produces a valid investigation plan and does not jump directly to final answer unless the answer is already knowable.
+  - Deferred: User explicitly instructed not to write tests or test code. Keep this task open for future QA/eval work.
 
 ## Phase 3: Step Execution Workflows
 
