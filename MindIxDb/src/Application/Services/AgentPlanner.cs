@@ -28,7 +28,9 @@ public sealed class AgentPlanner : IAgentPlanner
             intro,
             schema,
             "Read-only workflow. Use safe, project-scoped analysis steps only.",
-            chatSummary);
+            chatSummary,
+            availableDatasets: null,
+            planningIssue: null);
 
         var raw = await ai.GenerateAnswerAsync(prompt, ct);
         return ParsePlan(raw, 1);
@@ -54,7 +56,9 @@ public sealed class AgentPlanner : IAgentPlanner
                          intro,
                          schema,
                          $"Refine the plan based on this issue: {reason}",
-                         observationJson)
+                         observationJson,
+                         context.ResultDatasets.Values.ToArray(),
+                         reason)
                      + $"\nPRIOR PLAN JSON:\n{priorPlanJson}";
 
         var raw = await ai.GenerateAnswerAsync(prompt, ct);

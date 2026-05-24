@@ -48,6 +48,8 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         string? visiblePrimaryArtifactKind = null;
         var explicitChartRequest = IsExplicitChartRequest(context.UserInput);
         var explicitTableRequest = IsExplicitTableRequest(context.UserInput);
+        var chartBuildFailed = false;
+        string? chartFailureReason = null;
 
         while (context.RunState.IterationCount < _options.MaxIterations)
         {
@@ -61,7 +63,9 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                         visiblePrimaryArtifactKind,
                         primaryArtifactCandidate,
                         explicitTableRequest,
-                        explicitChartRequest),
+                        explicitChartRequest,
+                        chartBuildFailed,
+                        chartFailureReason),
                     ct);
                 hasVisiblePrimaryArtifact = await PromotePrimaryArtifactIfNeededAsync(
                     context,
@@ -94,7 +98,9 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                         visiblePrimaryArtifactKind,
                         primaryArtifactCandidate,
                         explicitTableRequest,
-                        explicitChartRequest),
+                        explicitChartRequest,
+                        chartBuildFailed,
+                        chartFailureReason),
                     ct);
                 context.FinalAnswer = answer;
                 step.Status = "Completed";
@@ -146,6 +152,8 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     }, ct);
 
                     var chartResult = await BuildChartAsync(context, step, ct);
+                    chartBuildFailed = false;
+                    chartFailureReason = null;
                     var chartObservation = new AgentStepObservation
                     {
                         StepId = step.Id,
@@ -229,6 +237,14 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
                 var decision = await _observer.ObserveAsync(context, step, observation, ct);
                 activity?.SetTag("agent.decision", decision.Action);
+                var resultRowCount = GetResultRowCount(executionResult);
+
+                if (resultRowCount > 0 &&
+                    AgentDatasetDescriptorExtractor.TryExtract(step.Id, executionResult, out var datasetDescriptor) &&
+                    datasetDescriptor is not null)
+                {
+                    context.ResultDatasets[step.Id] = datasetDescriptor;
+                }
 
                 var resultPresentation = decision.Finish
                     ? MessagePartPresentation.VisibleArtifact(step.Id, "final supporting SQL result")
@@ -247,7 +263,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     hasVisiblePrimaryArtifact = true;
                     visiblePrimaryArtifactKind = "table";
                 }
-                else if (!decision.Retry && !decision.Replan && GetResultRowCount(executionResult) > 0)
+                else if (!decision.Retry && !decision.Replan && resultRowCount > 0)
                 {
                     primaryArtifactCandidate = SelectPrimaryArtifactCandidate(
                         primaryArtifactCandidate,
@@ -295,7 +311,9 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                             visiblePrimaryArtifactKind,
                             primaryArtifactCandidate,
                             explicitTableRequest,
-                            explicitChartRequest),
+                            explicitChartRequest,
+                            chartBuildFailed,
+                            chartFailureReason),
                         ct);
                     await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
                     context.RunState.CompletionStatus = "Completed";
@@ -310,6 +328,12 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             {
                 step.Status = "Failed";
                 context.RunState.RecoverableFailureCount++;
+                if (string.Equals(step.Type, "BuildChart", StringComparison.OrdinalIgnoreCase))
+                {
+                    chartBuildFailed = true;
+                    chartFailureReason = ex.Message;
+                }
+
                 await _traceWriter.AddErrorPartAsync(
                     context,
                     step.Id,
@@ -340,8 +364,18 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
         context.RunState.CompletionStatus = "Stopped";
         context.RunState.StopReason = "MaxIterations";
-        context.FinalAnswer ??= "A reliable answer could not be produced within the configured agent limits.";
-        await PromotePrimaryArtifactIfNeededAsync(context, primaryArtifactCandidate, hasVisiblePrimaryArtifact, ct);
+        hasVisiblePrimaryArtifact = await PromotePrimaryArtifactIfNeededAsync(context, primaryArtifactCandidate, hasVisiblePrimaryArtifact, ct);
+        context.FinalAnswer ??= await _resultInterpreter.BuildFinalAnswerAsync(
+            context,
+            BuildFinalAnswerPresentationContext(
+                hasVisiblePrimaryArtifact,
+                visiblePrimaryArtifactKind,
+                primaryArtifactCandidate,
+                explicitTableRequest,
+                explicitChartRequest,
+                chartBuildFailed,
+                chartFailureReason),
+            ct);
         await PublishFinalAnswerAsync(context, "final", context.FinalAnswer, ct);
         return new AgentRunOutcome(false, context.FinalAnswer, context.RunState.StopReason);
     }
@@ -392,13 +426,20 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         string? visiblePrimaryArtifactKind,
         PrimaryArtifactCandidate? candidate,
         bool userAskedForTable,
-        bool userAskedForChart)
+        bool userAskedForChart,
+        bool chartBuildFailed,
+        string? chartFailureReason)
     {
+        var hasVisibleFallbackArtifact = hasVisiblePrimaryArtifact || candidate is not null;
+
         return new FinalAnswerPresentationContext(
-            hasVisiblePrimaryArtifact || candidate is not null,
+            hasVisibleFallbackArtifact,
             visiblePrimaryArtifactKind ?? candidate?.Kind,
             userAskedForTable,
-            userAskedForChart);
+            userAskedForChart,
+            chartBuildFailed,
+            hasVisibleFallbackArtifact,
+            chartFailureReason);
     }
 
     private static int GetResultRowCount(string executionResult)
@@ -474,6 +515,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                            ?? throw new InvalidOperationException("No handler for type BuildChart");
 
         var args = step.Args ?? throw new InvalidOperationException($"BuildChart step '{step.Id}' is missing args.");
+        ValidateChartArgs(context, step, args);
         var orchestrationContext = new OrchestrationContext
         {
             ProjectId = context.ProjectId,
@@ -499,5 +541,85 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             Description: step.Goal);
 
         return await chartHandler.HandleAsync(legacyStep, orchestrationContext, ct);
+    }
+
+    private static void ValidateChartArgs(AgentExecutionContext context, AgentExecutionStep step, JsonElement args)
+    {
+        if (!args.TryGetProperty("sourceStepId", out var sourceStepElement))
+            throw new InvalidOperationException($"BuildChart step '{step.Id}' is missing sourceStepId.");
+
+        var sourceStepId = sourceStepElement.GetString();
+        if (string.IsNullOrWhiteSpace(sourceStepId))
+            throw new InvalidOperationException($"BuildChart step '{step.Id}' has an empty sourceStepId.");
+
+        if (!context.ResultDatasets.TryGetValue(sourceStepId, out var dataset))
+            throw new InvalidOperationException(
+                $"Chart source step '{sourceStepId}' does not expose reusable dataset metadata for BuildChart.");
+
+        if (!args.TryGetProperty("encoding", out var encodingElement))
+            throw new InvalidOperationException(
+                $"BuildChart step '{step.Id}' is missing encoding. Available columns for '{sourceStepId}': {FormatColumnList(dataset.Columns)}.");
+
+        var columnSet = new HashSet<string>(dataset.Columns.Select(column => column.Name), StringComparer.OrdinalIgnoreCase);
+        var invalidFields = new List<string>();
+
+        if (!encodingElement.TryGetProperty("x", out var xElement) || string.IsNullOrWhiteSpace(xElement.GetString()))
+        {
+            invalidFields.Add("x=<missing>");
+        }
+        else
+        {
+            var x = xElement.GetString()!;
+            if (!columnSet.Contains(x))
+                invalidFields.Add($"x={x}");
+        }
+
+        if (!encodingElement.TryGetProperty("y", out var yElement) || yElement.ValueKind != JsonValueKind.Array)
+        {
+            invalidFields.Add("y=<missing>");
+        }
+        else
+        {
+            var yColumns = yElement
+                .EnumerateArray()
+                .Select(element => element.GetString())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value!)
+                .ToArray();
+
+            if (yColumns.Length == 0)
+            {
+                invalidFields.Add("y=<missing>");
+            }
+            else
+            {
+                foreach (var yColumn in yColumns)
+                {
+                    if (!columnSet.Contains(yColumn))
+                        invalidFields.Add($"y={yColumn}");
+                }
+            }
+        }
+
+        if (encodingElement.TryGetProperty("series", out var seriesElement))
+        {
+            var series = seriesElement.GetString();
+            if (!string.IsNullOrWhiteSpace(series) && !columnSet.Contains(series))
+                invalidFields.Add($"series={series}");
+        }
+
+        if (invalidFields.Count == 0)
+            return;
+
+        throw new InvalidOperationException(
+            $"Invalid chart encoding for source step '{sourceStepId}'. Available columns: {FormatColumnList(dataset.Columns)}. Invalid fields: {string.Join(", ", invalidFields)}.");
+    }
+
+    private static string FormatColumnList(IEnumerable<AgentDatasetColumnDescriptor> columns)
+    {
+        return string.Join(", ", columns.Select(column =>
+            string.IsNullOrWhiteSpace(column.Type)
+                ? column.Name
+                : $"{column.Name} ({column.Type})"));
     }
 }

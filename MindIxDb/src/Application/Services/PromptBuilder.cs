@@ -142,13 +142,47 @@ encoding.x and encoding.y must reference dataset columns.
 """;
     }
 
-    public string BuildAgentPlanPrompt(string userQuestion, string intro, string schema, string rules, string? chatSummaryText)
+    public string BuildAgentPlanPrompt(
+        string userQuestion,
+        string intro,
+        string schema,
+        string rules,
+        string? chatSummaryText,
+        IReadOnlyCollection<AgentDatasetDescriptor>? availableDatasets,
+        string? planningIssue)
     {
         var summaryBlock = string.IsNullOrWhiteSpace(chatSummaryText)
             ? string.Empty
             : $$$"""
                  -- DIALOG CONTEXT --
                  {{{chatSummaryText}}}
+
+                 """;
+        var datasetBlock = string.Empty;
+        if (availableDatasets is { Count: > 0 })
+        {
+            var datasetsJson = System.Text.Json.JsonSerializer.Serialize(availableDatasets.Select(dataset => new
+            {
+                dataset.StepId,
+                dataset.RowCount,
+                Columns = dataset.Columns.Select(column => new
+                {
+                    column.Name,
+                    column.Type
+                })
+            }));
+
+            datasetBlock = $$"""
+                             -- AVAILABLE DATASETS --
+                             {{datasetsJson}}
+
+                             """;
+        }
+        var planningIssueBlock = string.IsNullOrWhiteSpace(planningIssue)
+            ? string.Empty
+            : $$$"""
+                 -- PLANNING ISSUE TO FIX --
+                 {{{planningIssue}}}
 
                  """;
 
@@ -162,6 +196,8 @@ encoding.x and encoding.y must reference dataset columns.
                  {{{schema}}}
 
                  {{{summaryBlock}}}
+                 {{{datasetBlock}}}
+                 {{{planningIssueBlock}}}
 
                  Return strict JSON only:
                  {
@@ -184,6 +220,9 @@ encoding.x and encoding.y must reference dataset columns.
                  - Write user-facing titles, goals, and final-answer step labels in the same language as the user question.
                  - Stay project-scoped and read-only.
                  - Use "BuildChart" when the user explicitly asks for a chart/graph/visualization.
+                 - If AVAILABLE DATASETS are present, BuildChart must reuse one of them via sourceStepId.
+                 - If AVAILABLE DATASETS are present, every BuildChart encoding field must exactly match an existing dataset column name from the referenced sourceStepId.
+                 - Do not invent composite or semantic column names such as "category|date" unless that exact column literally exists in the chosen dataset.
                  - A "BuildChart" step must depend on a prior data-retrieval step and include args like:
                    { "sourceStepId": "s1", "chartType": "line|bar|pie|area", "encoding": { "x": "column", "y": ["metric"], "series": "optional_column" } }
                  - Include an ending "Answer" step.
@@ -311,6 +350,8 @@ encoding.x and encoding.y must reference dataset columns.
                  - In that case, do not output markdown tables, pipe tables, CSV-like rows, or a full row-by-row list.
                  - In that case, summarize what was built and mention the calculation method only briefly.
                  - If sales/revenue was calculated from UnitPrice, Quantity, and Discount, say briefly that sales are calculated with discounts.
+                 - If chartBuildFailed is true and hasVisibleFallbackArtifact is true, explicitly say that the chart could not be built and that the prepared fallback data is shown in the table.
+                 - If chartFailureReason is present, summarize the reason briefly without exposing raw stack traces.
 
                  USER QUESTION:
                  {{{userQuestion}}}

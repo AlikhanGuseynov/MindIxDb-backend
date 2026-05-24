@@ -58,7 +58,11 @@ public sealed class ResultInterpreter : IResultInterpreter
             .ToArray();
 
         if (successfulObservations.Length == 0)
-            return BuildNoReliableAnswerText(context.UserInput);
+        {
+            return presentationContext.ChartBuildFailed && presentationContext.HasVisibleFallbackArtifact
+                ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
+                : BuildNoReliableAnswerText(context.UserInput);
+        }
 
         try
         {
@@ -69,6 +73,9 @@ public sealed class ResultInterpreter : IResultInterpreter
                 ? successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput)
                 : answer.Trim();
 
+            if (ShouldUseChartFailureFallback(finalAnswer, presentationContext))
+                return BuildStructuredArtifactFallbackText(context.UserInput, presentationContext);
+
             return ShouldSuppressTabularFinalAnswer(finalAnswer, presentationContext)
                 ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
                 : finalAnswer;
@@ -76,6 +83,9 @@ public sealed class ResultInterpreter : IResultInterpreter
         catch
         {
             var fallback = successfulObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput);
+            if (ShouldUseChartFailureFallback(fallback, presentationContext))
+                return BuildStructuredArtifactFallbackText(context.UserInput, presentationContext);
+
             return ShouldSuppressTabularFinalAnswer(fallback, presentationContext)
                 ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
                 : fallback;
@@ -175,17 +185,63 @@ public sealed class ResultInterpreter : IResultInterpreter
     {
         var useRussian = ContainsCyrillic(userInput);
         var artifactKind = presentationContext.PrimaryArtifactKind;
+        var chartFailureReason = presentationContext.ChartFailureReason;
 
         if (useRussian)
         {
+            if (presentationContext.UserAskedForChart &&
+                presentationContext.ChartBuildFailed &&
+                presentationContext.HasVisibleFallbackArtifact)
+            {
+                return string.IsNullOrWhiteSpace(chartFailureReason)
+                    ? "\u0413\u0440\u0430\u0444\u0438\u043a \u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u043e\u0441\u0442\u0440\u043e\u0438\u0442\u044c. \u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043b\u0435\u043d\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u043f\u043e\u043a\u0430\u0437\u0430\u043d\u044b \u0432 \u0442\u0430\u0431\u043b\u0438\u0446\u0435."
+                    : $"\u0413\u0440\u0430\u0444\u0438\u043a \u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u043e\u0441\u0442\u0440\u043e\u0438\u0442\u044c: {ShortenReason(chartFailureReason)}. \u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043b\u0435\u043d\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u043f\u043e\u043a\u0430\u0437\u0430\u043d\u044b \u0432 \u0442\u0430\u0431\u043b\u0438\u0446\u0435.";
+            }
+
             return string.Equals(artifactKind, "chart", StringComparison.OrdinalIgnoreCase)
                 ? "\u0413\u0440\u0430\u0444\u0438\u043a \u0441 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u043c \u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d. \u0420\u0430\u0441\u0447\u0435\u0442 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d \u043f\u043e \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u043c \u0434\u0430\u043d\u043d\u044b\u043c; \u0434\u0435\u0442\u0430\u043b\u0438 \u043f\u0440\u043e\u043c\u0435\u0436\u0443\u0442\u043e\u0447\u043d\u044b\u0445 \u0448\u0430\u0433\u043e\u0432 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0432 \"\u0428\u0430\u0433\u0430\u0445 \u0430\u043d\u0430\u043b\u0438\u0437\u0430\"."
                 : "\u0422\u0430\u0431\u043b\u0438\u0446\u0430 \u0441 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u043c \u043f\u043e\u0441\u0442\u0440\u043e\u0435\u043d\u0430. \u0420\u0430\u0441\u0447\u0435\u0442 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d \u043f\u043e \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u043c \u0434\u0430\u043d\u043d\u044b\u043c; \u0434\u0435\u0442\u0430\u043b\u0438 \u043f\u0440\u043e\u043c\u0435\u0436\u0443\u0442\u043e\u0447\u043d\u044b\u0445 \u0448\u0430\u0433\u043e\u0432 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0432 \"\u0428\u0430\u0433\u0430\u0445 \u0430\u043d\u0430\u043b\u0438\u0437\u0430\".";
         }
 
+        if (presentationContext.UserAskedForChart &&
+            presentationContext.ChartBuildFailed &&
+            presentationContext.HasVisibleFallbackArtifact)
+        {
+            return string.IsNullOrWhiteSpace(chartFailureReason)
+                ? "The chart could not be built. The prepared data is shown in the table."
+                : $"The chart could not be built: {ShortenReason(chartFailureReason)}. The prepared data is shown in the table.";
+        }
+
         return string.Equals(artifactKind, "chart", StringComparison.OrdinalIgnoreCase)
             ? "The result chart has been built. The calculation uses the available data; intermediate details are available in Analysis steps."
             : "The result table has been built. The calculation uses the available data; intermediate details are available in Analysis steps.";
+    }
+
+    private static bool ShouldUseChartFailureFallback(
+        string answer,
+        FinalAnswerPresentationContext presentationContext)
+    {
+        if (!presentationContext.UserAskedForChart ||
+            !presentationContext.ChartBuildFailed ||
+            !presentationContext.HasVisibleFallbackArtifact)
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(answer) || LooksLikeGenericNoReliableAnswer(answer);
+    }
+
+    private static bool LooksLikeGenericNoReliableAnswer(string answer)
+    {
+        var normalized = answer.Trim().ToLowerInvariant();
+        return normalized.Contains("reliable answer could not be produced") ||
+               normalized.Contains("\u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u043e\u043b\u0443\u0447\u0438\u0442\u044c \u043d\u0430\u0434\u0435\u0436\u043d\u044b\u0439 \u043e\u0442\u0432\u0435\u0442");
+    }
+
+    private static string ShortenReason(string reason)
+    {
+        var cleaned = reason.Trim().TrimEnd('.', ';');
+        return cleaned.Length <= 160 ? cleaned : cleaned[..157] + "...";
     }
 
     private static bool ContainsCyrillic(string text)

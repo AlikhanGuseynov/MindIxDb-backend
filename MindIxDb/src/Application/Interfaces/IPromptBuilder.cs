@@ -6,7 +6,14 @@ public interface IPromptBuilder
     Task<string> BuildSchemaDescription(long projectId, long databaseId, Guid userId);
     string BuildSchemaDescriptionFromTable(List<TableSchemaForPromptDto> schema);
     string BuildOrchestrationPrompt(string userQuestion, string intro, string schema, string rules, string? chatSummaryText);
-    string BuildAgentPlanPrompt(string userQuestion, string intro, string schema, string rules, string? chatSummaryText);
+    string BuildAgentPlanPrompt(
+        string userQuestion,
+        string intro,
+        string schema,
+        string rules,
+        string? chatSummaryText,
+        IReadOnlyCollection<AgentDatasetDescriptor>? availableDatasets,
+        string? planningIssue);
     string BuildSqlGenerationPrompt(
         string userQuestion,
         string schema,

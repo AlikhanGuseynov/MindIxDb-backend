@@ -15,6 +15,7 @@ public sealed class AgentExecutionContext
     public List<AgentExecutionPlan> PlanHistory { get; } = new();
     public AgentRunState RunState { get; } = new();
     public Dictionary<string, AgentStepObservation> Results { get; } = new();
+    public Dictionary<string, AgentDatasetDescriptor> ResultDatasets { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, object?> Artifacts { get; } = new();
     public string? FinalAnswer { get; set; }
 }
