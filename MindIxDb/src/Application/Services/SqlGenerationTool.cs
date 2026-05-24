@@ -47,7 +47,13 @@ public sealed class SqlGenerationTool : ISqlGenerationTool
                 new Dictionary<string, string?>
                 {
                     ["goal"] = step.Goal,
-                    ["stepType"] = step.Type
+                    ["stepType"] = step.Type,
+                    ["analyticalPurpose"] = step.Metadata.TryGetValue("analyticalPurpose", out var purpose)
+                        ? purpose
+                        : null,
+                    ["hypothesisId"] = step.Metadata.TryGetValue("hypothesisId", out var hypothesisId)
+                        ? hypothesisId
+                        : null
                 });
         }
         catch (Exception ex)

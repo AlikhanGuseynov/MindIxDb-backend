@@ -103,9 +103,10 @@
   - Acceptance: `ClarifyOrAssume`, `DefineMetric`, `GenerateHypotheses`, and `SynthesizeFindings` run without generating SQL.
   - Done: Added explicit `AgentStepExecutionRoute` resolution in `AgentOrchestrator` so final, chart, reasoning-only, and SQL-backed steps are routed separately. `ClarifyOrAssume`, `DefineMetric`, and `GenerateHypotheses` use reasoning-only execution; `SynthesizeFindings` is routed as a final step and never generates SQL.
 
-- [ ] T031 [Execution] Implement `ProfileData` workflow.
+- [X] T031 [Execution] Implement `ProfileData` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
   - Acceptance: Before important metric conclusions, agent checks date coverage, row counts, nulls in key fields, cardinality, and grain sanity.
+  - Done: Strengthened SQL generation instructions for `ProfileData` to require compact profiling evidence instead of raw records, including row counts, date coverage/range, null/unknown buckets, duplicate-risk checks, cardinality, and grain checks relevant to the user question. Added analytical metadata to SQL tool requests and a profile-specific heuristic interpreter so profiling results are treated as data-quality evidence for later conclusions.
 
 - [ ] T032 [Execution] Implement `GenerateHypotheses` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`

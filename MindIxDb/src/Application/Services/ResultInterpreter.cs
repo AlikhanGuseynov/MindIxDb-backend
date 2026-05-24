@@ -163,6 +163,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                 };
             }
 
+            if (string.Equals(step.Type, "ProfileData", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildProfileDataObservation(step, executionResult, rowCount, useRussian);
+            }
+
             return new AgentStepObservation
             {
                 StepId = step.Id,
@@ -204,6 +209,78 @@ public sealed class ResultInterpreter : IResultInterpreter
                 ConfidenceScore = 0.0,
                 Data = executionResult
             };
+        }
+    }
+
+    private static AgentStepObservation BuildProfileDataObservation(
+        AgentExecutionStep step,
+        string executionResult,
+        int rowCount,
+        bool useRussian)
+    {
+        var columnNames = ReadColumnNames(executionResult);
+        var evidence = new List<string>
+        {
+            useRussian
+                ? $"Профилирование вернуло {rowCount} строк проверок качества и покрытия данных."
+                : $"ProfileData returned {rowCount} data-quality and coverage checks."
+        };
+
+        if (columnNames.Count > 0)
+        {
+            evidence.Add(useRussian
+                ? $"Поля результата профилирования: {string.Join(", ", columnNames)}."
+                : $"Profile result columns: {string.Join(", ", columnNames)}.");
+        }
+
+        return new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = useRussian
+                ? "Профилирование данных выполнено; результат нужно использовать как ограничение для последующих выводов."
+                : "Data profiling completed; use the result as a constraint on later findings.",
+            Evidence = evidence,
+            Findings = new List<string>
+            {
+                useRussian
+                    ? "Доступен профиль покрытия, качества или гранулярности данных для дальнейшего анализа."
+                    : "A coverage, quality, or grain profile is available for the investigation."
+            },
+            NextBestAction = useRussian
+                ? "Продолжить проверку гипотез с учетом найденных ограничений данных."
+                : "Continue hypothesis testing while respecting the discovered data limitations.",
+            InformationGain = 0.65,
+            ConfidenceDelta = 0.15,
+            ContradictionRisk = 0.1,
+            ConfidenceScore = 0.65,
+            Data = executionResult
+        };
+    }
+
+    private static List<string> ReadColumnNames(string executionResult)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(executionResult);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("columns", out var columnsEl) || columnsEl.ValueKind != JsonValueKind.Array)
+                return new List<string>();
+
+            return columnsEl
+                .EnumerateArray()
+                .Select(column => column.ValueKind == JsonValueKind.String
+                    ? column.GetString()
+                    : column.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String
+                        ? nameEl.GetString()
+                        : null)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name!)
+                .ToList();
+        }
+        catch
+        {
+            return new List<string>();
         }
     }
 

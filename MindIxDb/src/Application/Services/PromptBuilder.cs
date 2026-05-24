@@ -351,6 +351,11 @@ encoding.x and encoding.y must reference dataset columns.
                  - Prefer aggregated evidence over raw row dumps.
                  - Alias every calculated metric with clear business names.
                  - For ProfileData, inspect row counts, date ranges, null rates, duplicate-risk keys, cardinality, and available grains using compact aggregate queries.
+                 - ProfileData must return compact profiling evidence, not raw business records. Prefer columns such as check_name, table_name, field_name, observed_value, issue, severity.
+                 - ProfileData should check only fields relevant to the user's metric/question and the current schema. Do not profile every table blindly.
+                 - ProfileData should include at least one coverage/range check when date or period analysis is involved.
+                 - ProfileData should include null/unknown bucket checks when segmentation, category, cohort, customer, product, channel, or region analysis is involved.
+                 - ProfileData should include duplicate-risk checks when an obvious id field exists for the requested entity.
                  - For TestHypothesis, make the query directly prove or weaken the hypothesis in STEP args.
                  - For CompareSegments, return comparable metrics by segment/time/cohort with enough baseline context.
                  - For InvestigateAnomaly, compute baseline, current value, delta, and candidate dimensions for drilldown.
