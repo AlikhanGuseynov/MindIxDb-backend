@@ -171,6 +171,7 @@ public sealed class Uncertainty
     public string Impact { get; set; } = "Medium";
     public string? ReductionPath { get; set; }
     public bool BlocksHighConfidence { get; set; }
+    public List<string> ReasonCodes { get; init; } = new();
 }
 
 public sealed class NextBestAnalysis
@@ -200,25 +201,70 @@ public sealed class ConfidenceAssessment
     public double? Score { get; set; }
     public string Reason { get; set; } = string.Empty;
     public List<string> ReasonCodes { get; init; } = new();
+    public List<string> EvidenceIds { get; init; } = new();
+    public bool IsEvidenceBackedHighConfidence =>
+        string.Equals(Level, ConfidenceLevels.High, StringComparison.OrdinalIgnoreCase) &&
+        EvidenceIds.Count > 0 &&
+        !ReasonCodes.Contains(ConfidenceReasonCodes.OpenContradiction, StringComparer.OrdinalIgnoreCase) &&
+        !ReasonCodes.Contains(ConfidenceReasonCodes.MissingRequiredData, StringComparer.OrdinalIgnoreCase);
 
     public static ConfidenceAssessment Low(string reason) => new()
     {
-        Level = "Low",
+        Level = ConfidenceLevels.Low,
         Score = 0.3,
-        Reason = reason
+        Reason = reason,
+        ReasonCodes = { ConfidenceReasonCodes.NoValidatedEvidence }
     };
 
     public static ConfidenceAssessment Medium(string reason) => new()
     {
-        Level = "Medium",
+        Level = ConfidenceLevels.Medium,
         Score = 0.6,
-        Reason = reason
+        Reason = reason,
+        ReasonCodes = { ConfidenceReasonCodes.PartialEvidence }
     };
 
-    public static ConfidenceAssessment High(string reason) => new()
+    public static ConfidenceAssessment High(string reason, IEnumerable<string> evidenceIds) => new()
     {
-        Level = "High",
+        Level = ConfidenceLevels.High,
         Score = 0.85,
-        Reason = reason
+        Reason = reason,
+        ReasonCodes = { ConfidenceReasonCodes.ValidatedEvidence },
+        EvidenceIds = evidenceIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList()
     };
+}
+
+public static class ConfidenceLevels
+{
+    public const string Low = "Low";
+    public const string Medium = "Medium";
+    public const string High = "High";
+}
+
+public static class ConfidenceReasonCodes
+{
+    public const string NoValidatedEvidence = "no_validated_evidence";
+    public const string PartialEvidence = "partial_evidence";
+    public const string ValidatedEvidence = "validated_evidence";
+    public const string DirectMetricEvidence = "direct_metric_evidence";
+    public const string RobustnessCheckPassed = "robustness_check_passed";
+    public const string OpenContradiction = "open_contradiction";
+    public const string MissingRequiredData = "missing_required_data";
+    public const string AssumptionRequired = "assumption_required";
+    public const string PartialPeriod = "partial_period";
+    public const string LowInformationGain = "low_information_gain";
+}
+
+public static class UncertaintyReasonCodes
+{
+    public const string AmbiguousMetric = "ambiguous_metric";
+    public const string AmbiguousTimeframe = "ambiguous_timeframe";
+    public const string MissingData = "missing_data";
+    public const string PartialCoverage = "partial_coverage";
+    public const string UnvalidatedFinding = "unvalidated_finding";
+    public const string OpenContradiction = "open_contradiction";
+    public const string CausalLimit = "causal_limit";
 }

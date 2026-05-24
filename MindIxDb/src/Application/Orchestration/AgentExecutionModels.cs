@@ -262,7 +262,8 @@ public sealed class AgentInvestigationState
             RemainingUnknowns.Add(new Uncertainty
             {
                 Statement = statement,
-                BlocksHighConfidence = true
+                BlocksHighConfidence = true,
+                ReasonCodes = { UncertaintyReasonCodes.UnvalidatedFinding }
             });
         }
     }

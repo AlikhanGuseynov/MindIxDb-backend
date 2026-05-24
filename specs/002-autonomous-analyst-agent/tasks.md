@@ -55,9 +55,10 @@
   - Acceptance: Invalid transitions are rejected by unit tests.
   - Done: Added `HypothesisStatusPolicy` with canonical statuses and allowed transitions, added `Hypothesis.TryTransitionTo`, and updated `AgentInvestigationState.AddHypothesis` to normalize new statuses and reject invalid existing-hypothesis transitions. Automated unit-test coverage is deferred by user instruction to avoid writing test code.
 
-- [ ] T013 [P] [Contracts] Add confidence and uncertainty reason codes.
+- [X] T013 [P] [Contracts] Add confidence and uncertainty reason codes.
   - Paths: `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`, `MindIxDb.Tests/AgentAnalyticalModelTests.cs`
   - Acceptance: Confidence must include a level and reason; high confidence is impossible without evidence.
+  - Done: Added canonical `ConfidenceLevels`, `ConfidenceReasonCodes`, and `UncertaintyReasonCodes`; extended `ConfidenceAssessment` with evidence ids and evidence-backed high-confidence detection; changed high-confidence creation to require evidence ids; added uncertainty reason codes to remaining-unknown capture. Test-file work is deferred by user instruction to avoid writing test code.
 
 - [ ] T014 [P] [Contracts] Define analytical step metadata contract.
   - Paths: `MindIxDb/src/Application/DTOs/Message/ChatMessageStepDto.cs`, `MindIxDb/src/Application/DTOs/Message/MessagePartMetadata.cs`
