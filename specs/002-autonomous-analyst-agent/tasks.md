@@ -32,9 +32,10 @@
   - Acceptance: Rubric scores correctness, groundedness, hypothesis quality, evidence quality, uncertainty handling, and next-best-analysis quality.
   - Done: Created `quality-rubric.md` with a 1-5 scoring scale across intent framing, decomposition, metric quality, data reconnaissance, hypothesis generation/testing, comparative analysis, RCA, anomaly investigation, contradiction handling, evidence grounding, uncertainty handling, next-best analysis, business usefulness, and autonomy. Added weighted scoring, release interpretation, and critical failure rules.
 
-- [ ] T004 [Analysis] Decide release modes and query budgets in `MindIxDb/appsettings.json`.
+- [X] T004 [Analysis] Decide release modes and query budgets in `MindIxDb/appsettings.json`.
   - Target options: quick, standard, deep.
   - Acceptance: Product owner agrees when the agent should stop, ask clarification, or continue investigating.
+  - Done: Added `AgentRuntime:Mode` and `AgentRuntime:Modes` for `quick`, `standard`, and `deep` budgets in `MindIxDb/appsettings.json`, including max iterations, SQL query budgets, recoverable failure limits, confidence thresholds, data profiling requirements, validation requirements, and clarification policy. Added matching typed options in `AgentRuntimeOptions`; runtime selection logic is intentionally deferred to `T043`.
 
 ## Phase 1: Analytical Runtime Contracts
 

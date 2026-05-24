@@ -1,7 +1,20 @@
 public sealed class AgentRuntimeOptions
 {
     public bool UseAgent { get; set; }
+    public string Mode { get; set; } = "standard";
     public int MaxIterations { get; set; } = 8;
     public int MaxRecoverableFailures { get; set; } = 2;
     public double MinConfidenceToFinish { get; set; } = 0.8;
+    public Dictionary<string, AgentRuntimeModeOptions> Modes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class AgentRuntimeModeOptions
+{
+    public int MaxIterations { get; set; }
+    public int MaxSqlQueries { get; set; }
+    public int MaxRecoverableFailures { get; set; }
+    public double MinConfidenceToFinish { get; set; }
+    public bool RequireDataProfileForMetricClaims { get; set; }
+    public bool RequireValidationForHighConfidence { get; set; }
+    public bool AllowUserClarification { get; set; } = true;
 }
