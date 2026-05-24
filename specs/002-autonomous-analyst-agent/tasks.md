@@ -28,8 +28,9 @@
   - Acceptance: Each scenario has expected behavior, not only expected text.
   - Done: Created `scenarios.md` with 40 target behavior scenarios covering metric lookup, trend, comparison, root-cause analysis, anomaly investigation, cohort, funnel, segmentation, contradiction, no-answer, recommendation, memory, context follow-up, and validation cases. Each scenario defines expected investigation behavior, required evidence, final answer behavior, and forbidden behavior.
 
-- [ ] T003 [Analysis] Create a quality rubric in `MindIxDb-backend/specs/002-autonomous-analyst-agent/quality-rubric.md`.
+- [X] T003 [Analysis] Create a quality rubric in `MindIxDb-backend/specs/002-autonomous-analyst-agent/quality-rubric.md`.
   - Acceptance: Rubric scores correctness, groundedness, hypothesis quality, evidence quality, uncertainty handling, and next-best-analysis quality.
+  - Done: Created `quality-rubric.md` with a 1-5 scoring scale across intent framing, decomposition, metric quality, data reconnaissance, hypothesis generation/testing, comparative analysis, RCA, anomaly investigation, contradiction handling, evidence grounding, uncertainty handling, next-best analysis, business usefulness, and autonomy. Added weighted scoring, release interpretation, and critical failure rules.
 
 - [ ] T004 [Analysis] Decide release modes and query budgets in `MindIxDb/appsettings.json`.
   - Target options: quick, standard, deep.
