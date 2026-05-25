@@ -249,9 +249,10 @@
   - Acceptance: Planner, SQL generation, observation, and synthesis prompts produce parseable structured outputs under mocked LLM responses.
   - Deferred: User explicitly instructed not to write tests or test code.
 
-- [ ] T074 [P] [Evals] Add human review template.
+- [X] T074 [P] [Evals] Add human review template.
   - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/human-review-template.md`
   - Acceptance: Reviewers can score answer quality consistently using the quality rubric.
+  - Done: Added a human review template covering intent framing, investigation planning, profiling, hypotheses, validation, contradiction handling, business reasoning, uncertainty, evidence grounding, autonomy, failure modes, decision readiness, and pass/fail gates.
 
 ## Phase 8: Release Hardening
 
