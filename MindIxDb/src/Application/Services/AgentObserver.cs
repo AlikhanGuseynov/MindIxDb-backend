@@ -35,7 +35,7 @@ public sealed class AgentObserver : IAgentObserver
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Replan",
-                observation.NextBestAction ?? "Resolve contradictions before answering",
+                ResolveNextBestAction(context, observation) ?? "Resolve contradictions before answering",
                 Replan: true));
         }
 
@@ -51,7 +51,7 @@ public sealed class AgentObserver : IAgentObserver
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Replan",
-                observation.NextBestAction ?? "Reduce remaining unknowns before final synthesis",
+                ResolveNextBestAction(context, observation) ?? "Reduce remaining unknowns before final synthesis",
                 Replan: true));
         }
 
@@ -70,7 +70,7 @@ public sealed class AgentObserver : IAgentObserver
             {
                 return Task.FromResult(new AgentObservationDecision(
                     "Replan",
-                    observation.NextBestAction,
+                    ResolveNextBestAction(context, observation),
                     Replan: true));
             }
 
@@ -78,7 +78,7 @@ public sealed class AgentObserver : IAgentObserver
             {
                 return Task.FromResult(new AgentObservationDecision(
                     "Replan",
-                    observation.NextBestAction ?? "Choose a higher-value check for the remaining unknowns",
+                    ResolveNextBestAction(context, observation) ?? "Choose a higher-value check for the remaining unknowns",
                     Replan: true));
             }
 
@@ -119,6 +119,35 @@ public sealed class AgentObserver : IAgentObserver
         return observation.Evidence.Count > 0 ||
                observation.Findings.Count > 0 ||
                !string.IsNullOrWhiteSpace(observation.Text);
+    }
+
+    private static string? ResolveNextBestAction(AgentExecutionContext context, AgentStepObservation observation)
+    {
+        var ranked = context.Investigation.NextBestAnalyses
+            .Select(candidate => new
+            {
+                Candidate = candidate,
+                Score = ScoreNextBestAnalysis(candidate)
+            })
+            .OrderByDescending(item => item.Score)
+            .FirstOrDefault();
+
+        if (ranked is not null && !string.IsNullOrWhiteSpace(ranked.Candidate.Description))
+            return ranked.Candidate.Description;
+
+        return observation.NextBestAction;
+    }
+
+    private static double ScoreNextBestAnalysis(NextBestAnalysis candidate)
+    {
+        var dependencyMultiplier = candidate.DependencyReady ? 1.0 : 0.4;
+        var score =
+            candidate.ExpectedInformationGain * 0.35 +
+            candidate.ExpectedUncertaintyReduction * 0.25 +
+            candidate.BusinessImpact * 0.25 -
+            candidate.EstimatedCost * 0.15;
+
+        return Math.Round(Math.Clamp(score * dependencyMultiplier, 0.0, 1.0), 3);
     }
 
     private static bool IsTerminalStep(string stepType)

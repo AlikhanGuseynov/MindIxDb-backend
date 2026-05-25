@@ -324,8 +324,11 @@ public sealed class AgentInvestigationState
             Description = description,
             Reason = "Recommended by the latest agent observation",
             ExpectedInformationGain = 0.5,
+            ExpectedUncertaintyReduction = 0.5,
             BusinessImpact = 0.5,
-            EstimatedCost = 0.5
+            EstimatedCost = 0.5,
+            DependencyReady = true,
+            PriorityScore = 0.5
         });
     }
 

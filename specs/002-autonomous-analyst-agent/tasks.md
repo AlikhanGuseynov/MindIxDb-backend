@@ -152,9 +152,10 @@
   - Acceptance: Observer can continue, retry, replan, finish, ask clarification, or fail with explicit analytical reason.
   - Done: Updated `AgentObserver` decision policy to calculate information gain, confidence delta, contradiction risk, confidence score, and blocking unknowns before deciding. Clarification now has a distinct `Clarify` action; high contradiction risk forces replan; answer-ready observations must satisfy confidence/evidence/contradiction checks; low-information successful steps can trigger replan when unknowns remain.
 
-- [ ] T041 [Observer] Add next-best-analysis ranking.
+- [X] T041 [Observer] Add next-best-analysis ranking.
   - Paths: `MindIxDb/src/Application/Services/AgentObserver.cs`, `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`
   - Acceptance: Next step is selected by expected uncertainty reduction, business impact, cost, and dependency readiness.
+  - Done: Extended `NextBestAnalysis` with expected uncertainty reduction, dependency readiness, and priority score fields. Added observer-side ranking that scores next analyses by expected information gain, uncertainty reduction, business impact, estimated cost, and dependency readiness before selecting the replan detail.
 
 - [ ] T042 [Observer] Add contradiction resolution policy.
   - Path: `MindIxDb/src/Application/Services/AgentObserver.cs`

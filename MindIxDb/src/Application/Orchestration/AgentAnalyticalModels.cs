@@ -180,8 +180,11 @@ public sealed class NextBestAnalysis
     public string Description { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
     public double ExpectedInformationGain { get; set; }
+    public double ExpectedUncertaintyReduction { get; set; }
     public double BusinessImpact { get; set; }
     public double EstimatedCost { get; set; }
+    public bool DependencyReady { get; set; } = true;
+    public double PriorityScore { get; set; }
     public string? SuggestedStepType { get; set; }
 }
 
