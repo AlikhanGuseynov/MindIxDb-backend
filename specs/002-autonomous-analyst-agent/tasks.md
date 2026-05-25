@@ -199,6 +199,7 @@
 - [ ] T054 [P] [Tests] Add memory tests.
   - Path: `MindIxDb.Tests/AnalyticalMemoryServiceTests.cs`
   - Acceptance: Tests cover retrieval by scope, rejection of unvalidated findings, expiration, and conflict handling.
+  - Deferred: User explicitly instructed not to write tests or test code.
 
 ## Phase 6: Evidence and Trace UX
 
