@@ -210,9 +210,10 @@
   - Acceptance: Existing frontend remains compatible if it ignores new fields.
   - Done: Added optional `analyticalMetadata` to text/error/table/chart payloads with evidence, caveats, contradictions, remaining unknowns, confidence score/level, hypothesis data, answer readiness, and presentation mode. Extended `MessagePartMetadata.Extract` to expose the nested analytical metadata while keeping old payload fields compatible for clients that ignore unknown fields.
 
-- [ ] T061 [Frontend] Update generated/manual API models if response shape changes.
+- [X] T061 [Frontend] Update generated/manual API models if response shape changes.
   - Paths: `MindIxDb-front/src/api/chat/models/message-part.res.ts`, `MindIxDb-front/src/api/chat/models/message.res.ts`
   - Acceptance: TypeScript models include optional analytical metadata without breaking old messages.
+  - Done: Updated `message-part.res.ts` with optional analytical metadata types for payload-level `analyticalMetadata` and response-level `metadataJson.analytical`, including evidence, caveats, contradictions, remaining unknowns, confidence score/level, hypothesis fields, and presentation mode. `message.res.ts` required no shape change because analytical metadata is nested inside existing `parts`.
 
 - [ ] T062 [Frontend] Add compact evidence and caveat display to chat message rendering.
   - Paths: `MindIxDb-front/src/app/features/chat/chat/chat.component.ts`, `MindIxDb-front/src/app/features/chat/chat/chat.component.html`, `MindIxDb-front/src/app/features/chat/chat/chat.component.scss`
