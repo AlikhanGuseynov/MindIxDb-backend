@@ -365,6 +365,9 @@ encoding.x and encoding.y must reference dataset columns.
                  - CompareSegments should include null/unknown segment buckets instead of silently filtering them out.
                  - CompareSegments should not compare incomparable periods or populations; if a period is partial, return equivalent elapsed-period comparison or enough coverage evidence to caveat the result.
                  - For InvestigateAnomaly, compute baseline, current value, delta, and candidate dimensions for drilldown.
+                 - InvestigateAnomaly must return baseline value, observed/current value, absolute deviation, percent deviation when meaningful, affected timeframe, and top affected slices when the schema supports drilldown.
+                 - InvestigateAnomaly should avoid declaring an anomaly without a baseline. If baseline cannot be computed, return evidence explaining that limitation.
+                 - InvestigateAnomaly should prefer compact aggregate rows over raw event/order/user rows.
                  - For RootCauseAnalysis, decompose the metric by likely driver dimensions instead of returning all raw records.
                  - For ValidateFinding, run an independent robustness or contradiction check against prior observations.
 

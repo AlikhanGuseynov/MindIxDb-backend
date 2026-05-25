@@ -178,6 +178,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                 return BuildCompareSegmentsObservation(step, executionResult, rowCount, useRussian);
             }
 
+            if (string.Equals(step.Type, "InvestigateAnomaly", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildInvestigateAnomalyObservation(step, executionResult, rowCount, useRussian);
+            }
+
             return new AgentStepObservation
             {
                 StepId = step.Id,
@@ -220,6 +225,52 @@ public sealed class ResultInterpreter : IResultInterpreter
                 Data = executionResult
             };
         }
+    }
+
+    private static AgentStepObservation BuildInvestigateAnomalyObservation(
+        AgentExecutionStep step,
+        string executionResult,
+        int rowCount,
+        bool useRussian)
+    {
+        var metric = ReadStepArgString(step, "metric");
+        var timeframe = ReadStepArgString(step, "timeframe");
+        var evidence = new List<string>
+        {
+            useRussian
+                ? $"Расследование аномалии вернуло {rowCount} строк baseline/deviation evidence."
+                : $"Anomaly investigation returned {rowCount} rows of baseline/deviation evidence."
+        };
+
+        if (!string.IsNullOrWhiteSpace(metric))
+            evidence.Add(useRussian ? $"Метрика аномалии: {metric}." : $"Anomaly metric: {metric}.");
+
+        if (!string.IsNullOrWhiteSpace(timeframe))
+            evidence.Add(useRussian ? $"Период аномалии: {timeframe}." : $"Anomaly timeframe: {timeframe}.");
+
+        return new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = useRussian
+                ? "Проверка аномалии выполнена; следующий вывод должен опираться на baseline, deviation и affected slices."
+                : "Anomaly check completed; the next conclusion should use baseline, deviation, and affected slices.",
+            Evidence = evidence,
+            Findings = new List<string>
+            {
+                useRussian
+                    ? "Доступно evidence для оценки baseline, отклонения и возможных affected segments."
+                    : "Evidence is available for baseline, deviation, and possible affected segments."
+            },
+            NextBestAction = useRussian
+                ? "Проверить, какие сегменты или факторы объясняют наибольшую часть отклонения."
+                : "Check which segments or factors explain the largest share of the deviation.",
+            InformationGain = 0.75,
+            ConfidenceDelta = 0.22,
+            ContradictionRisk = 0.15,
+            ConfidenceScore = 0.72,
+            Data = executionResult
+        };
     }
 
     private static AgentStepObservation BuildCompareSegmentsObservation(

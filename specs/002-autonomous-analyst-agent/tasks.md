@@ -123,9 +123,10 @@
   - Acceptance: Agent can compare periods, cohorts, segments, products, channels, or customers and identify material differences.
   - Done: Strengthened SQL-generation instructions for `CompareSegments` to require comparable segment/cohort/category rows, baseline values, absolute/percent deltas, share of total where useful, null/unknown buckets, and partial-period caveats. Added a compare-specific heuristic interpreter that treats results as comparative evidence and directs follow-up toward material differences.
 
-- [ ] T035 [Execution] Implement `InvestigateAnomaly` workflow.
+- [X] T035 [Execution] Implement `InvestigateAnomaly` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`
   - Acceptance: Workflow performs baseline, deviation, affected-slice drilldown, and candidate-cause ranking.
+  - Done: Strengthened SQL-generation instructions for `InvestigateAnomaly` to require baseline value, observed value, absolute/percent deviation, affected timeframe, top affected slices, and explicit limitation evidence when baseline cannot be computed. Added anomaly-specific heuristic interpretation so results are treated as baseline/deviation/drilldown evidence.
 
 - [ ] T036 [Execution] Implement `RootCauseAnalysis` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
