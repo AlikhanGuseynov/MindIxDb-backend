@@ -242,6 +242,7 @@
 - [ ] T072 [Evals] Add eval runner.
   - Path: `MindIxDb.Tests/Evals/AgentEvalRunnerTests.cs`
   - Acceptance: Runner executes scenarios and records correctness, groundedness, hypothesis coverage, contradiction handling, and confidence calibration.
+  - Deferred: User explicitly instructed not to write tests or test code.
 
 - [ ] T073 [Evals] Add prompt contract tests.
   - Path: `MindIxDb.Tests/AgentPromptContractTests.cs`
