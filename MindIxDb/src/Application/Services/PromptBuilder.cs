@@ -369,6 +369,9 @@ encoding.x and encoding.y must reference dataset columns.
                  - InvestigateAnomaly should avoid declaring an anomaly without a baseline. If baseline cannot be computed, return evidence explaining that limitation.
                  - InvestigateAnomaly should prefer compact aggregate rows over raw event/order/user rows.
                  - For RootCauseAnalysis, decompose the metric by likely driver dimensions instead of returning all raw records.
+                 - RootCauseAnalysis must return driver-level evidence: driver name, current value, baseline value, absolute contribution, percent contribution when meaningful, and affected segment/dimension where possible.
+                 - RootCauseAnalysis should test common drivers such as volume, rate, price/AOV, refunds, product mix, segment mix, channel mix, funnel stage, and coverage/data-quality shifts when the schema supports them.
+                 - RootCauseAnalysis should identify primary and secondary drivers rather than listing every dimension equally.
                  - For ValidateFinding, run an independent robustness or contradiction check against prior observations.
 
                  Business metric rules:

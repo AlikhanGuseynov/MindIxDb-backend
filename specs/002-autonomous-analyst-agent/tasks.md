@@ -128,9 +128,10 @@
   - Acceptance: Workflow performs baseline, deviation, affected-slice drilldown, and candidate-cause ranking.
   - Done: Strengthened SQL-generation instructions for `InvestigateAnomaly` to require baseline value, observed value, absolute/percent deviation, affected timeframe, top affected slices, and explicit limitation evidence when baseline cannot be computed. Added anomaly-specific heuristic interpretation so results are treated as baseline/deviation/drilldown evidence.
 
-- [ ] T036 [Execution] Implement `RootCauseAnalysis` workflow.
+- [X] T036 [Execution] Implement `RootCauseAnalysis` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
   - Acceptance: Metric movement is decomposed into drivers such as volume, rate, price, refunds, segment mix, or funnel stage when data supports it.
+  - Done: Strengthened SQL-generation instructions for `RootCauseAnalysis` to require driver-level evidence, current/baseline values, absolute and percent contribution, affected segment/dimension, and primary/secondary driver separation. Added RCA-specific heuristic interpretation so root-cause results are treated as driver evidence requiring validation.
 
 - [ ] T037 [Execution] Implement `ValidateFinding` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`

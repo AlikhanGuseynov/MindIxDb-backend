@@ -183,6 +183,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                 return BuildInvestigateAnomalyObservation(step, executionResult, rowCount, useRussian);
             }
 
+            if (string.Equals(step.Type, "RootCauseAnalysis", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildRootCauseObservation(step, executionResult, rowCount, useRussian);
+            }
+
             return new AgentStepObservation
             {
                 StepId = step.Id,
@@ -225,6 +230,52 @@ public sealed class ResultInterpreter : IResultInterpreter
                 Data = executionResult
             };
         }
+    }
+
+    private static AgentStepObservation BuildRootCauseObservation(
+        AgentExecutionStep step,
+        string executionResult,
+        int rowCount,
+        bool useRussian)
+    {
+        var metric = ReadStepArgString(step, "metric");
+        var timeframe = ReadStepArgString(step, "timeframe");
+        var evidence = new List<string>
+        {
+            useRussian
+                ? $"Root-cause decomposition вернул {rowCount} строк driver evidence."
+                : $"Root-cause decomposition returned {rowCount} rows of driver evidence."
+        };
+
+        if (!string.IsNullOrWhiteSpace(metric))
+            evidence.Add(useRussian ? $"Метрика RCA: {metric}." : $"RCA metric: {metric}.");
+
+        if (!string.IsNullOrWhiteSpace(timeframe))
+            evidence.Add(useRussian ? $"Период RCA: {timeframe}." : $"RCA timeframe: {timeframe}.");
+
+        return new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = useRussian
+                ? "Root-cause анализ выполнен; следующий вывод должен выделить primary и secondary drivers и проверить главный драйвер."
+                : "Root-cause analysis completed; the next conclusion should separate primary and secondary drivers and validate the primary driver.",
+            Evidence = evidence,
+            Findings = new List<string>
+            {
+                useRussian
+                    ? "Доступно driver-level evidence для объяснения изменения метрики."
+                    : "Driver-level evidence is available to explain the metric movement."
+            },
+            NextBestAction = useRussian
+                ? "Проверить главный драйвер через независимую validation или contradiction check."
+                : "Validate the primary driver with an independent validation or contradiction check.",
+            InformationGain = 0.8,
+            ConfidenceDelta = 0.25,
+            ContradictionRisk = 0.15,
+            ConfidenceScore = 0.75,
+            Data = executionResult
+        };
     }
 
     private static AgentStepObservation BuildInvestigateAnomalyObservation(
