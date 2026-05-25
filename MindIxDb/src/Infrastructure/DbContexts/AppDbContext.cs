@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<ChatSummary> ChatSummaries => Set<ChatSummary>();
+    public DbSet<AnalyticalMemoryItem> AnalyticalMemoryItems => Set<AnalyticalMemoryItem>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SharedChatAccess> SharedChatAccesses => Set<SharedChatAccess>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -156,6 +157,27 @@ public class AppDbContext : DbContext
                 .WithOne()
                 .HasForeignKey<ChatSummary>(x => x.ChatId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AnalyticalMemoryItem>(b =>
+        {
+            b.ToTable("analytical_memory_items");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Scope).HasMaxLength(32).IsRequired();
+            b.Property(x => x.Category).HasMaxLength(64).IsRequired();
+            b.Property(x => x.Key).HasMaxLength(256).IsRequired();
+            b.Property(x => x.Content).IsRequired();
+            b.Property(x => x.ValueJson).HasColumnType("text");
+            b.Property(x => x.SourceType).HasMaxLength(64).IsRequired();
+            b.Property(x => x.SourceReference).HasMaxLength(256);
+            b.Property(x => x.ValidationStatus).HasMaxLength(32).IsRequired();
+            b.Property(x => x.ConfidenceLevel).HasMaxLength(32).IsRequired();
+            b.Property(x => x.EvidenceIdsJson).HasColumnType("text");
+            b.Property(x => x.TagsJson).HasColumnType("text");
+            b.Property(x => x.RejectedReason).HasMaxLength(1000);
+            b.HasIndex(x => new { x.ProjectId, x.DatabaseId, x.Category, x.Key });
+            b.HasIndex(x => new { x.ProjectId, x.ValidationStatus });
+            b.HasIndex(x => x.ExpiresAtUtc);
         });
 
         modelBuilder.Entity<SharedChatAccess>()

@@ -176,9 +176,10 @@
 
 **Purpose**: Give the agent durable business context without polluting memory with unvalidated guesses.
 
-- [ ] T050 [Memory] Design memory schema in `MindIxDb/src/Domain/Entities/AnalyticalMemoryItem.cs`.
+- [X] T050 [Memory] Design memory schema in `MindIxDb/src/Domain/Entities/AnalyticalMemoryItem.cs`.
   - Categories: canonical metric, known join, business entity, caveat, validated finding, rejected assumption, user preference.
   - Acceptance: Memory item includes scope, source, confidence, validation status, timestamps, and expiration policy.
+  - Done: Added `AnalyticalMemoryItem` entity with scope, project/database/user/chat context, category/key/content/value JSON, source metadata, validation status, confidence level/score, evidence ids, tags, rejection reason, timestamps, creator, and expiration policy. Registered `AnalyticalMemoryItems` in `AppDbContext` with table mapping and lookup indexes; migration generation is intentionally left for a later persistence rollout step.
 
 - [ ] T051 [Memory] Add application service interfaces.
   - Paths: `MindIxDb/src/Application/Interfaces/IAnalyticalMemoryService.cs`, `MindIxDb/src/Application/Services/AnalyticalMemoryService.cs`
