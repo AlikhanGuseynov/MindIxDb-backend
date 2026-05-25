@@ -162,9 +162,10 @@
   - Acceptance: Agent cannot finish with high confidence while unresolved high-impact contradiction exists.
   - Done: Added open-contradiction policy to `AgentObserver`. Observed contradictions or unresolved medium/high contradictions in investigation state now force replan and block answer-ready/terminal finish decisions until resolved or dismissed.
 
-- [ ] T043 [Observer] Add stop criteria by mode.
+- [X] T043 [Observer] Add stop criteria by mode.
   - Paths: `MindIxDb/src/Application/DTOs/Agent/AgentRuntimeOptions.cs`, `MindIxDb/appsettings.json`
   - Acceptance: Quick, standard, and deep investigation modes have different max steps, query budgets, confidence thresholds, and validation requirements.
+  - Done: Added effective mode resolution to `AgentRuntimeOptions`, wired mode-specific max iterations and SQL query budget into `AgentOrchestrator`, added SQL query counting to run state, and updated `AgentObserver` to use mode-specific recoverable failure limits, confidence thresholds, clarification policy, and validation requirements for high-confidence finish decisions.
 
 - [ ] T044 [P] [Tests] Add observer unit tests for continue, replan, contradiction, low information gain, clarify, and finish decisions.
   - Path: `MindIxDb.Tests/AgentObserverTests.cs`

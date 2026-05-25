@@ -6,6 +6,26 @@ public sealed class AgentRuntimeOptions
     public int MaxRecoverableFailures { get; set; } = 2;
     public double MinConfidenceToFinish { get; set; } = 0.8;
     public Dictionary<string, AgentRuntimeModeOptions> Modes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public AgentRuntimeModeOptions ResolveCurrentMode()
+    {
+        if (!string.IsNullOrWhiteSpace(Mode) &&
+            Modes.TryGetValue(Mode, out var configuredMode))
+        {
+            return configuredMode;
+        }
+
+        return new AgentRuntimeModeOptions
+        {
+            MaxIterations = MaxIterations,
+            MaxSqlQueries = MaxIterations,
+            MaxRecoverableFailures = MaxRecoverableFailures,
+            MinConfidenceToFinish = MinConfidenceToFinish,
+            RequireDataProfileForMetricClaims = false,
+            RequireValidationForHighConfidence = false,
+            AllowUserClarification = true
+        };
+    }
 }
 
 public sealed class AgentRuntimeModeOptions

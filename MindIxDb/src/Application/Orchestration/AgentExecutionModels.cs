@@ -88,6 +88,7 @@ public sealed class AgentExecutionStep
 public sealed class AgentRunState
 {
     public int IterationCount { get; set; }
+    public int SqlQueryCount { get; set; }
     public string? CurrentStepId { get; set; }
     public int RecoverableFailureCount { get; set; }
     public string CompletionStatus { get; set; } = "Running";

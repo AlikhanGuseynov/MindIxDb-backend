@@ -16,8 +16,17 @@ public sealed class AgentObserver : IAgentObserver
         AgentStepObservation observation,
         CancellationToken ct)
     {
+        var modeOptions = _options.ResolveCurrentMode();
         if (observation.NeedsClarification)
         {
+            if (!modeOptions.AllowUserClarification)
+            {
+                return Task.FromResult(new AgentObservationDecision(
+                    "Replan",
+                    "Current investigation mode does not allow user clarification; proceed with safe assumptions or no-answer.",
+                    Replan: true));
+            }
+
             return Task.FromResult(new AgentObservationDecision(
                 "Clarify",
                 observation.ClarificationQuestion ?? "Clarification is required before a reliable answer can be produced",
@@ -29,8 +38,11 @@ public sealed class AgentObserver : IAgentObserver
         var contradictionRisk = ResolveContradictionRisk(observation);
         var confidenceScore = observation.ConfidenceScore.GetValueOrDefault();
         var hasBlockingUnknowns = observation.RemainingUnknowns.Count > 0 &&
-                                  confidenceScore < _options.MinConfidenceToFinish;
+                                  confidenceScore < modeOptions.MinConfidenceToFinish;
         var hasOpenContradiction = HasOpenHighImpactContradiction(context, observation);
+        var missingRequiredValidation = modeOptions.RequireValidationForHighConfidence &&
+                                        confidenceScore >= modeOptions.MinConfidenceToFinish &&
+                                        !HasValidationEvidence(context);
 
         if (contradictionRisk >= 0.7 || hasOpenContradiction)
         {
@@ -41,8 +53,9 @@ public sealed class AgentObserver : IAgentObserver
         }
 
         if (observation.AnswerReady &&
+            !missingRequiredValidation &&
             !hasOpenContradiction &&
-            IsEvidenceSufficientToFinish(observation, confidenceScore, contradictionRisk))
+            IsEvidenceSufficientToFinish(observation, confidenceScore, contradictionRisk, modeOptions))
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Finish",
@@ -60,10 +73,11 @@ public sealed class AgentObserver : IAgentObserver
 
         if (string.Equals(observation.Outcome, "Success", StringComparison.OrdinalIgnoreCase))
         {
-            if (observation.ConfidenceScore.GetValueOrDefault() >= _options.MinConfidenceToFinish &&
+            if (observation.ConfidenceScore.GetValueOrDefault() >= modeOptions.MinConfidenceToFinish &&
                 IsTerminalStep(step.Type) &&
                 contradictionRisk < 0.4 &&
-                !hasOpenContradiction)
+                !hasOpenContradiction &&
+                !missingRequiredValidation)
             {
                 return Task.FromResult(new AgentObservationDecision("Finish", "Answer confidence reached", Finish: true));
             }
@@ -89,7 +103,7 @@ public sealed class AgentObserver : IAgentObserver
             return Task.FromResult(new AgentObservationDecision("Continue", "Proceed to the next step"));
         }
 
-        if (context.RunState.RecoverableFailureCount >= _options.MaxRecoverableFailures)
+        if (context.RunState.RecoverableFailureCount >= modeOptions.MaxRecoverableFailures)
             return Task.FromResult(new AgentObservationDecision("Fail", "Failure threshold reached"));
 
         if (observation.ReplanRecommended || step.AttemptCount >= 2)
@@ -126,17 +140,25 @@ public sealed class AgentObserver : IAgentObserver
     private bool IsEvidenceSufficientToFinish(
         AgentStepObservation observation,
         double confidenceScore,
-        double contradictionRisk)
+        double contradictionRisk,
+        AgentRuntimeModeOptions modeOptions)
     {
         if (contradictionRisk >= 0.4)
             return false;
 
-        if (confidenceScore < _options.MinConfidenceToFinish)
+        if (confidenceScore < modeOptions.MinConfidenceToFinish)
             return false;
 
         return observation.Evidence.Count > 0 ||
                observation.Findings.Count > 0 ||
                !string.IsNullOrWhiteSpace(observation.Text);
+    }
+
+    private static bool HasValidationEvidence(AgentExecutionContext context)
+    {
+        return context.Plan?.Steps.Any(step =>
+                   string.Equals(step.Type, "ValidateFinding", StringComparison.OrdinalIgnoreCase) &&
+                   context.Results.ContainsKey(step.Id)) == true;
     }
 
     private static string? ResolveNextBestAction(AgentExecutionContext context, AgentStepObservation observation)

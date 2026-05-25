@@ -39,6 +39,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
     public async Task<AgentRunOutcome> RunAsync(AgentExecutionContext context, CancellationToken ct)
     {
+        var modeOptions = _options.ResolveCurrentMode();
         context.Plan = await _planner.CreateInitialPlanAsync(context, ct);
         ApplyPlanToInvestigation(context);
         context.PlanHistory.Add(context.Plan);
@@ -52,7 +53,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         var chartBuildFailed = false;
         string? chartFailureReason = null;
 
-        while (context.RunState.IterationCount < _options.MaxIterations)
+        while (context.RunState.IterationCount < modeOptions.MaxIterations)
         {
             var step = SelectNextStep(context);
             if (step is null)
@@ -294,7 +295,27 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     continue;
                 }
 
+                if (modeOptions.MaxSqlQueries > 0 && context.RunState.SqlQueryCount >= modeOptions.MaxSqlQueries)
+                {
+                    context.RunState.CompletionStatus = "Stopped";
+                    context.RunState.StopReason = "SqlQueryBudget";
+                    context.FinalAnswer = await _resultInterpreter.BuildFinalAnswerAsync(
+                        context,
+                        BuildFinalAnswerPresentationContext(
+                            hasVisiblePrimaryArtifact,
+                            visiblePrimaryArtifactKind,
+                            primaryArtifactCandidate,
+                            explicitTableRequest,
+                            explicitChartRequest,
+                            chartBuildFailed,
+                            chartFailureReason),
+                        ct);
+                    await PublishFinalAnswerAsync(context, step.Id, context.FinalAnswer, ct);
+                    return new AgentRunOutcome(false, context.FinalAnswer, context.RunState.StopReason);
+                }
+
                 var request = await _sqlGenerationTool.GenerateAsync(context, step, ct);
+                context.RunState.SqlQueryCount++;
                 var persistedStep = await _traceWriter.StartStepAsync(context, step, "ExecuteSql", new
                 {
                     step.Title,
@@ -458,7 +479,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 }, ct);
                 await _traceWriter.CompleteStepAsync(context, failedStep, "Failed", null, ex.Message, ct);
 
-                if (context.RunState.RecoverableFailureCount > _options.MaxRecoverableFailures)
+                if (context.RunState.RecoverableFailureCount > modeOptions.MaxRecoverableFailures)
                 {
                     context.RunState.CompletionStatus = "Failed";
                     context.RunState.StopReason = "FailureThreshold";
