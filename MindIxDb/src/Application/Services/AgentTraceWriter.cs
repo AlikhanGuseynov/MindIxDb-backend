@@ -126,7 +126,8 @@ public sealed class AgentTraceWriter
         {
             stepId,
             text,
-            presentation
+            presentation,
+            analyticalMetadata = BuildAnalyticalMetadata(context, stepId, presentation)
         });
 
         return AddAndEmitPartAsync(context.ChatId, context.MessageId, "Text", payloadJson, ct);
@@ -143,7 +144,8 @@ public sealed class AgentTraceWriter
         {
             stepId,
             message = error,
-            presentation
+            presentation,
+            analyticalMetadata = BuildAnalyticalMetadata(context, stepId, presentation)
         });
 
         return AddAndEmitPartAsync(context.ChatId, context.MessageId, "Error", payloadJson, ct);
@@ -181,7 +183,8 @@ public sealed class AgentTraceWriter
             stepId,
             title,
             spec,
-            presentation
+            presentation,
+            analyticalMetadata = BuildAnalyticalMetadata(context, stepId, presentation)
         });
 
         return AddAndEmitPartAsync(context.ChatId, context.MessageId, "Chart", payloadJson, ct);
@@ -202,6 +205,11 @@ public sealed class AgentTraceWriter
             return null;
 
         payload["presentation"] = JsonSerializer.SerializeToNode(presentation);
+        if (payload["analyticalMetadata"] is JsonObject analyticalMetadata)
+        {
+            analyticalMetadata["presentationMode"] = presentation.Visibility;
+            analyticalMetadata["presentation"] = JsonSerializer.SerializeToNode(ToPresentationSnapshot(presentation));
+        }
         part.PayloadJson = payload.ToJsonString();
 
         _db.MessageParts.Update(part);
@@ -292,6 +300,7 @@ public sealed class AgentTraceWriter
             title,
             columns = JsonSerializer.Deserialize<object>(columnsEl.GetRawText()),
             presentation,
+            analyticalMetadata = BuildAnalyticalMetadata(context, stepId, presentation),
             tableRef = new
             {
                 resultId = tableResult.Id,
@@ -414,5 +423,68 @@ public sealed class AgentTraceWriter
         return value
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(item => !string.IsNullOrWhiteSpace(item));
+    }
+
+    private static AnalyticalMessagePartMetadata BuildAnalyticalMetadata(
+        AgentExecutionContext context,
+        string stepId,
+        MessagePartPresentation presentation)
+    {
+        var step = context.Plan?.Steps.FirstOrDefault(x => string.Equals(x.Id, stepId, StringComparison.OrdinalIgnoreCase));
+        context.Results.TryGetValue(stepId, out var observation);
+
+        var evidence = observation?.Evidence
+            ?? context.Investigation.Evidence.Select(item => item.Statement).ToList();
+        var caveats = observation is not null
+            ? observation.Assumptions.Concat(observation.RemainingUnknowns).ToList()
+            : context.Investigation.Assumptions.Select(item => item.Statement)
+                .Concat(context.Investigation.RemainingUnknowns.Select(item => item.Statement))
+                .ToList();
+        var contradictions = observation?.Contradictions
+            ?? context.Investigation.Contradictions.Select(item => item.Statement).ToList();
+        var remainingUnknowns = observation?.RemainingUnknowns
+            ?? context.Investigation.RemainingUnknowns.Select(item => item.Statement).ToList();
+        var confidenceScore = observation?.ConfidenceScore ?? context.RunState.ConfidenceScore;
+
+        return new AnalyticalMessagePartMetadata(
+            stepId,
+            step is null ? null : ResolveStepMetadata(step, "analyticalPurpose"),
+            step is null ? null : ResolveStepMetadata(step, "hypothesisId"),
+            observation?.Hypothesis,
+            observation?.HypothesisStatus,
+            evidence.Where(item => !string.IsNullOrWhiteSpace(item)).Take(5).ToList(),
+            caveats.Where(item => !string.IsNullOrWhiteSpace(item)).Take(5).ToList(),
+            contradictions.Where(item => !string.IsNullOrWhiteSpace(item)).Take(5).ToList(),
+            remainingUnknowns.Where(item => !string.IsNullOrWhiteSpace(item)).Take(5).ToList(),
+            observation?.InformationGain,
+            confidenceScore,
+            ResolveConfidenceLevel(confidenceScore),
+            observation?.ContradictionRisk,
+            observation?.AnswerReady ?? false,
+            presentation.Visibility,
+            ToPresentationSnapshot(presentation));
+    }
+
+    private static MessagePartPresentationSnapshot ToPresentationSnapshot(MessagePartPresentation presentation)
+    {
+        return new MessagePartPresentationSnapshot(
+            presentation.Role,
+            presentation.Visibility,
+            presentation.Group,
+            presentation.StepId,
+            presentation.Reason);
+    }
+
+    private static string ResolveConfidenceLevel(double? confidenceScore)
+    {
+        if (!confidenceScore.HasValue)
+            return "Low";
+
+        return confidenceScore.Value switch
+        {
+            >= 0.75 => "High",
+            >= 0.5 => "Medium",
+            _ => "Low"
+        };
     }
 }

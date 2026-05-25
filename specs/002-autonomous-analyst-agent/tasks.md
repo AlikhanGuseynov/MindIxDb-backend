@@ -205,9 +205,10 @@
 
 **Purpose**: Expose useful reasoning artifacts without turning the UI into a verbose internal log.
 
-- [ ] T060 [Backend] Extend message part metadata for evidence, caveats, confidence, and presentation mode.
+- [X] T060 [Backend] Extend message part metadata for evidence, caveats, confidence, and presentation mode.
   - Paths: `MindIxDb/src/Application/DTOs/Message/MessagePartMetadata.cs`, `MindIxDb/src/Application/Services/AgentTraceWriter.cs`
   - Acceptance: Existing frontend remains compatible if it ignores new fields.
+  - Done: Added optional `analyticalMetadata` to text/error/table/chart payloads with evidence, caveats, contradictions, remaining unknowns, confidence score/level, hypothesis data, answer readiness, and presentation mode. Extended `MessagePartMetadata.Extract` to expose the nested analytical metadata while keeping old payload fields compatible for clients that ignore unknown fields.
 
 - [ ] T061 [Frontend] Update generated/manual API models if response shape changes.
   - Paths: `MindIxDb-front/src/api/chat/models/message-part.res.ts`, `MindIxDb-front/src/api/chat/models/message.res.ts`
