@@ -39,12 +39,14 @@ public sealed class AgentObserver : IAgentObserver
         var confidenceScore = observation.ConfidenceScore.GetValueOrDefault();
         var hasBlockingUnknowns = observation.RemainingUnknowns.Count > 0 &&
                                   confidenceScore < modeOptions.MinConfidenceToFinish;
-        var hasOpenContradiction = HasOpenHighImpactContradiction(context, observation);
-        var missingRequiredValidation = modeOptions.RequireValidationForHighConfidence &&
+        var strictValidationEnabled = _options.EnableStrictValidationGates;
+        var hasOpenContradiction = strictValidationEnabled && HasOpenHighImpactContradiction(context, observation);
+        var missingRequiredValidation = strictValidationEnabled &&
+                                        modeOptions.RequireValidationForHighConfidence &&
                                         confidenceScore >= modeOptions.MinConfidenceToFinish &&
                                         !HasValidationEvidence(context);
 
-        if (contradictionRisk >= 0.7 || hasOpenContradiction)
+        if (strictValidationEnabled && (contradictionRisk >= 0.7 || hasOpenContradiction))
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Replan",

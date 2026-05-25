@@ -1,6 +1,10 @@
 public sealed class AgentRuntimeOptions
 {
     public bool UseAgent { get; set; }
+    public bool EnableAutonomousAnalyst { get; set; } = true;
+    public bool EnableAnalyticalMemory { get; set; }
+    public bool EnableAnalyticalMessageMetadata { get; set; } = true;
+    public bool EnableStrictValidationGates { get; set; } = true;
     public string Mode { get; set; } = "standard";
     public int MaxIterations { get; set; } = 8;
     public int MaxRecoverableFailures { get; set; } = 2;

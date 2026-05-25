@@ -258,9 +258,10 @@
 
 **Purpose**: Ship safely behind gates and prove quality before broad rollout.
 
-- [ ] T080 [Release] Add feature flags for autonomous analyst behavior.
+- [X] T080 [Release] Add feature flags for autonomous analyst behavior.
   - Path: `MindIxDb/appsettings.json`
   - Acceptance: Existing agent mode can run without autonomous analyst features; new behavior can be enabled per environment.
+  - Done: Added `EnableAutonomousAnalyst`, `EnableAnalyticalMemory`, `EnableAnalyticalMessageMetadata`, and `EnableStrictValidationGates` under `AgentRuntime`. Wired `EnableAutonomousAnalyst` so the chat processor can fall back to the legacy path when disabled, `EnableAnalyticalMemory` so memory retrieval/write behavior can be disabled per environment, `EnableAnalyticalMessageMetadata` so reasoning metadata can be hidden from payloads, and `EnableStrictValidationGates` so contradiction/validation gates can be relaxed during rollout.
 
 - [ ] T081 [Release] Add regression suite for legacy path and autonomous analyst path.
   - Paths: `MindIxDb.Tests/IntegrationTests.cs`, `MindIxDb.Tests/AgentOrchestratorTests.cs`

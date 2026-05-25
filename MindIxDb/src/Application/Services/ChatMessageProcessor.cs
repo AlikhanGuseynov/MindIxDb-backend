@@ -117,7 +117,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
             await AddChatContextTagsAsync(projectId, databaseId);
 
-            if (_agentRuntimeOptions.UseAgent)
+            if (_agentRuntimeOptions.UseAgent && _agentRuntimeOptions.EnableAutonomousAnalyst)
             {
                 await GenerateAgentReplyAsync(userMessage, botMessage, projectId, databaseId);
                 await _db.SaveChangesAsync();

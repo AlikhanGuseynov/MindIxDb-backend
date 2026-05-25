@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using mindixdb.Infrastructure.DbContexts;
 using MindixDb.Domain.Entities;
 using MindIxDb.Application.Orchestration;
@@ -8,10 +9,12 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly AppDbContext _db;
+    private readonly AgentRuntimeOptions _options;
 
-    public AnalyticalMemoryService(AppDbContext db)
+    public AnalyticalMemoryService(AppDbContext db, IOptions<AgentRuntimeOptions> options)
     {
         _db = db;
+        _options = options.Value;
     }
 
     public async Task<IReadOnlyList<AnalyticalMemoryContextItem>> GetRelevantMemoryAsync(
@@ -22,6 +25,9 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
         var now = DateTime.UtcNow;
         var categories = NormalizeCategories(query.Categories);
         var tokens = Tokenize(query.UserInput);
+
+        if (!_options.EnableAnalyticalMemory)
+            return Array.Empty<AnalyticalMemoryContextItem>();
 
         List<AnalyticalMemoryItem> candidates;
         try
@@ -65,6 +71,9 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
         AgentExecutionContext context,
         CancellationToken ct)
     {
+        if (!_options.EnableAnalyticalMemory)
+            return Array.Empty<AnalyticalMemoryWriteCandidate>();
+
         var candidates = new List<AnalyticalMemoryWriteCandidate>();
 
         foreach (var metric in context.Investigation.MetricDefinitions)
@@ -189,6 +198,9 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
         AgentExecutionContext context,
         CancellationToken ct)
     {
+        if (!_options.EnableAnalyticalMemory)
+            return Array.Empty<AnalyticalMemoryContextItem>();
+
         var candidates = await ProposeMemoryWritesAsync(context, ct);
         var eligibleCandidates = candidates
             .Where(IsAutoStorableCandidate)

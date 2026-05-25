@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MindixDb.Application.DTOs;
 using MindixDb.Domain.Entities;
 using MindIxDb.Application.Orchestration;
@@ -12,11 +13,13 @@ public sealed class AgentTraceWriter
     private const int TablePreviewLimit = 30;
     private readonly AppDbContext _db;
     private readonly IHubContext<ChatHub> _hub;
+    private readonly AgentRuntimeOptions _options;
 
-    public AgentTraceWriter(AppDbContext db, IHubContext<ChatHub> hub)
+    public AgentTraceWriter(AppDbContext db, IHubContext<ChatHub> hub, IOptions<AgentRuntimeOptions> options)
     {
         _db = db;
         _hub = hub;
+        _options = options.Value;
     }
 
     public async Task EmitStatusAsync(AgentExecutionContext context, string status, string? detail, CancellationToken ct)
@@ -425,11 +428,14 @@ public sealed class AgentTraceWriter
             .Where(item => !string.IsNullOrWhiteSpace(item));
     }
 
-    private static AnalyticalMessagePartMetadata BuildAnalyticalMetadata(
+    private AnalyticalMessagePartMetadata? BuildAnalyticalMetadata(
         AgentExecutionContext context,
         string stepId,
         MessagePartPresentation presentation)
     {
+        if (!_options.EnableAnalyticalMessageMetadata)
+            return null;
+
         var step = context.Plan?.Steps.FirstOrDefault(x => string.Equals(x.Id, stepId, StringComparison.OrdinalIgnoreCase));
         context.Results.TryGetValue(stepId, out var observation);
 
