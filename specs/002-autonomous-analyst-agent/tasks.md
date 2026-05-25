@@ -215,9 +215,10 @@
   - Acceptance: TypeScript models include optional analytical metadata without breaking old messages.
   - Done: Updated `message-part.res.ts` with optional analytical metadata types for payload-level `analyticalMetadata` and response-level `metadataJson.analytical`, including evidence, caveats, contradictions, remaining unknowns, confidence score/level, hypothesis fields, and presentation mode. `message.res.ts` required no shape change because analytical metadata is nested inside existing `parts`.
 
-- [ ] T062 [Frontend] Add compact evidence and caveat display to chat message rendering.
+- [X] T062 [Frontend] Add compact evidence and caveat display to chat message rendering.
   - Paths: `MindIxDb-front/src/app/features/chat/chat/chat.component.ts`, `MindIxDb-front/src/app/features/chat/chat/chat.component.html`, `MindIxDb-front/src/app/features/chat/chat/chat.component.scss`
   - Acceptance: Final answer shows evidence, caveats, and confidence compactly; intermediate traces stay collapsed by default.
+  - Done: Added chat helpers to read optional analytical metadata from `payloadJson.analyticalMetadata` or `metadataJson.analytical`, render compact confidence/evidence/caveat summaries only for visible parts, and keep collapsed trace parts hidden inside the existing analysis-step group. Added responsive summary styling without changing the table/chart contracts.
 
 - [ ] T063 [Frontend] Add tests for analytical message rendering.
   - Path: `MindIxDb-front/src/app/features/chat/chat/chat.component.spec.ts`
