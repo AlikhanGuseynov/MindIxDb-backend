@@ -30,8 +30,9 @@ public sealed class AgentObserver : IAgentObserver
         var confidenceScore = observation.ConfidenceScore.GetValueOrDefault();
         var hasBlockingUnknowns = observation.RemainingUnknowns.Count > 0 &&
                                   confidenceScore < _options.MinConfidenceToFinish;
+        var hasOpenContradiction = HasOpenHighImpactContradiction(context, observation);
 
-        if (contradictionRisk >= 0.7)
+        if (contradictionRisk >= 0.7 || hasOpenContradiction)
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Replan",
@@ -39,7 +40,9 @@ public sealed class AgentObserver : IAgentObserver
                 Replan: true));
         }
 
-        if (observation.AnswerReady && IsEvidenceSufficientToFinish(observation, confidenceScore, contradictionRisk))
+        if (observation.AnswerReady &&
+            !hasOpenContradiction &&
+            IsEvidenceSufficientToFinish(observation, confidenceScore, contradictionRisk))
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Finish",
@@ -59,7 +62,8 @@ public sealed class AgentObserver : IAgentObserver
         {
             if (observation.ConfidenceScore.GetValueOrDefault() >= _options.MinConfidenceToFinish &&
                 IsTerminalStep(step.Type) &&
-                contradictionRisk < 0.4)
+                contradictionRisk < 0.4 &&
+                !hasOpenContradiction)
             {
                 return Task.FromResult(new AgentObservationDecision("Finish", "Answer confidence reached", Finish: true));
             }
@@ -103,6 +107,20 @@ public sealed class AgentObserver : IAgentObserver
             return Math.Max(observation.ContradictionRisk.GetValueOrDefault(), 0.75);
 
         return observation.ContradictionRisk.GetValueOrDefault();
+    }
+
+    private static bool HasOpenHighImpactContradiction(
+        AgentExecutionContext context,
+        AgentStepObservation observation)
+    {
+        if (observation.Contradictions.Count > 0)
+            return true;
+
+        return context.Investigation.Contradictions.Any(contradiction =>
+            !string.Equals(contradiction.Status, "Resolved", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(contradiction.Status, "Dismissed", StringComparison.OrdinalIgnoreCase) &&
+            (string.Equals(contradiction.Severity, "High", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(contradiction.Severity, "Medium", StringComparison.OrdinalIgnoreCase)));
     }
 
     private bool IsEvidenceSufficientToFinish(

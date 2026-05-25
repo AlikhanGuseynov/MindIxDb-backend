@@ -157,9 +157,10 @@
   - Acceptance: Next step is selected by expected uncertainty reduction, business impact, cost, and dependency readiness.
   - Done: Extended `NextBestAnalysis` with expected uncertainty reduction, dependency readiness, and priority score fields. Added observer-side ranking that scores next analyses by expected information gain, uncertainty reduction, business impact, estimated cost, and dependency readiness before selecting the replan detail.
 
-- [ ] T042 [Observer] Add contradiction resolution policy.
+- [X] T042 [Observer] Add contradiction resolution policy.
   - Path: `MindIxDb/src/Application/Services/AgentObserver.cs`
   - Acceptance: Agent cannot finish with high confidence while unresolved high-impact contradiction exists.
+  - Done: Added open-contradiction policy to `AgentObserver`. Observed contradictions or unresolved medium/high contradictions in investigation state now force replan and block answer-ready/terminal finish decisions until resolved or dismissed.
 
 - [ ] T043 [Observer] Add stop criteria by mode.
   - Paths: `MindIxDb/src/Application/DTOs/Agent/AgentRuntimeOptions.cs`, `MindIxDb/appsettings.json`
