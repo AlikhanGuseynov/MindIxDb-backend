@@ -9,6 +9,10 @@ public interface IAnalyticalMemoryService
     Task<IReadOnlyList<AnalyticalMemoryWriteCandidate>> ProposeMemoryWritesAsync(
         AgentExecutionContext context,
         CancellationToken ct);
+
+    Task<IReadOnlyList<AnalyticalMemoryContextItem>> CommitValidatedMemoryAsync(
+        AgentExecutionContext context,
+        CancellationToken ct);
 }
 
 public sealed record AnalyticalMemoryQuery(

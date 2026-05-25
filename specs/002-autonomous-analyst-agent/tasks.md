@@ -191,9 +191,10 @@
   - Acceptance: Planner receives canonical metrics, known joins, caveats, and prior validated findings relevant to the current project/database.
   - Done: Injected `IAnalyticalMemoryService` into `AgentPlanner`, loaded planning memory for both initial plans and replans, and passed canonical metrics, known joins, caveats, rejected assumptions, user preferences, and validated findings into `BuildAgentPlanPrompt`. Added an `ANALYTICAL MEMORY` prompt block with guardrails that memory guides planning but does not replace current evidence.
 
-- [ ] T053 [Memory] Add controlled memory writes after validated findings.
+- [X] T053 [Memory] Add controlled memory writes after validated findings.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/AnalyticalMemoryService.cs`
   - Acceptance: Only validated findings and explicit user preferences can be stored automatically.
+  - Done: Added `CommitValidatedMemoryAsync` to persist only auto-storable validated findings or explicit user preferences. The implementation filters out proposed metrics, assumptions, low-confidence findings, findings without evidence, and findings with contradiction risk. `AgentOrchestrator` now commits analytical memory only after successful completion paths; persistence failures are isolated so missing rollout/migration state does not break an answer.
 
 - [ ] T054 [P] [Tests] Add memory tests.
   - Path: `MindIxDb.Tests/AnalyticalMemoryServiceTests.cs`

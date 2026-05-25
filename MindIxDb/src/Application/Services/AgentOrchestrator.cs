@@ -11,6 +11,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
     private readonly ISqlExecutionTool _sqlExecutionTool;
     private readonly IResultInterpreter _resultInterpreter;
     private readonly IAgentObserver _observer;
+    private readonly IAnalyticalMemoryService _analyticalMemoryService;
     private readonly AgentTraceWriter _traceWriter;
     private readonly AgentRuntimeOptions _options;
     private readonly LangfuseTracing _tracing;
@@ -22,6 +23,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         ISqlExecutionTool sqlExecutionTool,
         IResultInterpreter resultInterpreter,
         IAgentObserver observer,
+        IAnalyticalMemoryService analyticalMemoryService,
         AgentTraceWriter traceWriter,
         IOptions<AgentRuntimeOptions> options,
         LangfuseTracing tracing)
@@ -32,6 +34,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         _sqlExecutionTool = sqlExecutionTool;
         _resultInterpreter = resultInterpreter;
         _observer = observer;
+        _analyticalMemoryService = analyticalMemoryService;
         _traceWriter = traceWriter;
         _options = options.Value;
         _tracing = tracing;
@@ -75,6 +78,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     hasVisiblePrimaryArtifact,
                     ct);
                 await PublishFinalAnswerAsync(context, "final", context.FinalAnswer, ct);
+                await CommitAnalyticalMemoryAsync(context, ct);
                 context.RunState.CompletionStatus = "Completed";
                 context.RunState.StopReason = "NoMoreSteps";
                 return new AgentRunOutcome(true, context.FinalAnswer);
@@ -149,6 +153,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 context.RunState.CompletionStatus = "Completed";
                 context.RunState.StopReason = "ConfidenceReached";
                 context.RunState.ConfidenceScore = synthesisConfidence;
+                await CommitAnalyticalMemoryAsync(context, ct);
                 return new AgentRunOutcome(true, answer);
             }
 
@@ -424,6 +429,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     context.RunState.CompletionStatus = "Completed";
                     context.RunState.StopReason = "ConfidenceReached";
                     context.RunState.ConfidenceScore = observation.ConfidenceScore;
+                    await CommitAnalyticalMemoryAsync(context, ct);
                     return new AgentRunOutcome(true, context.FinalAnswer);
                 }
 
@@ -570,6 +576,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             context.RunState.ConfidenceScore = context.Results.TryGetValue(step.Id, out var observation)
                 ? observation.ConfidenceScore
                 : null;
+            await CommitAnalyticalMemoryAsync(context, ct);
             return new AgentRunOutcome(true, context.FinalAnswer);
         }
 
@@ -760,6 +767,11 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             answer,
             MessagePartPresentation.Final(stepId, "final answer"),
             ct);
+    }
+
+    private async Task CommitAnalyticalMemoryAsync(AgentExecutionContext context, CancellationToken ct)
+    {
+        await _analyticalMemoryService.CommitValidatedMemoryAsync(context, ct);
     }
 
     private static bool IsExplicitChartRequest(string userInput)

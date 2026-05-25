@@ -23,22 +23,30 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
         var categories = NormalizeCategories(query.Categories);
         var tokens = Tokenize(query.UserInput);
 
-        var candidates = await _db.AnalyticalMemoryItems
-            .AsNoTracking()
-            .Where(item => item.ProjectId == query.ProjectId)
-            .Where(item => item.DatabaseId == null || item.DatabaseId == query.DatabaseId)
-            .Where(item => item.ExpiresAtUtc == null || item.ExpiresAtUtc > now)
-            .Where(item => item.ValidationStatus != AnalyticalMemoryValidationStatuses.Rejected)
-            .Where(item => item.ValidationStatus != AnalyticalMemoryValidationStatuses.Expired)
-            .Where(item => categories.Count == 0 || categories.Contains(item.Category))
-            .OrderByDescending(item => item.DatabaseId == query.DatabaseId)
-            .ThenByDescending(item => item.UserId == query.UserId)
-            .ThenByDescending(item => item.ChatId == query.ChatId)
-            .ThenByDescending(item => item.ValidationStatus == AnalyticalMemoryValidationStatuses.Validated)
-            .ThenByDescending(item => item.ConfidenceScore ?? 0)
-            .ThenByDescending(item => item.LastUsedAtUtc ?? item.CreatedAtUtc)
-            .Take(Math.Max(limit * 4, limit))
-            .ToListAsync(ct);
+        List<AnalyticalMemoryItem> candidates;
+        try
+        {
+            candidates = await _db.AnalyticalMemoryItems
+                .AsNoTracking()
+                .Where(item => item.ProjectId == query.ProjectId)
+                .Where(item => item.DatabaseId == null || item.DatabaseId == query.DatabaseId)
+                .Where(item => item.ExpiresAtUtc == null || item.ExpiresAtUtc > now)
+                .Where(item => item.ValidationStatus != AnalyticalMemoryValidationStatuses.Rejected)
+                .Where(item => item.ValidationStatus != AnalyticalMemoryValidationStatuses.Expired)
+                .Where(item => categories.Count == 0 || categories.Contains(item.Category))
+                .OrderByDescending(item => item.DatabaseId == query.DatabaseId)
+                .ThenByDescending(item => item.UserId == query.UserId)
+                .ThenByDescending(item => item.ChatId == query.ChatId)
+                .ThenByDescending(item => item.ValidationStatus == AnalyticalMemoryValidationStatuses.Validated)
+                .ThenByDescending(item => item.ConfidenceScore ?? 0)
+                .ThenByDescending(item => item.LastUsedAtUtc ?? item.CreatedAtUtc)
+                .Take(Math.Max(limit * 4, limit))
+                .ToListAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<AnalyticalMemoryContextItem>();
+        }
 
         return candidates
             .Select(item => new
@@ -135,7 +143,121 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
                 DateTime.UtcNow.AddMonths(3)));
         }
 
+        var stepTypeById = (context.Plan?.Steps ?? new List<AgentExecutionStep>())
+            .ToDictionary(step => step.Id, step => step.Type, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var observation in context.Results.Values)
+        {
+            stepTypeById.TryGetValue(observation.StepId, out var stepType);
+            if (!IsValidatedObservation(observation, stepType))
+                continue;
+
+            foreach (var finding in observation.Findings)
+            {
+                if (string.IsNullOrWhiteSpace(finding))
+                    continue;
+
+                candidates.Add(new AnalyticalMemoryWriteCandidate(
+                    AnalyticalMemoryCategories.ValidatedFinding,
+                    BuildKey(finding),
+                    finding.Trim(),
+                    Serialize(new
+                    {
+                        observation.StepId,
+                        StepType = stepType,
+                        observation.Text,
+                        observation.Hypothesis,
+                        observation.HypothesisStatus,
+                        observation.ConfidenceScore,
+                        observation.InformationGain
+                    }),
+                    "AgentStepObservation",
+                    observation.ObservationId,
+                    AnalyticalMemoryValidationStatuses.Validated,
+                    ConfidenceLevels.High,
+                    observation.ConfidenceScore,
+                    observation.Evidence,
+                    new[] { "validated_finding", stepType ?? "unknown_step" },
+                    DateTime.UtcNow.AddMonths(6)));
+            }
+        }
+
         return Task.FromResult<IReadOnlyList<AnalyticalMemoryWriteCandidate>>(candidates);
+    }
+
+    public async Task<IReadOnlyList<AnalyticalMemoryContextItem>> CommitValidatedMemoryAsync(
+        AgentExecutionContext context,
+        CancellationToken ct)
+    {
+        var candidates = await ProposeMemoryWritesAsync(context, ct);
+        var eligibleCandidates = candidates
+            .Where(IsAutoStorableCandidate)
+            .GroupBy(candidate => $"{candidate.Category}\u001f{candidate.Key}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group
+                .OrderByDescending(candidate => candidate.ConfidenceScore ?? 0)
+                .First())
+            .ToList();
+
+        if (eligibleCandidates.Count == 0)
+            return Array.Empty<AnalyticalMemoryContextItem>();
+
+        var stored = new List<AnalyticalMemoryItem>();
+        var now = DateTime.UtcNow;
+
+        try
+        {
+            foreach (var candidate in eligibleCandidates)
+            {
+                var existing = await _db.AnalyticalMemoryItems
+                    .FirstOrDefaultAsync(item =>
+                        item.ProjectId == context.ProjectId &&
+                        item.DatabaseId == context.DatabaseId &&
+                        item.Category == candidate.Category &&
+                        item.Key == candidate.Key,
+                        ct);
+
+                if (existing is null)
+                {
+                    existing = new AnalyticalMemoryItem
+                    {
+                        ProjectId = context.ProjectId,
+                        DatabaseId = context.DatabaseId,
+                        UserId = context.UserId,
+                        ChatId = context.ChatId,
+                        Scope = "ProjectDatabase",
+                        Category = candidate.Category,
+                        Key = candidate.Key,
+                        CreatedAtUtc = now,
+                        CreatedByUserId = context.UserId
+                    };
+
+                    _db.AnalyticalMemoryItems.Add(existing);
+                }
+
+                existing.Content = candidate.Content;
+                existing.ValueJson = candidate.ValueJson;
+                existing.SourceType = candidate.SourceType;
+                existing.SourceReference = candidate.SourceReference;
+                existing.ValidationStatus = candidate.ValidationStatus;
+                existing.ConfidenceLevel = candidate.ConfidenceLevel;
+                existing.ConfidenceScore = candidate.ConfidenceScore;
+                existing.EvidenceIdsJson = Serialize(candidate.EvidenceIds);
+                existing.TagsJson = Serialize(candidate.Tags);
+                existing.UpdatedAtUtc = now;
+                existing.LastUsedAtUtc = now;
+                existing.ExpiresAtUtc = candidate.ExpiresAtUtc;
+
+                stored.Add(existing);
+            }
+
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<AnalyticalMemoryContextItem>();
+        }
+
+        return stored.Select(ToContextItem).ToList();
     }
 
     private static HashSet<string> NormalizeCategories(IReadOnlyCollection<string>? categories)
@@ -176,6 +298,36 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
         score += tokens.Count(token => searchable.Contains(token, StringComparison.OrdinalIgnoreCase)) * 1.5;
 
         return score;
+    }
+
+    private static bool IsValidatedObservation(AgentStepObservation observation, string? stepType)
+    {
+        if (!string.Equals(observation.Outcome, "Success", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (observation.Findings.Count == 0 || observation.Evidence.Count == 0)
+            return false;
+
+        if (observation.Contradictions.Count > 0 || observation.ContradictionRisk.GetValueOrDefault() > 0.2)
+            return false;
+
+        if (observation.ConfidenceScore.GetValueOrDefault() < 0.7)
+            return false;
+
+        return string.Equals(stepType, "ValidateFinding", StringComparison.OrdinalIgnoreCase) ||
+               observation.AnswerReady;
+    }
+
+    private static bool IsAutoStorableCandidate(AnalyticalMemoryWriteCandidate candidate)
+    {
+        var isAllowedCategory =
+            string.Equals(candidate.Category, AnalyticalMemoryCategories.ValidatedFinding, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(candidate.Category, AnalyticalMemoryCategories.UserPreference, StringComparison.OrdinalIgnoreCase);
+
+        return isAllowedCategory &&
+               string.Equals(candidate.ValidationStatus, AnalyticalMemoryValidationStatuses.Validated, StringComparison.OrdinalIgnoreCase) &&
+               !string.IsNullOrWhiteSpace(candidate.Key) &&
+               !string.IsNullOrWhiteSpace(candidate.Content);
     }
 
     private static AnalyticalMemoryContextItem ToContextItem(AnalyticalMemoryItem item)
