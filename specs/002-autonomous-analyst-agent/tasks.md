@@ -266,6 +266,7 @@
 - [ ] T081 [Release] Add regression suite for legacy path and autonomous analyst path.
   - Paths: `MindIxDb.Tests/IntegrationTests.cs`, `MindIxDb.Tests/AgentOrchestratorTests.cs`
   - Acceptance: Feature-flag-off behavior remains stable; feature-flag-on behavior passes core evals.
+  - Deferred: User explicitly instructed not to write tests or test code.
 
 - [ ] T082 [Release] Create release checklist and rollback notes.
   - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/release-plan.md`
