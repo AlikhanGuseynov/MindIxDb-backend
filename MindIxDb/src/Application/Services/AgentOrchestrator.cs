@@ -130,6 +130,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     ct);
                 await PublishFinalAnswerAsync(context, step.Id, answer, ct);
 
+                var synthesisConfidence = EstimateFinalConfidence(context);
                 context.Results[step.Id] = new AgentStepObservation
                 {
                     StepId = step.Id,
@@ -139,14 +140,14 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     AnswerReady = true,
                     InformationGain = 1.0,
                     ConfidenceDelta = 0.0,
-                    ContradictionRisk = 0.0,
-                    ConfidenceScore = 1.0
+                    ContradictionRisk = context.Investigation.Contradictions.Count > 0 ? 0.4 : 0.0,
+                    ConfidenceScore = synthesisConfidence
                 };
                 ApplyObservationToInvestigation(context, context.Results[step.Id]);
 
                 context.RunState.CompletionStatus = "Completed";
                 context.RunState.StopReason = "ConfidenceReached";
-                context.RunState.ConfidenceScore = 1.0;
+                context.RunState.ConfidenceScore = synthesisConfidence;
                 return new AgentRunOutcome(true, answer);
             }
 
@@ -600,6 +601,29 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             return AgentStepExecutionRoute.ReasoningOnly;
 
         return AgentStepExecutionRoute.SqlBacked;
+    }
+
+    private static double EstimateFinalConfidence(AgentExecutionContext context)
+    {
+        var observations = context.Results.Values.ToArray();
+        if (observations.Length == 0)
+            return 0.4;
+
+        var averageObservationConfidence = observations
+            .Select(observation => observation.ConfidenceScore)
+            .Where(score => score.HasValue)
+            .Select(score => score!.Value)
+            .DefaultIfEmpty(0.55)
+            .Average();
+
+        var contradictionPenalty = context.Investigation.Contradictions.Count > 0 ? 0.15 : 0.0;
+        var unknownPenalty = context.Investigation.RemainingUnknowns.Count > 0 ? 0.08 : 0.0;
+        var evidenceBonus = context.Investigation.Evidence.Count > 0 ? 0.08 : 0.0;
+
+        return Math.Clamp(
+            Math.Round(averageObservationConfidence + evidenceBonus - contradictionPenalty - unknownPenalty, 2),
+            0.1,
+            0.95);
     }
 
     private static void ApplyPlanToInvestigation(AgentExecutionContext context)

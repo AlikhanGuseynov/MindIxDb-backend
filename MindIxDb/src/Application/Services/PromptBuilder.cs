@@ -586,6 +586,14 @@ encoding.x and encoding.y must reference dataset columns.
                  - Mention major assumptions, caveats, or contradictions if they affect the conclusion.
                  - If a clarification is required, ask exactly one concise follow-up question.
                  - Do not overstate certainty. Use confidence and uncertainty from observations.
+                 - Use this compact structure unless the user asked for a different format:
+                   Answer: <direct conclusion>
+                   Evidence: <1-3 strongest evidence points>
+                   Caveats: <only material assumptions, contradictions, or data limits>
+                   Confidence: <low|medium|high with a short reason>
+                   Recommended next checks: <only if uncertainty remains>
+                 - If the user question is Russian, translate the labels into Russian.
+                 - Do not include a "Recommended next checks" section when no useful next check remains.
 
                  USER QUESTION:
                  {{{userQuestion}}}

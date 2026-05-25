@@ -138,9 +138,10 @@
   - Acceptance: High-confidence findings require at least one robustness or contradiction check.
   - Done: Strengthened SQL-generation instructions for `ValidateFinding` to require independent robustness or contradiction checks using alternative aggregation, equivalent-period comparison, coverage checks, excluded-segment checks, or contradiction queries. Added validation-specific heuristic interpretation so validation output gates confidence and synthesis decisions.
 
-- [ ] T038 [Execution] Implement `SynthesizeFindings` workflow.
+- [X] T038 [Execution] Implement `SynthesizeFindings` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
   - Acceptance: Final answer follows analyst brief format: answer, evidence, caveats, confidence, recommended next checks.
+  - Done: Strengthened final-answer prompt to require a compact analyst brief with answer, strongest evidence, material caveats, confidence, and next checks only when useful. Updated final-step observation confidence so `SynthesizeFindings` estimates confidence from prior observations, evidence, contradictions, and remaining unknowns instead of forcing `1.0`.
 
 ## Phase 4: Reflective Observer and Adaptive Replanning
 
