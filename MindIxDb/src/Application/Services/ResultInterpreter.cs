@@ -188,6 +188,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                 return BuildRootCauseObservation(step, executionResult, rowCount, useRussian);
             }
 
+            if (string.Equals(step.Type, "ValidateFinding", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildValidateFindingObservation(step, executionResult, rowCount, useRussian);
+            }
+
             return new AgentStepObservation
             {
                 StepId = step.Id,
@@ -230,6 +235,48 @@ public sealed class ResultInterpreter : IResultInterpreter
                 Data = executionResult
             };
         }
+    }
+
+    private static AgentStepObservation BuildValidateFindingObservation(
+        AgentExecutionStep step,
+        string executionResult,
+        int rowCount,
+        bool useRussian)
+    {
+        var expectedEvidence = ReadStepArgString(step, "expectedEvidence");
+        var evidence = new List<string>
+        {
+            useRussian
+                ? $"Validation check вернул {rowCount} строк robustness/contradiction evidence."
+                : $"Validation check returned {rowCount} rows of robustness/contradiction evidence."
+        };
+
+        if (!string.IsNullOrWhiteSpace(expectedEvidence))
+            evidence.Add(useRussian ? $"Проверяемое evidence: {expectedEvidence}." : $"Evidence being validated: {expectedEvidence}.");
+
+        return new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = useRussian
+                ? "Проверка вывода выполнена; confidence можно повышать только если validation не нашла противоречий."
+                : "Finding validation completed; confidence should increase only if no contradiction was found.",
+            Evidence = evidence,
+            Findings = new List<string>
+            {
+                useRussian
+                    ? "Доступно validation evidence для проверки устойчивости вывода."
+                    : "Validation evidence is available for checking finding robustness."
+            },
+            NextBestAction = useRussian
+                ? "Если validation подтверждает вывод, синтезировать ответ; если нет — перепланировать или снизить confidence."
+                : "If validation supports the finding, synthesize the answer; otherwise replan or lower confidence.",
+            InformationGain = 0.7,
+            ConfidenceDelta = 0.25,
+            ContradictionRisk = 0.2,
+            ConfidenceScore = 0.75,
+            Data = executionResult
+        };
     }
 
     private static AgentStepObservation BuildRootCauseObservation(

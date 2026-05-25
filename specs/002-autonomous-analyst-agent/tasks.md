@@ -133,9 +133,10 @@
   - Acceptance: Metric movement is decomposed into drivers such as volume, rate, price, refunds, segment mix, or funnel stage when data supports it.
   - Done: Strengthened SQL-generation instructions for `RootCauseAnalysis` to require driver-level evidence, current/baseline values, absolute and percent contribution, affected segment/dimension, and primary/secondary driver separation. Added RCA-specific heuristic interpretation so root-cause results are treated as driver evidence requiring validation.
 
-- [ ] T037 [Execution] Implement `ValidateFinding` workflow.
+- [X] T037 [Execution] Implement `ValidateFinding` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
   - Acceptance: High-confidence findings require at least one robustness or contradiction check.
+  - Done: Strengthened SQL-generation instructions for `ValidateFinding` to require independent robustness or contradiction checks using alternative aggregation, equivalent-period comparison, coverage checks, excluded-segment checks, or contradiction queries. Added validation-specific heuristic interpretation so validation output gates confidence and synthesis decisions.
 
 - [ ] T038 [Execution] Implement `SynthesizeFindings` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`

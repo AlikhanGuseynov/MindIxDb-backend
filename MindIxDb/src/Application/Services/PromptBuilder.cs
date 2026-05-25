@@ -373,6 +373,9 @@ encoding.x and encoding.y must reference dataset columns.
                  - RootCauseAnalysis should test common drivers such as volume, rate, price/AOV, refunds, product mix, segment mix, channel mix, funnel stage, and coverage/data-quality shifts when the schema supports them.
                  - RootCauseAnalysis should identify primary and secondary drivers rather than listing every dimension equally.
                  - For ValidateFinding, run an independent robustness or contradiction check against prior observations.
+                 - ValidateFinding must not repeat the same query shape as the original finding unless the goal is exact reproducibility.
+                 - ValidateFinding should use an alternative aggregation, equivalent-period comparison, null/duplicate coverage check, excluded-segment check, or contradiction query.
+                 - ValidateFinding should return whether the prior finding is reinforced, weakened, contradicted, or still unresolved.
 
                  Business metric rules:
                  - When the user asks for sales/revenue/продажи/выручку, use a canonical monetary total if the schema clearly provides one, such as total, amount, revenue, or sales.
