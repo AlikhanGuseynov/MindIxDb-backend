@@ -237,6 +237,7 @@
 - [ ] T071 [Evals] Build synthetic ground-truth datasets.
   - Path: `MindIxDb.Tests/Evals/Data/`
   - Acceptance: Each dataset has known drivers and expected findings.
+  - Deferred: User explicitly instructed not to write tests or test code; eval datasets live under the test project.
 
 - [ ] T072 [Evals] Add eval runner.
   - Path: `MindIxDb.Tests/Evals/AgentEvalRunnerTests.cs`
