@@ -4,15 +4,18 @@ using MindIxDb.Application.Orchestration;
 public sealed class AgentPlanner : IAgentPlanner
 {
     private readonly IAiProviderFactory _aiFactory;
+    private readonly IAnalyticalMemoryService _analyticalMemoryService;
     private readonly IChatSummaryService _chatSummaryService;
     private readonly IPromptBuilder _promptBuilder;
 
     public AgentPlanner(
         IAiProviderFactory aiFactory,
+        IAnalyticalMemoryService analyticalMemoryService,
         IChatSummaryService chatSummaryService,
         IPromptBuilder promptBuilder)
     {
         _aiFactory = aiFactory;
+        _analyticalMemoryService = analyticalMemoryService;
         _chatSummaryService = chatSummaryService;
         _promptBuilder = promptBuilder;
     }
@@ -23,12 +26,14 @@ public sealed class AgentPlanner : IAgentPlanner
         var intro = _promptBuilder.BuildIntro();
         var schema = await _promptBuilder.BuildSchemaDescription(context.ProjectId, context.DatabaseId, context.UserId);
         var chatSummary = await _chatSummaryService.GetSummaryAsync(context.ChatId, ct);
+        var analyticalMemory = await LoadPlanningMemoryAsync(context, ct);
         var prompt = _promptBuilder.BuildAgentPlanPrompt(
             context.UserInput,
             intro,
             schema,
             "Read-only workflow. Use safe, project-scoped analysis steps only.",
             chatSummary,
+            analyticalMemory,
             availableDatasets: null,
             planningIssue: null);
 
@@ -41,6 +46,7 @@ public sealed class AgentPlanner : IAgentPlanner
         var ai = _aiFactory.GetProvider(AiModel.Gpt41Mini);
         var intro = _promptBuilder.BuildIntro();
         var schema = await _promptBuilder.BuildSchemaDescription(context.ProjectId, context.DatabaseId, context.UserId);
+        var analyticalMemory = await LoadPlanningMemoryAsync(context, ct);
         var observationJson = JsonSerializer.Serialize(context.Results.Values.Select(x => new
         {
             x.StepId,
@@ -74,12 +80,29 @@ public sealed class AgentPlanner : IAgentPlanner
                          schema,
                          $"Refine the plan based on this issue: {reason}",
                          analyticalContextJson,
+                         analyticalMemory,
                          context.ResultDatasets.Values.ToArray(),
                          reason)
                      + $"\nPRIOR PLAN JSON:\n{priorPlanJson}";
 
         var raw = await ai.GenerateAnswerAsync(prompt, ct);
         return ParsePlan(raw, (context.Plan?.Revision ?? 1) + 1);
+    }
+
+    private async Task<IReadOnlyList<AnalyticalMemoryContextItem>> LoadPlanningMemoryAsync(
+        AgentExecutionContext context,
+        CancellationToken ct)
+    {
+        return await _analyticalMemoryService.GetRelevantMemoryAsync(
+            new AnalyticalMemoryQuery(
+                context.ProjectId,
+                context.DatabaseId,
+                context.UserId,
+                context.ChatId,
+                context.UserInput,
+                AnalyticalMemoryCategories.PlanningDefaults,
+                Limit: 12),
+            ct);
     }
 
     private static AgentExecutionPlan ParsePlan(string raw, int revision)

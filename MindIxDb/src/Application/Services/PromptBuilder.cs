@@ -149,6 +149,7 @@ encoding.x and encoding.y must reference dataset columns.
         string schema,
         string rules,
         string? chatSummaryText,
+        IReadOnlyCollection<AnalyticalMemoryContextItem>? analyticalMemory,
         IReadOnlyCollection<AgentDatasetDescriptor>? availableDatasets,
         string? planningIssue)
     {
@@ -159,6 +160,28 @@ encoding.x and encoding.y must reference dataset columns.
                  {{{chatSummaryText}}}
 
                  """;
+        var memoryBlock = string.Empty;
+        if (analyticalMemory is { Count: > 0 })
+        {
+            var memoryJson = System.Text.Json.JsonSerializer.Serialize(analyticalMemory.Select(item => new
+            {
+                item.Category,
+                item.Key,
+                item.Content,
+                item.ValueJson,
+                item.ValidationStatus,
+                item.ConfidenceLevel,
+                item.ConfidenceScore,
+                item.SourceType,
+                item.SourceReference
+            }));
+
+            memoryBlock = $$"""
+                            -- ANALYTICAL MEMORY --
+                            {{memoryJson}}
+
+                            """;
+        }
         var datasetBlock = string.Empty;
         if (availableDatasets is { Count: > 0 })
         {
@@ -197,6 +220,7 @@ encoding.x and encoding.y must reference dataset columns.
                  {{{schema}}}
 
                  {{{summaryBlock}}}
+                 {{{memoryBlock}}}
                  {{{datasetBlock}}}
                  {{{planningIssueBlock}}}
 
@@ -250,6 +274,9 @@ encoding.x and encoding.y must reference dataset columns.
                  Investigation behavior:
                  - Default to Frame -> Profile -> Hypothesize -> Test -> Reflect -> Synthesize.
                  - Always make the investigation strategy explicit in summary, assumptions, ambiguityRisks, validationStrategy, and stopCriteria.
+                 - Use ANALYTICAL MEMORY as prior business context for metric definitions, known joins, caveats, rejected assumptions, and prior validated findings.
+                 - Do not treat ANALYTICAL MEMORY as fresh proof. Prior validated findings can guide hypotheses, but final claims still need current evidence or explicit caveats.
+                 - If ANALYTICAL MEMORY contains caveats or rejected assumptions, reflect them in assumptions, ambiguityRisks, validationStrategy, or requiredChecks.
                  - Clarification policy: ask the user only when a missing metric, timeframe, entity, or baseline would materially change the answer and cannot be safely assumed.
                  - If clarificationPolicy.shouldAskUser is true, the first step must be ClarifyOrAssume and its args must contain the exact clarification question.
                  - If clarificationPolicy.shouldAskUser is false, record safe assumptions in clarificationPolicy.safeAssumptions and continue the investigation.

@@ -186,9 +186,10 @@
   - Acceptance: Runtime can retrieve relevant memory before planning and propose memory writes after validation.
   - Done: Added `IAnalyticalMemoryService` with query/context/write-candidate contracts, memory category/status constants, and `AnalyticalMemoryService` implementation. The service retrieves relevant project/database/user/chat-scoped memory with lightweight relevance scoring and proposes controlled write candidates for canonical metrics, validated findings, and high-impact assumptions. Registered the service in DI; actual persisted writes remain scoped to T053.
 
-- [ ] T052 [Memory] Add memory retrieval to planning.
+- [X] T052 [Memory] Add memory retrieval to planning.
   - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`
   - Acceptance: Planner receives canonical metrics, known joins, caveats, and prior validated findings relevant to the current project/database.
+  - Done: Injected `IAnalyticalMemoryService` into `AgentPlanner`, loaded planning memory for both initial plans and replans, and passed canonical metrics, known joins, caveats, rejected assumptions, user preferences, and validated findings into `BuildAgentPlanPrompt`. Added an `ANALYTICAL MEMORY` prompt block with guardrails that memory guides planning but does not replace current evidence.
 
 - [ ] T053 [Memory] Add controlled memory writes after validated findings.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/AnalyticalMemoryService.cs`

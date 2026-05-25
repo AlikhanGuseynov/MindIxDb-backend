@@ -12,6 +12,7 @@ public interface IPromptBuilder
         string schema,
         string rules,
         string? chatSummaryText,
+        IReadOnlyCollection<AnalyticalMemoryContextItem>? analyticalMemory,
         IReadOnlyCollection<AgentDatasetDescriptor>? availableDatasets,
         string? planningIssue);
     string BuildSqlGenerationPrompt(
