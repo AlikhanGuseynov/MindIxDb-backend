@@ -170,6 +170,7 @@
 - [ ] T044 [P] [Tests] Add observer unit tests for continue, replan, contradiction, low information gain, clarify, and finish decisions.
   - Path: `MindIxDb.Tests/AgentObserverTests.cs`
   - Acceptance: Each decision has deterministic tests independent of LLM output.
+  - Deferred: User explicitly instructed not to write tests or test code. Keep this task open for future QA/eval work.
 
 ## Phase 5: Analytical Memory
 
