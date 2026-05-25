@@ -19,14 +19,19 @@ public sealed class AgentObserver : IAgentObserver
         if (observation.NeedsClarification)
         {
             return Task.FromResult(new AgentObservationDecision(
-                "Finish",
+                "Clarify",
                 observation.ClarificationQuestion ?? "Clarification is required before a reliable answer can be produced",
                 Finish: true));
         }
 
-        if (observation.ContradictionRisk.GetValueOrDefault() >= 0.7 ||
-            observation.Contradictions.Count > 0 &&
-            observation.ConfidenceScore.GetValueOrDefault() < _options.MinConfidenceToFinish)
+        var informationGain = observation.InformationGain.GetValueOrDefault();
+        var confidenceDelta = observation.ConfidenceDelta.GetValueOrDefault();
+        var contradictionRisk = ResolveContradictionRisk(observation);
+        var confidenceScore = observation.ConfidenceScore.GetValueOrDefault();
+        var hasBlockingUnknowns = observation.RemainingUnknowns.Count > 0 &&
+                                  confidenceScore < _options.MinConfidenceToFinish;
+
+        if (contradictionRisk >= 0.7)
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Replan",
@@ -34,7 +39,7 @@ public sealed class AgentObserver : IAgentObserver
                 Replan: true));
         }
 
-        if (observation.AnswerReady)
+        if (observation.AnswerReady && IsEvidenceSufficientToFinish(observation, confidenceScore, contradictionRisk))
         {
             return Task.FromResult(new AgentObservationDecision(
                 "Finish",
@@ -42,21 +47,38 @@ public sealed class AgentObserver : IAgentObserver
                 Finish: true));
         }
 
+        if (observation.AnswerReady && hasBlockingUnknowns)
+        {
+            return Task.FromResult(new AgentObservationDecision(
+                "Replan",
+                observation.NextBestAction ?? "Reduce remaining unknowns before final synthesis",
+                Replan: true));
+        }
+
         if (string.Equals(observation.Outcome, "Success", StringComparison.OrdinalIgnoreCase))
         {
             if (observation.ConfidenceScore.GetValueOrDefault() >= _options.MinConfidenceToFinish &&
-                IsTerminalStep(step.Type))
+                IsTerminalStep(step.Type) &&
+                contradictionRisk < 0.4)
             {
                 return Task.FromResult(new AgentObservationDecision("Finish", "Answer confidence reached", Finish: true));
             }
 
-            if (observation.InformationGain.GetValueOrDefault() <= 0.05 &&
+            if (informationGain <= 0.05 &&
                 !string.IsNullOrWhiteSpace(observation.NextBestAction) &&
                 step.AttemptCount >= 2)
             {
                 return Task.FromResult(new AgentObservationDecision(
                     "Replan",
                     observation.NextBestAction,
+                    Replan: true));
+            }
+
+            if (informationGain <= 0.1 && confidenceDelta <= 0 && hasBlockingUnknowns)
+            {
+                return Task.FromResult(new AgentObservationDecision(
+                    "Replan",
+                    observation.NextBestAction ?? "Choose a higher-value check for the remaining unknowns",
                     Replan: true));
             }
 
@@ -73,6 +95,30 @@ public sealed class AgentObserver : IAgentObserver
             return Task.FromResult(new AgentObservationDecision("Retry", "Retry the current step", Retry: true));
 
         return Task.FromResult(new AgentObservationDecision("Fail", "Observation is terminal"));
+    }
+
+    private static double ResolveContradictionRisk(AgentStepObservation observation)
+    {
+        if (observation.Contradictions.Count > 0)
+            return Math.Max(observation.ContradictionRisk.GetValueOrDefault(), 0.75);
+
+        return observation.ContradictionRisk.GetValueOrDefault();
+    }
+
+    private bool IsEvidenceSufficientToFinish(
+        AgentStepObservation observation,
+        double confidenceScore,
+        double contradictionRisk)
+    {
+        if (contradictionRisk >= 0.4)
+            return false;
+
+        if (confidenceScore < _options.MinConfidenceToFinish)
+            return false;
+
+        return observation.Evidence.Count > 0 ||
+               observation.Findings.Count > 0 ||
+               !string.IsNullOrWhiteSpace(observation.Text);
     }
 
     private static bool IsTerminalStep(string stepType)

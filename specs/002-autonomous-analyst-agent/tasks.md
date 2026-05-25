@@ -147,9 +147,10 @@
 
 **Purpose**: Make the agent choose the next step based on analytical value, not only SQL success or failure.
 
-- [ ] T040 [Observer] Redesign `AgentObserver.ObserveAsync` around information gain, contradiction risk, remaining unknowns, and confidence delta.
+- [X] T040 [Observer] Redesign `AgentObserver.ObserveAsync` around information gain, contradiction risk, remaining unknowns, and confidence delta.
   - Path: `MindIxDb/src/Application/Services/AgentObserver.cs`
   - Acceptance: Observer can continue, retry, replan, finish, ask clarification, or fail with explicit analytical reason.
+  - Done: Updated `AgentObserver` decision policy to calculate information gain, confidence delta, contradiction risk, confidence score, and blocking unknowns before deciding. Clarification now has a distinct `Clarify` action; high contradiction risk forces replan; answer-ready observations must satisfy confidence/evidence/contradiction checks; low-information successful steps can trigger replan when unknowns remain.
 
 - [ ] T041 [Observer] Add next-best-analysis ranking.
   - Paths: `MindIxDb/src/Application/Services/AgentObserver.cs`, `MindIxDb/src/Application/Orchestration/AgentAnalyticalModels.cs`
