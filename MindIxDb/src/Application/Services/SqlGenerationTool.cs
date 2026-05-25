@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using MindIxDb.Application.Orchestration;
 using MindIxDb.Shared.Utils;
@@ -68,13 +69,61 @@ public sealed class SqlGenerationTool : ISqlGenerationTool
     {
         var trimmed = raw.Trim();
         if (!trimmed.StartsWith("```", StringComparison.Ordinal))
-            return trimmed;
+            return EscapeControlCharactersInsideJsonStrings(trimmed);
 
         var lines = trimmed
             .Split('\n')
             .Where(line => !line.TrimStart().StartsWith("```", StringComparison.Ordinal))
             .ToArray();
-        return string.Join('\n', lines).Trim();
+        return EscapeControlCharactersInsideJsonStrings(string.Join('\n', lines).Trim());
+    }
+
+    private static string EscapeControlCharactersInsideJsonStrings(string json)
+    {
+        var sb = new StringBuilder(json.Length);
+        var inString = false;
+        var escaped = false;
+
+        foreach (var ch in json)
+        {
+            if (escaped)
+            {
+                sb.Append(ch);
+                escaped = false;
+                continue;
+            }
+
+            if (ch == '\\' && inString)
+            {
+                sb.Append(ch);
+                escaped = true;
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = !inString;
+                sb.Append(ch);
+                continue;
+            }
+
+            if (inString)
+            {
+                sb.Append(ch switch
+                {
+                    '\n' => "\\n",
+                    '\r' => "\\r",
+                    '\t' => "\\t",
+                    _ when char.IsControl(ch) => $"\\u{(int)ch:x4}",
+                    _ => ch
+                });
+                continue;
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
     }
 
     private static string? ReadStepArgString(AgentExecutionStep step, string propertyName)
