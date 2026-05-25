@@ -223,6 +223,7 @@
 - [ ] T063 [Frontend] Add tests for analytical message rendering.
   - Path: `MindIxDb-front/src/app/features/chat/chat/chat.component.spec.ts`
   - Acceptance: Tests cover visible final evidence, collapsed trace parts, and old messages with no metadata.
+  - Deferred: User explicitly instructed not to write tests or test code.
 
 ## Phase 7: Evaluation System
 
