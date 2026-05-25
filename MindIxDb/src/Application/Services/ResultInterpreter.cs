@@ -173,6 +173,11 @@ public sealed class ResultInterpreter : IResultInterpreter
                 return BuildTestHypothesisObservation(step, executionResult, rowCount, useRussian);
             }
 
+            if (string.Equals(step.Type, "CompareSegments", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildCompareSegmentsObservation(step, executionResult, rowCount, useRussian);
+            }
+
             return new AgentStepObservation
             {
                 StepId = step.Id,
@@ -215,6 +220,56 @@ public sealed class ResultInterpreter : IResultInterpreter
                 Data = executionResult
             };
         }
+    }
+
+    private static AgentStepObservation BuildCompareSegmentsObservation(
+        AgentExecutionStep step,
+        string executionResult,
+        int rowCount,
+        bool useRussian)
+    {
+        var segment = ReadStepArgString(step, "segment");
+        var metric = ReadStepArgString(step, "metric");
+        var timeframe = ReadStepArgString(step, "timeframe");
+        var evidence = new List<string>
+        {
+            useRussian
+                ? $"Сравнение вернуло {rowCount} строк по сегментам или периодам."
+                : $"Segment comparison returned {rowCount} comparable rows."
+        };
+
+        if (!string.IsNullOrWhiteSpace(metric))
+            evidence.Add(useRussian ? $"Метрика сравнения: {metric}." : $"Comparison metric: {metric}.");
+
+        if (!string.IsNullOrWhiteSpace(segment))
+            evidence.Add(useRussian ? $"Сегмент/измерение: {segment}." : $"Segment/dimension: {segment}.");
+
+        if (!string.IsNullOrWhiteSpace(timeframe))
+            evidence.Add(useRussian ? $"Период: {timeframe}." : $"Timeframe: {timeframe}.");
+
+        return new AgentStepObservation
+        {
+            StepId = step.Id,
+            Outcome = "Success",
+            Text = useRussian
+                ? "Сравнительный анализ выполнен; результат нужно интерпретировать по дельтам, долям и существенности различий."
+                : "Comparative analysis completed; interpret the result by deltas, shares, and material differences.",
+            Evidence = evidence,
+            Findings = new List<string>
+            {
+                useRussian
+                    ? "Доступна таблица сравнения для выявления материальных различий между сегментами или периодами."
+                    : "A comparison table is available for identifying material differences across segments or periods."
+            },
+            NextBestAction = useRussian
+                ? "Определить самый существенный сегмент и проверить, объясняет ли он основной вывод."
+                : "Identify the most material segment and test whether it explains the main finding.",
+            InformationGain = 0.7,
+            ConfidenceDelta = 0.2,
+            ContradictionRisk = 0.1,
+            ConfidenceScore = 0.7,
+            Data = executionResult
+        };
     }
 
     private static AgentStepObservation BuildTestHypothesisObservation(

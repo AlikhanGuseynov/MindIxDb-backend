@@ -118,9 +118,10 @@
   - Acceptance: Every SQL query has a hypothesis id, expected evidence, and interpretation contract.
   - Done: Added hypothesis and expected-evidence extraction to SQL tool request metadata, persisted request metadata in step args, strengthened SQL-generation instructions for `TestHypothesis`, and added a hypothesis-specific heuristic interpreter that marks the hypothesis as testing and records expected evidence for downstream interpretation.
 
-- [ ] T034 [Execution] Implement `CompareSegments` workflow.
+- [X] T034 [Execution] Implement `CompareSegments` workflow.
   - Paths: `MindIxDb/src/Application/Services/SqlGenerationTool.cs`, `MindIxDb/src/Application/Services/ResultInterpreter.cs`
   - Acceptance: Agent can compare periods, cohorts, segments, products, channels, or customers and identify material differences.
+  - Done: Strengthened SQL-generation instructions for `CompareSegments` to require comparable segment/cohort/category rows, baseline values, absolute/percent deltas, share of total where useful, null/unknown buckets, and partial-period caveats. Added a compare-specific heuristic interpreter that treats results as comparative evidence and directs follow-up toward material differences.
 
 - [ ] T035 [Execution] Implement `InvestigateAnomaly` workflow.
   - Paths: `MindIxDb/src/Application/Services/AgentOrchestrator.cs`, `MindIxDb/src/Application/Services/SqlGenerationTool.cs`

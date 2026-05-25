@@ -361,6 +361,9 @@ encoding.x and encoding.y must reference dataset columns.
                  - TestHypothesis must use args.hypothesis and args.expectedEvidence. The SQL should return the smallest aggregate evidence needed to mark the hypothesis Supported, Weakened, Rejected, or Unresolved.
                  - TestHypothesis should include comparable baseline values when the hypothesis is about change, spike, drop, growth, decline, or relative performance.
                  - For CompareSegments, return comparable metrics by segment/time/cohort with enough baseline context.
+                 - CompareSegments must return comparable rows with the segment/cohort/category, metric value, baseline value when available, absolute delta, percent delta when meaningful, and share of total when meaningful.
+                 - CompareSegments should include null/unknown segment buckets instead of silently filtering them out.
+                 - CompareSegments should not compare incomparable periods or populations; if a period is partial, return equivalent elapsed-period comparison or enough coverage evidence to caveat the result.
                  - For InvestigateAnomaly, compute baseline, current value, delta, and candidate dimensions for drilldown.
                  - For RootCauseAnalysis, decompose the metric by likely driver dimensions instead of returning all raw records.
                  - For ValidateFinding, run an independent robustness or contradiction check against prior observations.
