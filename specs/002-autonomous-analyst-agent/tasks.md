@@ -273,9 +273,10 @@
   - Acceptance: Checklist includes alpha, beta, production gates, metrics, and fallback.
   - Done: Expanded release plan with feature-flag controls, rollout gates for alpha/beta/production, environment fallback procedure, memory rollout condition, metadata fallback, strict validation gate handling, and release checklist items tied to the new autonomous analyst flags.
 
-- [ ] T083 [Release] Run final quality scorecard.
+- [X] T083 [Release] Run final quality scorecard.
   - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/release-scorecard.md`
   - Acceptance: Release cannot proceed until scorecard is filled with eval results and known limitations.
+  - Done: Added release scorecard with current scope, blocked eval metrics, deferred test/eval work, known limitations, feature-flag conditions, and explicit No-Go status for beta/production until evals and regression results exist.
 
 ## Suggested Execution Order
 
