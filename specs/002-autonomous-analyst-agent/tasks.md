@@ -247,6 +247,7 @@
 - [ ] T073 [Evals] Add prompt contract tests.
   - Path: `MindIxDb.Tests/AgentPromptContractTests.cs`
   - Acceptance: Planner, SQL generation, observation, and synthesis prompts produce parseable structured outputs under mocked LLM responses.
+  - Deferred: User explicitly instructed not to write tests or test code.
 
 - [ ] T074 [P] [Evals] Add human review template.
   - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/human-review-template.md`
