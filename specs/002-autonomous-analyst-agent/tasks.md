@@ -268,9 +268,10 @@
   - Acceptance: Feature-flag-off behavior remains stable; feature-flag-on behavior passes core evals.
   - Deferred: User explicitly instructed not to write tests or test code.
 
-- [ ] T082 [Release] Create release checklist and rollback notes.
+- [X] T082 [Release] Create release checklist and rollback notes.
   - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/release-plan.md`
   - Acceptance: Checklist includes alpha, beta, production gates, metrics, and fallback.
+  - Done: Expanded release plan with feature-flag controls, rollout gates for alpha/beta/production, environment fallback procedure, memory rollout condition, metadata fallback, strict validation gate handling, and release checklist items tied to the new autonomous analyst flags.
 
 - [ ] T083 [Release] Run final quality scorecard.
   - Path: `MindIxDb-backend/specs/002-autonomous-analyst-agent/release-scorecard.md`

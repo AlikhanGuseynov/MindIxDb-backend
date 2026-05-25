@@ -115,7 +115,10 @@ Exit criteria:
 Required controls:
 
 - keep `AgentRuntime:UseAgent` feature flag;
-- add separate autonomous analyst feature flags if needed;
+- keep `AgentRuntime:EnableAutonomousAnalyst` as the main rollback switch for the new reasoning runtime;
+- keep `AgentRuntime:EnableAnalyticalMemory` off until the persistence rollout and migration are complete;
+- keep `AgentRuntime:EnableAnalyticalMessageMetadata` optional so old clients can ignore reasoning metadata;
+- keep `AgentRuntime:EnableStrictValidationGates` available for staged rollout tuning;
 - preserve legacy behavior while new mode is validated;
 - do not migrate final answer format in a way that breaks existing clients;
 - keep new metadata optional for frontend.
@@ -133,6 +136,10 @@ Rollback trigger examples:
 Before any beta or production release:
 
 - [ ] Feature flags are documented.
+- [ ] `EnableAutonomousAnalyst=false` fallback has been manually checked in the target environment.
+- [ ] `EnableAnalyticalMemory` is enabled only after the `analytical_memory_items` table exists.
+- [ ] `EnableAnalyticalMessageMetadata=false` still returns renderable messages.
+- [ ] `EnableStrictValidationGates=true` is used for production unless an explicit rollout exception is approved.
 - [ ] Supported scenarios are listed.
 - [ ] Unsupported scenarios have safe behavior.
 - [ ] Golden eval suite has been run.
@@ -144,6 +151,43 @@ Before any beta or production release:
 - [ ] High-confidence answers require validated evidence.
 - [ ] Contradictions block high-confidence finalization.
 - [ ] No-answer cases are handled without hallucinated causes.
+
+## Rollout Gates
+
+Alpha gate:
+
+- Feature flags can be toggled without code changes.
+- At least 10 manual review scenarios have been completed.
+- No critical unsupported high-confidence claim is open.
+- The human review template is filled for every alpha scenario.
+
+Beta gate:
+
+- At least 30 review scenarios cover revenue drop, retention cohort, funnel conversion, anomaly, contradiction, and no-answer behavior.
+- Human review average is at least 3.5/5.
+- Groundedness is at least 85%.
+- Known limitations and unsupported scenarios are documented.
+- Rollback owner and rollback command/config are documented for the environment.
+
+Production gate:
+
+- Human review average is at least 4/5 on supported scenarios.
+- No severe confidence-calibration issue remains open.
+- Contradiction and no-answer scenarios pass review.
+- Legacy fallback remains available.
+- Release scorecard is complete and approved.
+
+## Fallback Procedure
+
+Use the smallest fallback that removes the observed risk:
+
+1. Disable memory only: set `AgentRuntime:EnableAnalyticalMemory=false`.
+2. Hide reasoning metadata only: set `AgentRuntime:EnableAnalyticalMessageMetadata=false`.
+3. Relax strict gates only for a controlled environment: set `AgentRuntime:EnableStrictValidationGates=false`.
+4. Disable the autonomous analyst runtime: set `AgentRuntime:EnableAutonomousAnalyst=false`.
+5. Disable agent runtime entirely: set `AgentRuntime:UseAgent=false`.
+
+Do not delete memory records or alter persisted messages as a rollback step unless a separate data-fix plan exists.
 
 ## Release Scorecard Template
 
@@ -182,4 +226,3 @@ Template:
 - Approver:
 - Reason:
 ```
-
