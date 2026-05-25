@@ -232,6 +232,7 @@
 - [ ] T070 [Evals] Create eval scenario fixtures.
   - Path: `MindIxDb.Tests/Evals/Fixtures/`
   - Acceptance: Fixtures cover revenue drop, retention cohort, funnel conversion, anomaly, contradiction, and no-answer scenarios.
+  - Deferred: User explicitly instructed not to write tests or test code; eval fixtures live under the test project.
 
 - [ ] T071 [Evals] Build synthetic ground-truth datasets.
   - Path: `MindIxDb.Tests/Evals/Data/`
