@@ -34,6 +34,7 @@ public sealed class SqlGenerationTool : ISqlGenerationTool
             using var doc = JsonDocument.Parse(normalized);
             var root = doc.RootElement;
             var sql = root.GetProperty("sql").GetString() ?? throw new InvalidOperationException("SQL is required");
+            sql = KeepFirstSqlStatement(sql);
             var rowLimit = root.TryGetProperty("rowLimit", out var rowLimitEl) && rowLimitEl.ValueKind == JsonValueKind.Number
                 ? rowLimitEl.GetInt32()
                 : context.DefaultRowLimit;
@@ -124,6 +125,63 @@ public sealed class SqlGenerationTool : ISqlGenerationTool
         }
 
         return sb.ToString();
+    }
+
+    private static string KeepFirstSqlStatement(string sql)
+    {
+        var trimmed = sql.Trim();
+        var firstSeparator = FindFirstStatementSeparator(trimmed);
+        if (firstSeparator < 0)
+            return trimmed.TrimEnd(';');
+
+        return trimmed[..firstSeparator].Trim();
+    }
+
+    private static int FindFirstStatementSeparator(string sql)
+    {
+        var inSingleQuote = false;
+        var inDoubleQuote = false;
+        var escaped = false;
+
+        for (var i = 0; i < sql.Length; i++)
+        {
+            var ch = sql[i];
+
+            if (escaped)
+            {
+                escaped = false;
+                continue;
+            }
+
+            if (ch == '\\' && (inSingleQuote || inDoubleQuote))
+            {
+                escaped = true;
+                continue;
+            }
+
+            if (ch == '\'' && !inDoubleQuote)
+            {
+                inSingleQuote = !inSingleQuote;
+                continue;
+            }
+
+            if (ch == '"' && !inSingleQuote)
+            {
+                inDoubleQuote = !inDoubleQuote;
+                continue;
+            }
+
+            if (ch != ';' || inSingleQuote || inDoubleQuote)
+                continue;
+
+            var rest = sql[(i + 1)..];
+            if (string.IsNullOrWhiteSpace(rest))
+                return -1;
+
+            return i;
+        }
+
+        return -1;
     }
 
     private static string? ReadStepArgString(AgentExecutionStep step, string propertyName)

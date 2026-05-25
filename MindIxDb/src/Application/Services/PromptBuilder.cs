@@ -372,6 +372,10 @@ encoding.x and encoding.y must reference dataset columns.
 
                  Constraints:
                  - SELECT or WITH only.
+                 - Return exactly one SQL statement in the "sql" field.
+                 - Do not return multiple semicolon-separated SELECT statements.
+                 - Do not include a semicolon except an optional trailing semicolon at the very end.
+                 - If the step needs several checks, combine them into one statement with CTEs or UNION ALL.
                  - No DML/DDL.
                  - Include LIMIT or rely on rowLimit.
                  - Use only known schema elements.
@@ -379,6 +383,7 @@ encoding.x and encoding.y must reference dataset columns.
                  - Prefer aggregated evidence over raw row dumps.
                  - Alias every calculated metric with clear business names.
                  - For ProfileData, inspect row counts, date ranges, null rates, duplicate-risk keys, cardinality, and available grains using compact aggregate queries.
+                 - For ProfileData, combine multiple profiling checks into one result set using UNION ALL with columns such as check_name, table_name, field_name, observed_value, issue, severity.
                  - ProfileData must return compact profiling evidence, not raw business records. Prefer columns such as check_name, table_name, field_name, observed_value, issue, severity.
                  - ProfileData should check only fields relevant to the user's metric/question and the current schema. Do not profile every table blindly.
                  - ProfileData should include at least one coverage/range check when date or period analysis is involved.
