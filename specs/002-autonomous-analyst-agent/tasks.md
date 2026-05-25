@@ -181,9 +181,10 @@
   - Acceptance: Memory item includes scope, source, confidence, validation status, timestamps, and expiration policy.
   - Done: Added `AnalyticalMemoryItem` entity with scope, project/database/user/chat context, category/key/content/value JSON, source metadata, validation status, confidence level/score, evidence ids, tags, rejection reason, timestamps, creator, and expiration policy. Registered `AnalyticalMemoryItems` in `AppDbContext` with table mapping and lookup indexes; migration generation is intentionally left for a later persistence rollout step.
 
-- [ ] T051 [Memory] Add application service interfaces.
+- [X] T051 [Memory] Add application service interfaces.
   - Paths: `MindIxDb/src/Application/Interfaces/IAnalyticalMemoryService.cs`, `MindIxDb/src/Application/Services/AnalyticalMemoryService.cs`
   - Acceptance: Runtime can retrieve relevant memory before planning and propose memory writes after validation.
+  - Done: Added `IAnalyticalMemoryService` with query/context/write-candidate contracts, memory category/status constants, and `AnalyticalMemoryService` implementation. The service retrieves relevant project/database/user/chat-scoped memory with lightweight relevance scoring and proposes controlled write candidates for canonical metrics, validated findings, and high-impact assumptions. Registered the service in DI; actual persisted writes remain scoped to T053.
 
 - [ ] T052 [Memory] Add memory retrieval to planning.
   - Paths: `MindIxDb/src/Application/Services/AgentPlanner.cs`, `MindIxDb/src/Application/Services/PromptBuilder.cs`

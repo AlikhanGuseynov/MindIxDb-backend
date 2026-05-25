@@ -90,6 +90,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISqlExecutionTool, SqlExecutionTool>();
         services.AddScoped<IResultInterpreter, ResultInterpreter>();
         services.AddScoped<IAgentObserver, AgentObserver>();
+        services.AddScoped<IAnalyticalMemoryService, AnalyticalMemoryService>();
         services.AddScoped<AgentTraceWriter>();
         services.AddScoped<IAgentOrchestrator, AgentOrchestrator>();
 
