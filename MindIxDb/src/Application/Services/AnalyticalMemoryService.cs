@@ -72,7 +72,8 @@ public sealed class AnalyticalMemoryService : IAnalyticalMemoryService
         CancellationToken ct)
     {
         if (!_options.EnableAnalyticalMemory)
-            return Array.Empty<AnalyticalMemoryWriteCandidate>();
+            return Task.FromResult<IReadOnlyList<AnalyticalMemoryWriteCandidate>>(
+                Array.Empty<AnalyticalMemoryWriteCandidate>());
 
         var candidates = new List<AnalyticalMemoryWriteCandidate>();
 
