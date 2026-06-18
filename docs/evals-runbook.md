@@ -236,6 +236,91 @@ dotnet test MindIxDb.Tests --filter "FullyQualifiedName~GoldenScenarioTests" # E
 
 ---
 
+## 9a. Тестирование на РЕАЛЬНОЙ базе (live-режим)
+
+> **Статус: спроектировано, требует небольшой доработки харнесса** (см. «Что добавить в код»).
+> Раздел написан так, чтобы другой агент мог реализовать и запустить за один заход.
+
+### Когда использовать
+
+Golden-сценарии (разделы 3–7) проверяют агента на **выдуманных** данных с известным ответом.
+Live-режим проверяет агента на **реальной подключённой базе пользователя** — ближе к продакшену.
+
+### Режим оценки: качество рассуждения + ИИ-судья (выбран)
+
+На реальных данных **эталонного ответа нет** (никто не знает правильный ответ заранее). Поэтому:
+
+- **НЕ используется** ground-truth метрика `answer_correctness` (нет с чем сверять).
+- **Используются структурные метрики** (работают без эталона): `groundedness`,
+  `hypothesis_coverage`, `hypothesis_testing`, `contradiction_detection`, `evidence_relevance`,
+  `confidence_calibration`.
+- **Работает critical-failure gate**: `high_confidence_without_evidence`,
+  `no_answer_answered_confidently` (для вопросов, на которые в базе нет данных).
+- **Добавляется ИИ-судья** (`LlmJudgeMetric`): второй LLM по рубрике
+  `specs/002-autonomous-analyst-agent/quality-rubric.md` оценивает обоснованность,
+  бизнес-полезность и аккуратность ответа. Судить по одной категории за вызов, temperature=0.
+- Точность чисел проверяется **глазами оператора** (ответ агента выводится в табель).
+
+### Безопасность
+
+Агент делает только `SELECT` (`SqlGuard` блокирует любые изменения) — база только читается,
+данные не портятся. Тем не менее это реальная база: убедись, что подключаешься к нужной.
+
+### Что нужно от оператора
+
+1. **Доступность баз с этой машины:**
+   - база приложения (`ConnectionStrings:Default` из `appsettings.json`) — хранит схему и
+     строку подключения к целевой базе;
+   - целевая база (её строка подключения лежит в таблице `Databases`, пароль base64).
+2. **Реальные id:** `userId` (Guid), `projectId`, `databaseId` пользователя.
+   Публичные id в API закодированы (`HashIdEncoder`) — нужны внутренние `long`/`Guid`.
+3. **Список вопросов** (просто текст), которые задать агенту.
+
+### Как это работает технически
+
+В отличие от SQLite-режима, live-режим **не подменяет** доступ к данным:
+
+| Сервис | Live-режим |
+| --- | --- |
+| `ISqlExecutor` | боевой `SqlExecutor` — выполняет SQL по реальной целевой базе |
+| `IPromptBuilder` | боевой `PromptBuilder` — реальная схема из `SchemaRevisionService` |
+| `AppDbContext` | реальный Postgres приложения (а не InMemory) |
+| `IHubContext<ChatHub>` | `AddSignalR()` — события уходят «в никуда» |
+
+> **След в БД.** Агент сохраняет разбор как чат (`MessageStep`/`MessagePart`). В реальном
+> Postgres есть FK-ограничения, поэтому нужен существующий `Chat` + `Message`. Рекомендуется
+> завести **отдельный проект/чат под эвалы**, чтобы не мешать рабочим данным.
+
+### Что добавить в код
+
+1. **`LiveEvalHarness`** (рядом с `EvalHarness`): собирает DI через `AddApplicationServices()`,
+   но:
+   - `AddDbContext<AppDbContext>` → реальный Postgres (`UseNpgsql(config["ConnectionStrings:Default"])`),
+     БЕЗ InMemory;
+   - НЕ регистрировать `EvalSqlExecutor`/`EvalPromptBuilder` (оставить боевые);
+   - запуск через боевой `IChatMessageProcessor.HandleUserMessageAsync(chatId, question)` для
+     заранее созданного eval-чата (он сам создаёт `Message`, гоняет агента, пишет трассу);
+   - после прогона прочитать `Message` + `MessageStep`/`MessagePart` и собрать `AgentRunRecord`
+     (из сохранённой трассы; `Investigation` можно восстановить из `Message.AiAnswer`/шагов).
+2. **`LlmJudgeMetric : IEvalMetric`** — вызывает LLM (через `EvalHarness.GenerateWithModelAsync`
+   или `IAiProviderFactory`) c промптом-судьёй по `quality-rubric.md`, возвращает 0..1.
+3. **Набор `LiveQuestion`** (вместо `GoldenScenario`): `{ question, projectId, databaseId, userId,
+   confidenceExpectation?, expectedNoData? }`. Хранить в `live-questions.json`.
+4. **Команда консоли** `live`: `dotnet run --project MindIxDb.Evals live` — прогоняет
+   `live-questions.json`, печатает табель + ответы агента.
+
+### Конфиг и запуск (после реализации)
+
+```bash
+# ключ берётся из appsettings.json автоматически; целевая база должна быть доступна
+dotnet run --project MindIxDb.Evals live
+```
+
+Метрики и цикл улучшения дальше работают так же (`EvalEvaluator`, `ImprovementLoop`),
+только без `answer_correctness` и с `LlmJudgeMetric` в наборе.
+
+---
+
 ## 10. Траблшутинг
 
 | Симптом | Причина / решение |
