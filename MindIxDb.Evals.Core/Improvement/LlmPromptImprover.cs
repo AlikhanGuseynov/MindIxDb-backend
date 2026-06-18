@@ -50,13 +50,23 @@ public sealed class LlmPromptImprover : IPromptImprover
         sb.AppendLine("=== ТЕКУЩИЙ INTRO ===");
         sb.AppendLine(currentIntro);
         sb.AppendLine();
-        sb.AppendLine("=== ПРОВАЛИВШИЕСЯ СЦЕНАРИИ ===");
+        sb.AppendLine("=== СЛАБЫЕ СЦЕНАРИИ (нужно поднять качество) ===");
         foreach (var f in failures)
         {
-            sb.AppendLine($"- [{f.ScenarioId}] категория={f.Category}");
-            sb.AppendLine($"  причина: {f.FailReason}");
+            sb.AppendLine($"- [{f.ScenarioId}] категория={f.Category}, оценка={f.WeightedScore:0.00}, {(f.Pass ? "PASS" : "FAIL")}");
+            if (!string.IsNullOrWhiteSpace(f.FailReason))
+                sb.AppendLine($"  причина провала: {f.FailReason}");
             if (f.CriticalFailures.Count > 0)
                 sb.AppendLine($"  critical: {string.Join("; ", f.CriticalFailures)}");
+
+            var weakMetrics = f.Metrics
+                .Where(m => m.Applicable && m.Score < 0.7)
+                .OrderBy(m => m.Score)
+                .Select(m => $"{m.Name}={m.Score:0.00} ({m.Detail})");
+            var weakList = string.Join("; ", weakMetrics);
+            if (!string.IsNullOrWhiteSpace(weakList))
+                sb.AppendLine($"  слабые метрики: {weakList}");
+
             if (!string.IsNullOrWhiteSpace(f.FinalAnswer))
                 sb.AppendLine($"  ответ агента: {Truncate(f.FinalAnswer, 400)}");
         }

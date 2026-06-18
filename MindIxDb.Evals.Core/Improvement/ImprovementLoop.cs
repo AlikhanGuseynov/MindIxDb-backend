@@ -38,17 +38,20 @@ public sealed class ImprovementLoop
     private readonly Func<string> _getBaselineIntro;
     private readonly Func<PromptVariant, CancellationToken, Task<Scorecard>> _evaluateAll;
     private readonly double _minImprovement;
+    private readonly double _targetScore;
 
     public ImprovementLoop(
         IPromptImprover improver,
         Func<string> getBaselineIntro,
         Func<PromptVariant, CancellationToken, Task<Scorecard>> evaluateAll,
-        double minImprovement = 0.01)
+        double minImprovement = 0.01,
+        double targetScore = 0.85)
     {
         _improver = improver;
         _getBaselineIntro = getBaselineIntro;
         _evaluateAll = evaluateAll;
         _minImprovement = minImprovement;
+        _targetScore = targetScore;
     }
 
     public async Task<LoopResult> RunAsync(
@@ -74,15 +77,19 @@ public sealed class ImprovementLoop
         {
             ct.ThrowIfCancellationRequested();
 
-            var failures = best.Results.Where(r => !r.Pass).ToList();
-            if (failures.Count == 0)
+            // Рычаг B: улучшаем не только провалы, но и «слабые, но прошедшие» (score ниже цели).
+            var weak = best.Results
+                .Where(r => !r.Pass || r.WeightedScore < _targetScore)
+                .OrderBy(r => r.WeightedScore)
+                .ToList();
+            if (weak.Count == 0)
             {
-                log("Провалов нет — улучшать нечего, останавливаюсь.");
+                log($"Все сценарии достигли цели {_targetScore:0.00} — улучшать нечего, останавливаюсь.");
                 break;
             }
 
-            log($"Итерация {iteration}: запрашиваю правку для {failures.Count} провалов…");
-            var proposal = await _improver.ProposeAsync(bestVariant, bestIntro, failures, iteration, ct);
+            log($"Итерация {iteration}: запрашиваю правку для {weak.Count} слабых сценариев (цель {_targetScore:0.00})…");
+            var proposal = await _improver.ProposeAsync(bestVariant, bestIntro, weak, iteration, ct);
 
             var candidateVariant = new PromptVariant
             {
