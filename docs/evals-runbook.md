@@ -246,3 +246,13 @@ dotnet test MindIxDb.Tests --filter "FullyQualifiedName~GoldenScenarioTests" # E
 | `answer_correctness` всегда N/A | У сценария нет `mustMention`/`numbers` — добавь ground-truth ожидания. |
 | Цикл ничего не принимает | Это безопасное поведение: правки не улучшали метрики или ломали другие сценарии. |
 | Долгие прогоны / расходы | Каждый прогон = реальные вызовы OpenAI. Уменьшай число сценариев/итераций при отладке. |
+| `groundedness` всегда 0 | **Известный недочёт.** Агент кладёт `Findings` и `Evidence` в `AgentInvestigationState` раздельно и не проставляет `Finding.EvidenceIds`, который проверяет метрика. Фикс: либо связывать evidence↔finding в `ApplyObservationToInvestigation` (`AgentOrchestrator`), либо переопределить метрику на прокси (наличие evidence + `evidence_relevance`). Влияет на всех одинаково → относительные сравнения в цикле не искажает. |
+
+## Baseline-замер (первый прогон, OpenAI Gpt41)
+
+2/3 PASS, средняя 0.633, 0 critical:
+- `001-revenue-q1` PASS (correctness 1.0);
+- `003-churn-no-answer` PASS (корректный отказ);
+- `002-revenue-drop-rca` FAIL — агент не назвал драйвер `online` (correctness 0). Главная цель улучшения.
+
+RCA-сценарий идёт медленно (~9 мин: агент уходит в десятки гипотез). При отладке цикла держи мало сценариев.
