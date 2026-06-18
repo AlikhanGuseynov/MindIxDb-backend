@@ -108,9 +108,9 @@ public sealed class ResultInterpreter : IResultInterpreter
                 context.Investigation,
                 presentationContext);
             var answer = await ai.GenerateAnswerAsync(prompt, ct);
-            var finalAnswer = string.IsNullOrWhiteSpace(answer)
+            var finalAnswer = NormalizeAnswerLabel(string.IsNullOrWhiteSpace(answer)
                 ? answerObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput)
-                : answer.Trim();
+                : answer.Trim());
 
             if (ShouldUseChartFailureFallback(finalAnswer, presentationContext))
                 return BuildStructuredArtifactFallbackText(context.UserInput, presentationContext);
@@ -121,7 +121,7 @@ public sealed class ResultInterpreter : IResultInterpreter
         }
         catch
         {
-            var fallback = answerObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput);
+            var fallback = NormalizeAnswerLabel(answerObservations.Last().Text ?? BuildNoReliableAnswerText(context.UserInput));
             if (ShouldUseChartFailureFallback(fallback, presentationContext))
                 return BuildStructuredArtifactFallbackText(context.UserInput, presentationContext);
 
@@ -129,6 +129,19 @@ public sealed class ResultInterpreter : IResultInterpreter
                 ? BuildStructuredArtifactFallbackText(context.UserInput, presentationContext)
                 : fallback;
         }
+    }
+
+    private static string NormalizeAnswerLabel(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return text;
+
+        // Схлопываем повторяющийся ведущий ярлык "Ответ:"/"Answer:" (модель иногда дублирует его).
+        return System.Text.RegularExpressions.Regex.Replace(
+            text.TrimStart(),
+            @"^((?:Ответ|Answer)\s*:\s*)(?:(?:Ответ|Answer)\s*:\s*)+",
+            "$1",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
     private static AgentStepObservation BuildHeuristicObservation(AgentExecutionStep step, string executionResult, string userInput)

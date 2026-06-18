@@ -58,18 +58,28 @@ switch (command)
 
 static async Task MeasureAsync(EvalHarness harness, EvalEvaluator evaluator, IReadOnlyList<GoldenScenario> scenarios)
 {
-    var pairs = new List<(GoldenScenario, AgentRunRecord)>();
-    foreach (var scenario in scenarios)
+    var repeats = Repeats();
+    if (repeats > 1) Console.WriteLine($"Усреднение по {repeats} прогонам (EVAL_REPEATS).");
+
+    var cards = new List<Scorecard>();
+    for (var pass = 0; pass < repeats; pass++)
     {
-        Console.WriteLine($"Прогон: {scenario.Id}…");
-        var record = await harness.RunAsync(scenario, PromptVariant.Baseline);
-        pairs.Add((scenario, record));
+        var pairs = new List<(GoldenScenario, AgentRunRecord)>();
+        foreach (var scenario in scenarios)
+        {
+            Console.WriteLine($"Прогон{(repeats > 1 ? $" {pass + 1}/{repeats}" : "")}: {scenario.Id}…");
+            pairs.Add((scenario, await harness.RunAsync(scenario, PromptVariant.Baseline)));
+        }
+        cards.Add(evaluator.Run(pairs, $"pass{pass + 1}"));
     }
 
-    var scorecard = evaluator.Run(pairs, "baseline");
+    var scorecard = EvalAggregation.AverageScorecards(cards, "baseline");
     Console.WriteLine();
     Console.WriteLine(ScorecardFormatter.Format(scorecard));
 }
+
+static int Repeats()
+    => int.TryParse(Environment.GetEnvironmentVariable("EVAL_REPEATS"), out var r) && r > 0 ? r : 1;
 
 static async Task ImproveAsync(
     EvalHarness harness,
@@ -82,15 +92,22 @@ static async Task ImproveAsync(
     Console.WriteLine($"Улучшатель использует модель: {model}");
 
     var improver = new LlmPromptImprover((prompt, ct) => harness.GenerateWithModelAsync(model, prompt, ct));
+    var repeats = Repeats();
+    if (repeats > 1) Console.WriteLine($"Усреднение по {repeats} прогонам (EVAL_REPEATS).");
     var loop = new ImprovementLoop(
         improver,
         harness.GetBaselineIntro,
         async (variant, ct) =>
         {
-            var pairs = new List<(GoldenScenario, AgentRunRecord)>();
-            foreach (var scenario in scenarios)
-                pairs.Add((scenario, await harness.RunAsync(scenario, variant, ct)));
-            return evaluator.Run(pairs, variant.Id);
+            var cards = new List<Scorecard>();
+            for (var pass = 0; pass < repeats; pass++)
+            {
+                var pairs = new List<(GoldenScenario, AgentRunRecord)>();
+                foreach (var scenario in scenarios)
+                    pairs.Add((scenario, await harness.RunAsync(scenario, variant, ct)));
+                cards.Add(evaluator.Run(pairs, variant.Id));
+            }
+            return EvalAggregation.AverageScorecards(cards, variant.Id);
         });
 
     var result = await loop.RunAsync(
@@ -258,19 +275,26 @@ static async Task<int> LiveImproveAsync(IConfiguration config, int iterations)
     var evaluator = new EvalEvaluator(metrics);
     var improver = new LlmPromptImprover((prompt, ct) => harness.GenerateWithModelAsync(model, prompt, ct));
 
+    var repeats = Repeats();
+    if (repeats > 1) Console.WriteLine($"Усреднение по {repeats} прогонам (EVAL_REPEATS).");
     var loop = new ImprovementLoop(
         improver,
         harness.GetBaselineIntro,
         async (variant, ct) =>
         {
-            var pairs = new List<(GoldenScenario, AgentRunRecord)>();
-            foreach (var q in questions)
+            var cards = new List<Scorecard>();
+            for (var pass = 0; pass < repeats; pass++)
             {
-                var record = await harness.RunAsync(q, target, variant, ct);
-                var scenario = new GoldenScenario { Id = q, Category = "live", Question = q };
-                pairs.Add((scenario, record));
+                var pairs = new List<(GoldenScenario, AgentRunRecord)>();
+                foreach (var q in questions)
+                {
+                    var record = await harness.RunAsync(q, target, variant, ct);
+                    var scenario = new GoldenScenario { Id = q, Category = "live", Question = q };
+                    pairs.Add((scenario, record));
+                }
+                cards.Add(evaluator.Run(pairs, variant.Id));
             }
-            return evaluator.Run(pairs, variant.Id);
+            return EvalAggregation.AverageScorecards(cards, variant.Id);
         });
 
     var result = await loop.RunAsync(
