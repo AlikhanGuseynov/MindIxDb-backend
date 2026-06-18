@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using mindixdb.Infrastructure.DbContexts;
+using MindIxDb.Application.Orchestration;
 using MindIxDb.Domain.Entities;
 
 public class ChatSummaryService : IChatSummaryService
@@ -123,5 +125,46 @@ public class ChatSummaryService : IChatSummaryService
         await _db.SaveChangesAsync(ct);
 
         return summary.SummaryText;
+    }
+
+    public async Task<string?> GetStructuredSessionContextAsync(long chatId, CancellationToken ct)
+    {
+        // Берём план последнего успешного ответа бота в чате (он персистится в Message.AiAnswer).
+        var lastPlanJson = await _db.Messages
+            .AsNoTracking()
+            .Where(m => m.ChatId == chatId
+                        && m.SenderId == _botUserId
+                        && m.Status == MessageStatus.Success
+                        && m.AiAnswer != null)
+            .OrderByDescending(m => m.CreatedAt)
+            .Select(m => m.AiAnswer)
+            .FirstOrDefaultAsync(ct);
+
+        if (string.IsNullOrWhiteSpace(lastPlanJson))
+            return null;
+
+        List<AgentExecutionPlan>? plans;
+        try
+        {
+            plans = JsonSerializer.Deserialize<List<AgentExecutionPlan>>(lastPlanJson);
+        }
+        catch
+        {
+            return null;
+        }
+
+        var plan = plans?.LastOrDefault();
+        if (plan is null)
+            return null;
+
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(plan.BusinessQuestion))
+            lines.Add($"Прошлый бизнес-вопрос: {plan.BusinessQuestion}");
+        if (!string.IsNullOrWhiteSpace(plan.MetricDefinition))
+            lines.Add($"Установленная метрика: {plan.MetricDefinition}");
+        if (!string.IsNullOrWhiteSpace(plan.InvestigationGoal))
+            lines.Add($"Цель прошлого анализа: {plan.InvestigationGoal}");
+
+        return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 }

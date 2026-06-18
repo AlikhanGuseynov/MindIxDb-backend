@@ -26,13 +26,20 @@ public sealed class AgentPlanner : IAgentPlanner
         var intro = _promptBuilder.BuildIntro();
         var schema = await _promptBuilder.BuildSchemaDescription(context.ProjectId, context.DatabaseId, context.UserId);
         var chatSummary = await _chatSummaryService.GetSummaryAsync(context.ChatId, ct);
+        var sessionContext = await _chatSummaryService.GetStructuredSessionContextAsync(context.ChatId, ct);
+        // Внутрисессионная память: текстовый summary + структурные факты прошлых ходов (метрика, вопрос, цель).
+        var dialogContext = string.IsNullOrWhiteSpace(sessionContext)
+            ? chatSummary
+            : string.IsNullOrWhiteSpace(chatSummary)
+                ? sessionContext
+                : $"{sessionContext}\n{chatSummary}";
         var analyticalMemory = await LoadPlanningMemoryAsync(context, ct);
         var prompt = _promptBuilder.BuildAgentPlanPrompt(
             context.UserInput,
             intro,
             schema,
             "Read-only workflow. Use safe, project-scoped analysis steps only.",
-            chatSummary,
+            dialogContext,
             analyticalMemory,
             availableDatasets: null,
             planningIssue: null);
