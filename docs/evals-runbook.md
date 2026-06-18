@@ -327,6 +327,28 @@ dotnet run --project MindIxDb.Evals live
 
 ---
 
+## 9b. Трассировка в Langfuse
+
+Эвал- и live-прогоны умеют экспортировать полную трассу агента (план, шаги, SQL, наблюдения)
+в Langfuse через OTLP — так же, как боевое приложение. Обвязка в `EvalTelemetry.AddLangfuseExport`
+подключена к обоим харнессам и **включается только если** заданы ключи:
+
+```
+Langfuse__Enabled=true
+Langfuse__PublicKey=pk-lf-...
+Langfuse__SecretKey=sk-lf-...
+Langfuse__Host=https://cloud.langfuse.com
+```
+
+(или те же значения в `Langfuse` секции `appsettings.json` / `appsettings.evals.json`).
+
+При старте консоль печатает статус: `Langfuse export: ON → …` или `OFF (нужны …)`.
+Без ключей спаны создаются, но никуда не уезжают (это и была причина «пусто в Langfuse»).
+Примечание: у харнесса нет generic-хоста, поэтому `TracerProvider` инициализируется принудительно
+после сборки контейнера, иначе слушатель ActivitySource не подключится.
+
+---
+
 ## 10. Траблшутинг
 
 | Симптом | Причина / решение |

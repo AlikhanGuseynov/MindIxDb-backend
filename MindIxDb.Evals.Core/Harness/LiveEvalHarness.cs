@@ -51,6 +51,7 @@ public sealed class LiveEvalHarness : IDisposable
         services.AddSingleton<IWebHostEnvironment>(new EvalHostEnvironment());
         services.AddOptions<LangfuseOptions>();
         services.AddSingleton<LangfuseTracing>();
+        var langfuseExport = EvalTelemetry.AddLangfuseExport(services, configuration, "MindIxDb.Evals.Live");
 
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
@@ -63,6 +64,10 @@ public sealed class LiveEvalHarness : IDisposable
         services.AddScoped<LiveRunContext>();
 
         _root = services.BuildServiceProvider();
+
+        // Без generic-хоста TracerProvider не стартует сам — форсируем, чтобы слушатель ActivitySource подключился.
+        if (langfuseExport)
+            _ = _root.GetService(typeof(OpenTelemetry.Trace.TracerProvider));
 
         _runtimeOptions = _root.GetRequiredService<
             Microsoft.Extensions.Options.IOptions<AgentRuntimeOptions>>().Value;

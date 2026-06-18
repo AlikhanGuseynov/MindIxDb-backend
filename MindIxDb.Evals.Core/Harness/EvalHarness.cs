@@ -36,6 +36,7 @@ public sealed class EvalHarness : IDisposable
         services.AddSingleton<IWebHostEnvironment>(new EvalHostEnvironment());
         services.AddOptions<LangfuseOptions>();
         services.AddSingleton<LangfuseTracing>();
+        var langfuseExport = EvalTelemetry.AddLangfuseExport(services, configuration, "MindIxDb.Evals");
 
         services.AddDbContext<AppDbContext>(options =>
             options.UseInMemoryDatabase("mindixdb-evals"));
@@ -54,6 +55,10 @@ public sealed class EvalHarness : IDisposable
         services.AddScoped<EvalRunContext>();
 
         _root = services.BuildServiceProvider();
+
+        // Без generic-хоста TracerProvider не стартует сам — форсируем, чтобы слушатель ActivitySource подключился.
+        if (langfuseExport)
+            _ = _root.GetService(typeof(OpenTelemetry.Trace.TracerProvider));
 
         // Singleton-инстанс опций, который читает оркестратор. Мутируем его перед каждым прогоном.
         _runtimeOptions = _root.GetRequiredService<
