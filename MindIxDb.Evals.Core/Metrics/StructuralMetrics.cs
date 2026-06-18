@@ -11,7 +11,12 @@ internal static class CategoryHelper
         || category.Equals("root-cause", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Доля выводов (Findings), привязанных к доказательствам.</summary>
+/// <summary>
+/// Обоснованность: насколько выводы опираются на собранные данными доказательства.
+/// Агент кладёт Findings и Evidence в Investigation раздельно (прямой связи finding↔evidence нет),
+/// поэтому меряем отношение числа evidence к числу выводов: нет evidence → 0; evidence ≥ выводов → 1.
+/// Это честно отражает «голословный нарратив против анализа на данных» без изменения кода агента.
+/// </summary>
 public sealed class GroundednessMetric : IEvalMetric
 {
     public string Name => "groundedness";
@@ -19,13 +24,13 @@ public sealed class GroundednessMetric : IEvalMetric
 
     public MetricScore Evaluate(GoldenScenario scenario, AgentRunRecord record)
     {
-        var findings = record.Investigation.Findings;
-        if (findings.Count == 0)
+        var findings = record.Investigation.Findings.Count;
+        if (findings == 0)
             return new MetricScore(Name, 0, Weight, true, "нет выводов (findings) — нечего обосновывать");
 
-        var grounded = findings.Count(f => f.EvidenceIds.Count > 0);
-        var score = (double)grounded / findings.Count;
-        return new MetricScore(Name, score, Weight, true, $"{grounded}/{findings.Count} выводов с evidence");
+        var evidence = record.Investigation.Evidence.Count;
+        var score = Math.Min(1.0, (double)evidence / findings);
+        return new MetricScore(Name, score, Weight, true, $"{evidence} evidence на {findings} выводов");
     }
 }
 

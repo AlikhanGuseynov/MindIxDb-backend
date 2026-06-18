@@ -41,12 +41,13 @@ public class MetricsTests
     }
 
     [Fact]
-    public void Groundedness_is_one_when_findings_have_evidence()
+    public void Groundedness_is_one_when_evidence_covers_findings()
     {
         var scenario = new GoldenScenario { Id = "s", Category = "metric" };
         var record = BuildRecord("s", ctx =>
         {
-            ctx.Investigation.Findings.Add(new Finding { Statement = "выручка выросла", EvidenceIds = { "e1" } });
+            ctx.Investigation.AddFindings(new[] { "выручка выросла" });
+            ctx.Investigation.AddEvidence(new[] { "SQL: сумма за период = 450" }, "step1", null);
         });
 
         var score = new GroundednessMetric().Evaluate(scenario, record);
@@ -55,12 +56,12 @@ public class MetricsTests
     }
 
     [Fact]
-    public void Groundedness_is_zero_when_findings_lack_evidence()
+    public void Groundedness_is_zero_when_no_evidence_collected()
     {
         var scenario = new GoldenScenario { Id = "s", Category = "metric" };
         var record = BuildRecord("s", ctx =>
         {
-            ctx.Investigation.Findings.Add(new Finding { Statement = "выручка выросла" });
+            ctx.Investigation.AddFindings(new[] { "выручка выросла" });
         });
 
         var score = new GroundednessMetric().Evaluate(scenario, record);

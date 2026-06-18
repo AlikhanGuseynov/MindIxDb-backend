@@ -1,5 +1,4 @@
 using MindIxDb.Evals.Core.Harness;
-using MindIxDb.Evals.Core.Metrics;
 using MindIxDb.Evals.Core.Model;
 
 namespace MindIxDb.Evals.Core.Improvement;
@@ -26,29 +25,29 @@ public sealed class LoopResult
 }
 
 /// <summary>
-/// Цикл авто-улучшения: baseline -> предложение правки -> прогон -> gate (принять/откатить).
-/// Правка принимается только если средняя оценка выросла И нет НОВЫХ провалов (анти-дрейф)
+/// Цикл авто-улучшения: baseline -> предложение правки intro -> прогон -> gate (принять/откатить).
+/// Не зависит от способа прогона: получает делегаты «как взять baseline intro» и «как прогнать вариант».
+/// Поэтому работает и на выдуманных сценариях (EvalHarness), и на реальной базе (LiveEvalHarness).
+///
+/// Gate принимает правку только если средняя оценка выросла И нет НОВЫХ провалов (анти-дрейф)
 /// И не выросло число critical failures.
 /// </summary>
 public sealed class ImprovementLoop
 {
-    private readonly EvalHarness _harness;
-    private readonly EvalEvaluator _evaluator;
     private readonly IPromptImprover _improver;
-    private readonly IReadOnlyList<GoldenScenario> _scenarios;
+    private readonly Func<string> _getBaselineIntro;
+    private readonly Func<PromptVariant, CancellationToken, Task<Scorecard>> _evaluateAll;
     private readonly double _minImprovement;
 
     public ImprovementLoop(
-        EvalHarness harness,
-        EvalEvaluator evaluator,
         IPromptImprover improver,
-        IReadOnlyList<GoldenScenario> scenarios,
+        Func<string> getBaselineIntro,
+        Func<PromptVariant, CancellationToken, Task<Scorecard>> evaluateAll,
         double minImprovement = 0.01)
     {
-        _harness = harness;
-        _evaluator = evaluator;
         _improver = improver;
-        _scenarios = scenarios;
+        _getBaselineIntro = getBaselineIntro;
+        _evaluateAll = evaluateAll;
         _minImprovement = minImprovement;
     }
 
@@ -60,12 +59,12 @@ public sealed class ImprovementLoop
     {
         log ??= _ => { };
 
-        var baselineIntro = _harness.GetBaselineIntro();
+        var baselineIntro = _getBaselineIntro();
         var bestVariant = PromptVariant.Baseline; // IntroOverride=null => используется baselineIntro
         var bestIntro = baselineIntro;
 
         log("Прогон baseline…");
-        var baseline = await EvaluateAllAsync(bestVariant, "baseline", ct);
+        var baseline = await _evaluateAll(bestVariant, ct);
         var best = baseline;
         log($"baseline: avg={best.WeightedAverage:0.000}, passed={best.Passed}/{best.Total}");
 
@@ -91,7 +90,7 @@ public sealed class ImprovementLoop
                 IntroOverride = proposal.NewIntro
             };
 
-            var candidate = await EvaluateAllAsync(candidateVariant, proposal.VariantId, ct);
+            var candidate = await _evaluateAll(candidateVariant, ct);
             var (accepted, decision) = Gate(best, candidate);
 
             var record = new IterationRecord
@@ -141,17 +140,5 @@ public sealed class ImprovementLoop
             return (false, "откат: нет значимого роста метрик");
 
         return (true, "принято");
-    }
-
-    private async Task<Scorecard> EvaluateAllAsync(PromptVariant variant, string label, CancellationToken ct)
-    {
-        var pairs = new List<(GoldenScenario, AgentRunRecord)>();
-        foreach (var scenario in _scenarios)
-        {
-            ct.ThrowIfCancellationRequested();
-            var record = await _harness.RunAsync(scenario, variant, ct);
-            pairs.Add((scenario, record));
-        }
-        return _evaluator.Run(pairs, label);
     }
 }

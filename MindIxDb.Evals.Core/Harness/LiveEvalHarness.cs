@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using mindixdb.Infrastructure.DbContexts;
 using MindIxDb.Api.Extensions;
 using MindIxDb.Application.Orchestration;
@@ -55,6 +56,12 @@ public sealed class LiveEvalHarness : IDisposable
 
         services.AddApplicationServices();
 
+        // Декоратор PromptBuilder: позволяет циклу улучшения подменять intro, схема остаётся реальной.
+        services.AddScoped<PromptBuilder>();
+        services.RemoveAll<IPromptBuilder>();
+        services.AddScoped<IPromptBuilder, LivePromptBuilder>();
+        services.AddScoped<LiveRunContext>();
+
         _root = services.BuildServiceProvider();
 
         _runtimeOptions = _root.GetRequiredService<
@@ -93,13 +100,29 @@ public sealed class LiveEvalHarness : IDisposable
             .ToList();
     }
 
+    /// <summary>Оригинальный intro агента — стартовая точка цикла улучшения.</summary>
+    public string GetBaselineIntro()
+    {
+        using var scope = _root.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<PromptBuilder>().BuildIntro();
+    }
+
     /// <summary>Прогоняет один вопрос на реальной базе. Создаёт служебный eval-чат и сообщение.</summary>
     public async Task<AgentRunRecord> RunAsync(
         string question,
         LiveTarget target,
         CancellationToken ct = default)
+        => await RunAsync(question, target, PromptVariant.Baseline, ct);
+
+    /// <summary>Прогон с конкретным вариантом промпта (для цикла улучшения).</summary>
+    public async Task<AgentRunRecord> RunAsync(
+        string question,
+        LiveTarget target,
+        PromptVariant variant,
+        CancellationToken ct = default)
     {
         await using var scope = _root.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<LiveRunContext>().Variant = variant;
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var chat = new Chat
@@ -138,6 +161,9 @@ public sealed class LiveEvalHarness : IDisposable
 
         var orchestrator = scope.ServiceProvider.GetRequiredService<IAgentOrchestrator>();
 
+        // Стабильный id прогона = по вопросу (а не по chat.Id), чтобы анти-дрейф сравнение цикла работало.
+        var scenarioId = StableId(question);
+
         var stopwatch = Stopwatch.StartNew();
         try
         {
@@ -145,8 +171,8 @@ public sealed class LiveEvalHarness : IDisposable
             stopwatch.Stop();
             return new AgentRunRecord
             {
-                ScenarioId = $"live:{chat.Id}",
-                VariantId = "live",
+                ScenarioId = scenarioId,
+                VariantId = variant.Id,
                 Outcome = outcome,
                 Context = context,
                 Duration = stopwatch.Elapsed
@@ -157,14 +183,21 @@ public sealed class LiveEvalHarness : IDisposable
             stopwatch.Stop();
             return new AgentRunRecord
             {
-                ScenarioId = $"live:{chat.Id}",
-                VariantId = "live",
+                ScenarioId = scenarioId,
+                VariantId = variant.Id,
                 Outcome = new AgentRunOutcome(false, context.FinalAnswer, ex.Message),
                 Context = context,
                 Error = ex.ToString(),
                 Duration = stopwatch.Elapsed
             };
         }
+    }
+
+    private static string StableId(string question)
+    {
+        var trimmed = question.Trim();
+        var key = trimmed.Length <= 40 ? trimmed : trimmed[..40];
+        return "live:" + key;
     }
 
     public async Task<string> GenerateWithModelAsync(AiModel model, string prompt, CancellationToken ct = default)

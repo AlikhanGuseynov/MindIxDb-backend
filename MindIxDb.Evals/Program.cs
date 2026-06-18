@@ -22,6 +22,12 @@ if (command == "live")
     return await LiveAsync(config, question);
 }
 
+if (command == "live-improve")
+{
+    var iters = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 2;
+    return await LiveImproveAsync(config, iters);
+}
+
 var scenariosDir = ScenarioLoader.DefaultDirectory;
 var scenarios = ScenarioLoader.LoadDirectory(scenariosDir);
 Console.WriteLine($"Сценариев загружено: {scenarios.Count} из {scenariosDir}");
@@ -41,7 +47,7 @@ switch (command)
         return 0;
 
     default:
-        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N].");
+        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N].");
         return 1;
 }
 
@@ -71,7 +77,16 @@ static async Task ImproveAsync(
     Console.WriteLine($"Улучшатель использует модель: {model}");
 
     var improver = new LlmPromptImprover((prompt, ct) => harness.GenerateWithModelAsync(model, prompt, ct));
-    var loop = new ImprovementLoop(harness, evaluator, improver, scenarios);
+    var loop = new ImprovementLoop(
+        improver,
+        harness.GetBaselineIntro,
+        async (variant, ct) =>
+        {
+            var pairs = new List<(GoldenScenario, AgentRunRecord)>();
+            foreach (var scenario in scenarios)
+                pairs.Add((scenario, await harness.RunAsync(scenario, variant, ct)));
+            return evaluator.Run(pairs, variant.Id);
+        });
 
     var result = await loop.RunAsync(
         maxIterations: iterations,
@@ -152,6 +167,76 @@ static async Task<int> LiveAsync(IConfiguration config, string? question)
         Console.WriteLine($"  critical: {string.Join("; ", result.CriticalFailures)}");
     if (record.Error is not null)
         Console.WriteLine($"  ошибка: {record.Outcome.ErrorMessage}");
+
+    return 0;
+}
+
+static async Task<int> LiveImproveAsync(IConfiguration config, int iterations)
+{
+    using var harness = new LiveEvalHarness(config);
+
+    Console.WriteLine("Поиск реальных баз приложения…");
+    var targets = await harness.DiscoverAsync();
+    var target = targets.FirstOrDefault(t => t.TableCount > 0);
+    if (target is null)
+    {
+        Console.Error.WriteLine("Нет базы со схемой (таблицами) — цикл улучшения запускать не на чем.");
+        return 1;
+    }
+    Console.WriteLine($"База: db#{target.DatabaseId} \"{target.DatabaseName}\", таблиц: {target.TableCount}");
+
+    // Набор live-вопросов (поведение + ИИ-судья, без эталонов).
+    var questions = new[]
+    {
+        "Какие 5 продуктов принесли наибольшую суммарную выручку за всё время? Дай числа.",
+        "Как менялась месячная выручка в 1997 году? Опиши тренд.",
+        "В каком месяце выручка была заметно ниже соседних и какой вероятный драйвер этого падения?"
+    };
+
+    var model = PickImproverModel(config);
+    Console.WriteLine($"Улучшатель/судья: {model}. Вопросов: {questions.Length}, итераций: {iterations}");
+
+    var metrics = DefaultMetrics.Metrics
+        .Append(new LlmJudgeMetric((p, ct) => harness.GenerateWithModelAsync(model, p, ct)))
+        .ToList();
+    var evaluator = new EvalEvaluator(metrics);
+    var improver = new LlmPromptImprover((prompt, ct) => harness.GenerateWithModelAsync(model, prompt, ct));
+
+    var loop = new ImprovementLoop(
+        improver,
+        harness.GetBaselineIntro,
+        async (variant, ct) =>
+        {
+            var pairs = new List<(GoldenScenario, AgentRunRecord)>();
+            foreach (var q in questions)
+            {
+                var record = await harness.RunAsync(q, target, variant, ct);
+                var scenario = new GoldenScenario { Id = q, Category = "live", Question = q };
+                pairs.Add((scenario, record));
+            }
+            return evaluator.Run(pairs, variant.Id);
+        });
+
+    var result = await loop.RunAsync(
+        maxIterations: iterations,
+        log: Console.WriteLine,
+        onIteration: rec => Console.WriteLine($"  [{rec.VariantId}] {(rec.Accepted ? "ПРИНЯТО" : "откат")}: {rec.Rationale}"));
+
+    Console.WriteLine();
+    Console.WriteLine(ScorecardFormatter.Format(result.Baseline, verbose: false));
+    Console.WriteLine(ScorecardFormatter.Format(result.Best, verbose: false));
+    Console.WriteLine($"Итог: avg {result.Baseline.WeightedAverage:0.000} -> {result.Best.WeightedAverage:0.000}");
+
+    if (result.BestVariant.IntroOverride is not null)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, $"best-intro-live-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt");
+        await File.WriteAllTextAsync(path, result.BestIntro);
+        Console.WriteLine($"Лучший intro сохранён: {path}");
+    }
+    else
+    {
+        Console.WriteLine("Улучшений не принято — baseline остаётся лучшим.");
+    }
 
     return 0;
 }
