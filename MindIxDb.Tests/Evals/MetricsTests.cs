@@ -143,6 +143,18 @@ public class MetricsTests
         Assert.NotEmpty(result.CriticalFailures);
     }
 
+    [Fact]
+    public void Empty_final_answer_is_critical_failure()
+    {
+        var scenario = new GoldenScenario { Id = "s", Category = "live" };
+        var record = BuildRecord("s", _ => { }, success: false, finalAnswer: null);
+
+        var result = new EvalEvaluator().Evaluate(scenario, record);
+
+        Assert.False(result.Pass);
+        Assert.Contains(result.CriticalFailures, c => c.Contains("empty_final_answer"));
+    }
+
     [Theory]
     [InlineData("выручка 450 единиц", 450)]
     [InlineData("итого 1 234,56", 1234.56)]

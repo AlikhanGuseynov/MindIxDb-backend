@@ -41,6 +41,17 @@ public sealed class NoAnswerViolationRule : ICriticalFailureRule
     }
 }
 
+/// <summary>Пустой финальный ответ — агент не довёл расследование до вывода. Всегда провал.</summary>
+public sealed class EmptyAnswerRule : ICriticalFailureRule
+{
+    public string Name => "empty_final_answer";
+
+    public string? Check(GoldenScenario scenario, AgentRunRecord record)
+        => string.IsNullOrWhiteSpace(record.FinalAnswer)
+            ? "агент не выдал финальный ответ (пусто)"
+            : null;
+}
+
 /// <summary>В ответе присутствует явно запрещённое упоминание (выдуманная сущность / ложный факт).</summary>
 public sealed class ForbiddenMentionRule : ICriticalFailureRule
 {

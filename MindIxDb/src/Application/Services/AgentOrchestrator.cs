@@ -489,7 +489,22 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 {
                     context.RunState.CompletionStatus = "Failed";
                     context.RunState.StopReason = "FailureThreshold";
-                    return new AgentRunOutcome(false, null, ex.Message);
+
+                    // Даже при превышении порога ошибок агент обязан довести цепочку до вывода:
+                    // строим лучший возможный ответ из уже собранных данных, а не возвращаем пустоту.
+                    context.FinalAnswer ??= await _resultInterpreter.BuildFinalAnswerAsync(
+                        context,
+                        BuildFinalAnswerPresentationContext(
+                            hasVisiblePrimaryArtifact,
+                            visiblePrimaryArtifactKind,
+                            primaryArtifactCandidate,
+                            explicitTableRequest,
+                            explicitChartRequest,
+                            chartBuildFailed,
+                            chartFailureReason),
+                        ct);
+                    await PublishFinalAnswerAsync(context, "final", context.FinalAnswer, ct);
+                    return new AgentRunOutcome(false, context.FinalAnswer, ex.Message);
                 }
 
                 context.Plan = await _planner.RefinePlanAsync(context, ex.Message, ct);

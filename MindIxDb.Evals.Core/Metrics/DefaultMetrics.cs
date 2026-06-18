@@ -16,6 +16,7 @@ public static class DefaultMetrics
 
     public static readonly IReadOnlyList<ICriticalFailureRule> Rules = new ICriticalFailureRule[]
     {
+        new EmptyAnswerRule(),
         new HighConfidenceWithoutEvidenceRule(),
         new NoAnswerViolationRule(),
         new ForbiddenMentionRule()
