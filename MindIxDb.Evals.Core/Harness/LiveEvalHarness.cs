@@ -26,6 +26,9 @@ public sealed record LiveTarget(
     string OwnerEmail,
     string ProjectName);
 
+/// <summary>Один ход многоходового диалога: вопрос, ответ агента и статус.</summary>
+public sealed record ConversationTurn(string Question, string? Answer, bool Success);
+
 /// <summary>
 /// Запуск агента на РЕАЛЬНОЙ базе пользователя через боевой конвейер.
 /// В отличие от EvalHarness НИЧЕГО не подменяет: реальный Npgsql AppDbContext,
@@ -203,6 +206,39 @@ public sealed class LiveEvalHarness : IDisposable
         var trimmed = question.Trim();
         var key = trimmed.Length <= 40 ? trimmed : trimmed[..40];
         return "live:" + key;
+    }
+
+    /// <summary>
+    /// Многоходовой прогон в ОДНОМ чате через боевой ChatMessageProcessor — проверка внутрисессионной памяти.
+    /// Каждый ход видит предыдущие (через chat summary). Возвращает вопрос/ответ по каждому ходу.
+    /// </summary>
+    public async Task<IReadOnlyList<ConversationTurn>> RunConversationAsync(
+        IReadOnlyList<string> turns,
+        LiveTarget target,
+        CancellationToken ct = default)
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var processor = scope.ServiceProvider.GetRequiredService<IChatMessageProcessor>();
+
+        var chat = new Chat
+        {
+            ProjectId = target.ProjectId,
+            OwnerId = target.OwnerId,
+            DatabaseId = target.DatabaseId,
+            Name = $"[EVAL-CONVO] {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}",
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Chats.Add(chat);
+        await db.SaveChangesAsync(ct);
+
+        var results = new List<ConversationTurn>();
+        foreach (var question in turns)
+        {
+            var bot = await processor.HandleUserMessageAsync(chat.Id, target.OwnerId, question);
+            results.Add(new ConversationTurn(question, bot.Answer, bot.Status == MessageStatus.Success));
+        }
+        return results;
     }
 
     public async Task<string> GenerateWithModelAsync(AiModel model, string prompt, CancellationToken ct = default)

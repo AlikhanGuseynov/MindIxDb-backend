@@ -28,6 +28,11 @@ if (command == "live-improve")
     return await LiveImproveAsync(config, iters);
 }
 
+if (command == "live-convo")
+{
+    return await LiveConvoAsync(config);
+}
+
 var scenariosDir = ScenarioLoader.DefaultDirectory;
 var scenarios = ScenarioLoader.LoadDirectory(scenariosDir);
 Console.WriteLine($"Сценариев загружено: {scenarios.Count} из {scenariosDir}");
@@ -47,7 +52,7 @@ switch (command)
         return 0;
 
     default:
-        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N].");
+        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo.");
         return 1;
 }
 
@@ -168,6 +173,57 @@ static async Task<int> LiveAsync(IConfiguration config, string? question)
     if (record.Error is not null)
         Console.WriteLine($"  ошибка: {record.Outcome.ErrorMessage}");
 
+    return 0;
+}
+
+static async Task<int> LiveConvoAsync(IConfiguration config)
+{
+    using var harness = new LiveEvalHarness(config);
+
+    var targets = await harness.DiscoverAsync();
+    var target = targets.FirstOrDefault(t => t.TableCount > 0);
+    if (target is null)
+    {
+        Console.Error.WriteLine("Нет базы со схемой — проверять память не на чем.");
+        return 1;
+    }
+    Console.WriteLine($"База: db#{target.DatabaseId} \"{target.DatabaseName}\", таблиц: {target.TableCount}");
+
+    // Проба внутрисессионной памяти: 2-й вопрос осмыслен только в контексте 1-го («этих месяцев»).
+    var turns = new[]
+    {
+        "Покажи суммарную выручку по месяцам за 1997 год.",
+        "А в каком из этих месяцев выручка была максимальной и в каком минимальной?"
+    };
+
+    Console.WriteLine("Прогон диалога (2 хода в одном чате)…");
+    var convo = await harness.RunConversationAsync(turns, target);
+
+    for (var i = 0; i < convo.Count; i++)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"--- ХОД {i + 1} ---");
+        Console.WriteLine($"Вопрос: {convo[i].Question}");
+        Console.WriteLine($"Ответ: {convo[i].Answer ?? "(пусто)"}");
+    }
+
+    // ИИ-вердикт: использовал ли 2-й ответ контекст 1-го хода.
+    var model = PickImproverModel(config);
+    var judgePrompt = $$"""
+        Оцени, использовал ли агент контекст предыдущего хода диалога (внутрисессионную память).
+        ХОД 1 — вопрос: {{turns[0]}}
+        ХОД 1 — ответ: {{convo[0].Answer}}
+        ХОД 2 — вопрос: {{turns[1]}}
+        ХОД 2 — ответ: {{convo[1].Answer}}
+        Во 2-м вопросе «этих месяцев» отсылает к данным 1-го хода (1997 год по месяцам).
+        Память работает, если 2-й ответ корректно говорит о месяцах 1997 года, а не переспрашивает и не теряет контекст.
+        Верни СТРОГО JSON: {"memory_works": true|false, "comment": "<кратко>"}
+        """;
+    var verdict = await harness.GenerateWithModelAsync(model, judgePrompt);
+
+    Console.WriteLine();
+    Console.WriteLine("=== ВЕРДИКТ ПАМЯТИ ===");
+    Console.WriteLine(verdict.Trim());
     return 0;
 }
 

@@ -270,6 +270,11 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
     private async Task GenerateAgentReplyAsync(Message userMessage, Message botMessage, long projectId, long databaseId)
     {
+        // Внутрисессионная память: обновляем краткий контекст диалога ДО планирования,
+        // иначе планировщик (GetSummaryAsync) видит пустоту и агент не помнит прошлые реплики чата.
+        var summaryWindow = _config.GetValue("Chat:SummaryRecentWindow", 12);
+        await _chatSummaryService.EnsureUpToDateAsync(userMessage.ChatId, summaryWindow, CancellationToken.None);
+
         var context = new AgentExecutionContext
         {
             ChatId = botMessage.ChatId,
