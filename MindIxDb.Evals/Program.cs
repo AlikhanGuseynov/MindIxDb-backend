@@ -16,6 +16,12 @@ if (!EvalConfig.HasAnyAiKey(config))
     return 1;
 }
 
+if (command == "live")
+{
+    var question = args.Length > 1 ? string.Join(' ', args.Skip(1)) : null;
+    return await LiveAsync(config, question);
+}
+
 var scenariosDir = ScenarioLoader.DefaultDirectory;
 var scenarios = ScenarioLoader.LoadDirectory(scenariosDir);
 Console.WriteLine($"Сценариев загружено: {scenarios.Count} из {scenariosDir}");
@@ -90,6 +96,64 @@ static async Task ImproveAsync(
     {
         Console.WriteLine("Улучшений не принято — baseline остаётся лучшим.");
     }
+}
+
+static async Task<int> LiveAsync(IConfiguration config, string? question)
+{
+    using var harness = new LiveEvalHarness(config);
+
+    Console.WriteLine("Поиск реальных баз приложения…");
+    var targets = await harness.DiscoverAsync();
+    if (targets.Count == 0)
+    {
+        Console.Error.WriteLine("В базе приложения нет ни одной подключённой базы данных.");
+        return 1;
+    }
+
+    Console.WriteLine($"Найдено баз: {targets.Count}");
+    foreach (var t in targets)
+        Console.WriteLine($"  db#{t.DatabaseId} \"{t.DatabaseName}\" ({t.DatabaseType}) — таблиц: {t.TableCount}, проект: {t.ProjectName}, владелец: {t.OwnerEmail}");
+
+    if (question is null)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Чтобы прогнать вопрос на лучшей базе:");
+        Console.WriteLine("  dotnet run --project MindIxDb.Evals live \"ваш вопрос\"");
+        return 0;
+    }
+
+    var target = targets[0]; // больше всего таблиц
+    if (target.TableCount == 0)
+    {
+        Console.Error.WriteLine("У выбранной базы нет метаданных схемы (таблиц) — агенту не на что опереться.");
+        return 1;
+    }
+
+    Console.WriteLine();
+    Console.WriteLine($"Прогон на db#{target.DatabaseId} \"{target.DatabaseName}\": {question}");
+    var record = await harness.RunAsync(question, target);
+
+    var metrics = DefaultMetrics.Metrics
+        .Append(new LlmJudgeMetric((p, ct) => harness.GenerateWithModelAsync(AiModel.Gpt41, p, ct)))
+        .ToList();
+    var evaluator = new EvalEvaluator(metrics);
+
+    var scenario = new GoldenScenario { Id = record.ScenarioId, Category = "live", Question = question };
+    var result = evaluator.Evaluate(scenario, record);
+
+    Console.WriteLine();
+    Console.WriteLine("=== ОТВЕТ АГЕНТА ===");
+    Console.WriteLine(record.FinalAnswer ?? "(пусто)");
+    Console.WriteLine();
+    Console.WriteLine($"=== ОЦЕНКА === score={result.WeightedScore:0.000}, {(result.Pass ? "PASS" : "FAIL")}, {record.Duration.TotalSeconds:0.0}s");
+    foreach (var m in result.Metrics.Where(m => m.Applicable))
+        Console.WriteLine($"  - {m.Name}: {m.Score:0.00}  ({m.Detail})");
+    if (result.CriticalFailures.Count > 0)
+        Console.WriteLine($"  critical: {string.Join("; ", result.CriticalFailures)}");
+    if (record.Error is not null)
+        Console.WriteLine($"  ошибка: {record.Outcome.ErrorMessage}");
+
+    return 0;
 }
 
 static AiModel PickImproverModel(IConfiguration config)
