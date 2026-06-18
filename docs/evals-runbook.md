@@ -242,6 +242,10 @@ dotnet test MindIxDb.Tests --filter "FullyQualifiedName~GoldenScenarioTests" # E
 > `live` готовы. Первый прогон на реальной базе (Northwind, 14 таблиц): score 0.815, PASS,
 > ИИ-судья 5/5. Запуск: `dotnet run --project MindIxDb.Evals live "ваш вопрос"`
 > (без вопроса — только discovery подключённых баз).
+>
+> **Цикл улучшения на реальных вопросах:** `dotnet run --project MindIxDb.Evals live-improve [N]`
+> — прогоняет набор live-вопросов, правит intro через LLM, принимает правку только через gate
+> (метрики выросли + нет новых провалов). Набор вопросов — в `Program.cs` (`LiveImproveAsync`).
 
 ### Когда использовать
 
@@ -333,7 +337,7 @@ dotnet run --project MindIxDb.Evals live
 | `answer_correctness` всегда N/A | У сценария нет `mustMention`/`numbers` — добавь ground-truth ожидания. |
 | Цикл ничего не принимает | Это безопасное поведение: правки не улучшали метрики или ломали другие сценарии. |
 | Долгие прогоны / расходы | Каждый прогон = реальные вызовы OpenAI. Уменьшай число сценариев/итераций при отладке. |
-| `groundedness` всегда 0 | **Известный недочёт.** Агент кладёт `Findings` и `Evidence` в `AgentInvestigationState` раздельно и не проставляет `Finding.EvidenceIds`, который проверяет метрика. Фикс: либо связывать evidence↔finding в `ApplyObservationToInvestigation` (`AgentOrchestrator`), либо переопределить метрику на прокси (наличие evidence + `evidence_relevance`). Влияет на всех одинаково → относительные сравнения в цикле не искажает. |
+| `groundedness` низкий | **Исправлено** (раньше всегда 0). Теперь метрика = отношение `evidence`/`findings` в `Investigation` (агент не связывает finding↔evidence напрямую). Низкое значение = много выводов при малом числе собранных доказательств → агент склонен к нарративу. |
 
 ## Baseline-замер (первый прогон, OpenAI Gpt41)
 
