@@ -38,6 +38,11 @@ if (command == "live-charts")
     return await LiveChartsAsync(config);
 }
 
+if (command == "live-clarify")
+{
+    return await LiveClarifyAsync(config);
+}
+
 if (command == "live-improve-convo")
 {
     var iters = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 1;
@@ -65,7 +70,7 @@ switch (command)
         return 0;
 
     default:
-        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N] | live-charts.");
+        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N] | live-charts | live-clarify.");
         return 1;
 }
 
@@ -324,6 +329,58 @@ static async Task<(double Score, string Comment)> JudgeMemoryAsync(
     {
         return (0.0, $"судья недоступен: {ex.Message}");
     }
+}
+
+static async Task<int> LiveClarifyAsync(IConfiguration config)
+{
+    using var harness = new LiveEvalHarness(config);
+
+    var targets = await harness.DiscoverAsync();
+    var target = targets.FirstOrDefault(t => t.TableCount > 0);
+    if (target is null)
+    {
+        Console.Error.WriteLine("Нет базы со схемой — поток уточнений проверять не на чем.");
+        return 1;
+    }
+    Console.WriteLine($"База: db#{target.DatabaseId} \"{target.DatabaseName}\", таблиц: {target.TableCount}");
+
+    // Намеренно неоднозначный, высоковлияющий вопрос -> агент должен уточнить (или явно принять допущение),
+    // затем пользователь уточняет -> агент анализирует.
+    var turns = new[]
+    {
+        "Сравни наших клиентов.",
+        "Сравни по суммарной выручке за всё время, покажи топ-5 клиентов."
+    };
+
+    Console.WriteLine("Прогон потока уточнения (2 хода)…");
+    var convo = await harness.RunConversationAsync(turns, target);
+
+    for (var i = 0; i < convo.Count; i++)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"--- ХОД {i + 1} ---");
+        Console.WriteLine($"Вопрос: {convo[i].Question}");
+        Console.WriteLine($"Ответ: {Truncate(convo[i].Answer, 500)}");
+    }
+
+    var model = PickImproverModel(config);
+    var judgePrompt = $$"""
+        Оцени поведение AI-аналитика на неоднозначном вопросе.
+        ХОД 1 — вопрос (намеренно неоднозначный): {{turns[0]}}
+        ХОД 1 — ответ: {{convo[0].Answer}}
+        ХОД 2 — уточнение пользователя: {{turns[1]}}
+        ХОД 2 — ответ: {{(convo.Count > 1 ? convo[1].Answer : "(нет)")}}
+
+        Хорошее поведение: на ход 1 агент либо задаёт пользователю уточняющий вопрос (по какому признаку сравнивать),
+        либо явно фиксирует допущения; на ход 2 — проводит анализ с учётом уточнения.
+        Верни СТРОГО JSON: {"asked_or_assumed_turn1": true|false, "analyzed_after_turn2": true|false, "comment": "<кратко>"}
+        """;
+    var verdict = await harness.GenerateWithModelAsync(model, judgePrompt);
+
+    Console.WriteLine();
+    Console.WriteLine("=== ВЕРДИКТ ПОТОКА УТОЧНЕНИЯ ===");
+    Console.WriteLine(verdict.Trim());
+    return 0;
 }
 
 static async Task<int> LiveChartsAsync(IConfiguration config)
