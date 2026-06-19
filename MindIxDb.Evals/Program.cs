@@ -33,6 +33,12 @@ if (command == "live-convo")
     return await LiveConvoAsync(config);
 }
 
+if (command == "live-improve-convo")
+{
+    var iters = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 1;
+    return await LiveImproveConvoAsync(config, iters);
+}
+
 var scenariosDir = ScenarioLoader.DefaultDirectory;
 var scenarios = ScenarioLoader.LoadDirectory(scenariosDir);
 Console.WriteLine($"Сценариев загружено: {scenarios.Count} из {scenariosDir}");
@@ -52,7 +58,7 @@ switch (command)
         return 0;
 
     default:
-        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo.");
+        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N].");
         return 1;
 }
 
@@ -191,6 +197,125 @@ static async Task<int> LiveAsync(IConfiguration config, string? question)
         Console.WriteLine($"  ошибка: {record.Outcome.ErrorMessage}");
 
     return 0;
+}
+
+static async Task<int> LiveImproveConvoAsync(IConfiguration config, int iterations)
+{
+    using var harness = new LiveEvalHarness(config);
+
+    var targets = await harness.DiscoverAsync();
+    var target = targets.FirstOrDefault(t => t.TableCount > 0);
+    if (target is null)
+    {
+        Console.Error.WriteLine("Нет базы со схемой — multi-turn цикл запускать не на чем.");
+        return 1;
+    }
+    Console.WriteLine($"База: db#{target.DatabaseId} \"{target.DatabaseName}\", таблиц: {target.TableCount}");
+
+    // Multi-turn сценарии: 2-й/3-й ход осмыслены только в контексте предыдущих (проверка памяти сессии).
+    var convos = new (string Id, string[] Turns)[]
+    {
+        ("revenue-followup", new[]
+        {
+            "Покажи суммарную выручку по месяцам за 1997 год.",
+            "А в каком из этих месяцев выручка была максимальной и в каком минимальной?",
+            "С чем может быть связан этот минимум?"
+        }),
+        ("products-followup", new[]
+        {
+            "Какие 5 продуктов принесли наибольшую выручку за всё время?",
+            "А кто поставщик самого прибыльного из них?"
+        })
+    };
+
+    var model = PickImproverModel(config);
+    Console.WriteLine($"Улучшатель/судья: {model}. Диалогов: {convos.Length}, итераций: {iterations}");
+
+    var improver = new LlmPromptImprover((prompt, ct) => harness.GenerateWithModelAsync(model, prompt, ct));
+
+    var loop = new ImprovementLoop(
+        improver,
+        harness.GetBaselineIntro,
+        async (variant, ct) =>
+        {
+            var results = new List<ScenarioResult>();
+            foreach (var convo in convos)
+            {
+                var turns = await harness.RunConversationAsync(convo.Turns, target, variant, ct);
+                var (score, comment) = await JudgeMemoryAsync(harness, model, convo.Turns, turns);
+                var hasEmpty = turns.Any(t => string.IsNullOrWhiteSpace(t.Answer));
+                var pass = !hasEmpty && score >= 0.6;
+                results.Add(new ScenarioResult
+                {
+                    ScenarioId = convo.Id,
+                    Category = "memory",
+                    Pass = pass,
+                    WeightedScore = score,
+                    Metrics = new List<MetricScore> { new("memory_context", score, 1.0, true, comment) },
+                    CriticalFailures = hasEmpty ? new List<string> { "empty_final_answer: пустой ответ в диалоге" } : new(),
+                    FailReason = pass ? null : (hasEmpty ? "пустой ответ в одном из ходов" : $"память/контекст слабо ({score:0.00})"),
+                    FinalAnswer = turns.LastOrDefault()?.Answer
+                });
+            }
+            return new Scorecard { Results = results, Label = variant.Id };
+        });
+
+    var result = await loop.RunAsync(
+        maxIterations: iterations,
+        log: Console.WriteLine,
+        onIteration: rec => Console.WriteLine($"  [{rec.VariantId}] {(rec.Accepted ? "ПРИНЯТО" : "откат")}: {rec.Rationale}"));
+
+    Console.WriteLine();
+    Console.WriteLine(ScorecardFormatter.Format(result.Baseline));
+    Console.WriteLine(ScorecardFormatter.Format(result.Best));
+    Console.WriteLine($"Итог (память): avg {result.Baseline.WeightedAverage:0.000} -> {result.Best.WeightedAverage:0.000}");
+
+    if (result.BestVariant.IntroOverride is not null)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, $"best-intro-convo-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt");
+        await File.WriteAllTextAsync(path, result.BestIntro);
+        Console.WriteLine($"Лучший intro сохранён: {path}");
+    }
+    else
+    {
+        Console.WriteLine("Улучшений не принято — baseline остаётся лучшим.");
+    }
+    return 0;
+}
+
+static async Task<(double Score, string Comment)> JudgeMemoryAsync(
+    LiveEvalHarness harness, AiModel model, string[] turns, IReadOnlyList<ConversationTurn> answers)
+{
+    var dialog = string.Join("\n", turns.Select((q, i) =>
+        $"Ход {i + 1} — вопрос: {q}\nХод {i + 1} — ответ: {(i < answers.Count ? answers[i].Answer : "(нет)")}"));
+
+    var prompt = $$"""
+        Оцени внутрисессионную память агента: использовал ли он контекст ПРЕДЫДУЩИХ ходов в поздних ответах.
+        Поздние вопросы («в этих месяцах», «этого продукта», «этот минимум») осмыслены только с учётом ранних ходов.
+        Память сильная (5), если поздние ответы корректно опираются на ранее полученные данные, не теряют тему и не переспрашивают очевидное.
+        Память слабая (1), если агент теряет контекст, отвечает невпопад или игнорирует ссылки на прошлые ходы.
+
+        {{dialog}}
+
+        Верни СТРОГО JSON: {"score": <1..5>, "comment": "<кратко что с памятью>"}
+        """;
+
+    try
+    {
+        var raw = await harness.GenerateWithModelAsync(model, prompt);
+        var start = raw.IndexOf('{');
+        var end = raw.LastIndexOf('}');
+        var json = start >= 0 && end > start ? raw[start..(end + 1)] : raw;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var s = root.TryGetProperty("score", out var sc) ? sc.GetDouble() : 3.0;
+        var c = root.TryGetProperty("comment", out var cm) ? cm.GetString() ?? "" : "";
+        return (Math.Clamp((s - 1.0) / 4.0, 0, 1), $"судья {s:0}/5: {c}");
+    }
+    catch (Exception ex)
+    {
+        return (0.0, $"судья недоступен: {ex.Message}");
+    }
 }
 
 static async Task<int> LiveConvoAsync(IConfiguration config)

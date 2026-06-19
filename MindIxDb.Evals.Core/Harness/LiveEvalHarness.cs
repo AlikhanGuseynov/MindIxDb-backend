@@ -212,12 +212,20 @@ public sealed class LiveEvalHarness : IDisposable
     /// Многоходовой прогон в ОДНОМ чате через боевой ChatMessageProcessor — проверка внутрисессионной памяти.
     /// Каждый ход видит предыдущие (через chat summary). Возвращает вопрос/ответ по каждому ходу.
     /// </summary>
-    public async Task<IReadOnlyList<ConversationTurn>> RunConversationAsync(
+    public Task<IReadOnlyList<ConversationTurn>> RunConversationAsync(
         IReadOnlyList<string> turns,
         LiveTarget target,
         CancellationToken ct = default)
+        => RunConversationAsync(turns, target, PromptVariant.Baseline, ct);
+
+    public async Task<IReadOnlyList<ConversationTurn>> RunConversationAsync(
+        IReadOnlyList<string> turns,
+        LiveTarget target,
+        PromptVariant variant,
+        CancellationToken ct = default)
     {
         await using var scope = _root.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<LiveRunContext>().Variant = variant;
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var processor = scope.ServiceProvider.GetRequiredService<IChatMessageProcessor>();
 
