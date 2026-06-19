@@ -29,6 +29,9 @@ public sealed record LiveTarget(
 /// <summary>Один ход многоходового диалога: вопрос, ответ агента и статус.</summary>
 public sealed record ConversationTurn(string Question, string? Answer, bool Success);
 
+/// <summary>Результат проверки построения графика: ответ, число построенных chart-частей, статус.</summary>
+public sealed record ChartProbeResult(string Question, string? Answer, int ChartParts, bool Success);
+
 /// <summary>
 /// Запуск агента на РЕАЛЬНОЙ базе пользователя через боевой конвейер.
 /// В отличие от EvalHarness НИЧЕГО не подменяет: реальный Npgsql AppDbContext,
@@ -247,6 +250,36 @@ public sealed class LiveEvalHarness : IDisposable
             results.Add(new ConversationTurn(question, bot.Answer, bot.Status == MessageStatus.Success));
         }
         return results;
+    }
+
+    /// <summary>
+    /// Проверка построения графика: задаёт вопрос с явным запросом графика и считает,
+    /// сколько частей типа "Chart" агент реально создал (через боевой ChatMessageProcessor).
+    /// </summary>
+    public async Task<ChartProbeResult> RunChartProbeAsync(string question, LiveTarget target, CancellationToken ct = default)
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var processor = scope.ServiceProvider.GetRequiredService<IChatMessageProcessor>();
+
+        var chat = new Chat
+        {
+            ProjectId = target.ProjectId,
+            OwnerId = target.OwnerId,
+            DatabaseId = target.DatabaseId,
+            Name = $"[EVAL-CHART] {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}",
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Chats.Add(chat);
+        await db.SaveChangesAsync(ct);
+
+        var bot = await processor.HandleUserMessageAsync(chat.Id, target.OwnerId, question);
+
+        var chartParts = await db.MessageParts
+            .AsNoTracking()
+            .CountAsync(p => p.MessageId == bot.Id && p.Type == "Chart", ct);
+
+        return new ChartProbeResult(question, bot.Answer, chartParts, bot.Status == MessageStatus.Success);
     }
 
     public async Task<string> GenerateWithModelAsync(AiModel model, string prompt, CancellationToken ct = default)

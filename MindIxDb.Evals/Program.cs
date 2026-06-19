@@ -33,6 +33,11 @@ if (command == "live-convo")
     return await LiveConvoAsync(config);
 }
 
+if (command == "live-charts")
+{
+    return await LiveChartsAsync(config);
+}
+
 if (command == "live-improve-convo")
 {
     var iters = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 1;
@@ -60,7 +65,7 @@ switch (command)
         return 0;
 
     default:
-        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N].");
+        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N] | live-charts.");
         return 1;
 }
 
@@ -320,6 +325,47 @@ static async Task<(double Score, string Comment)> JudgeMemoryAsync(
         return (0.0, $"судья недоступен: {ex.Message}");
     }
 }
+
+static async Task<int> LiveChartsAsync(IConfiguration config)
+{
+    using var harness = new LiveEvalHarness(config);
+
+    var targets = await harness.DiscoverAsync();
+    var target = targets.FirstOrDefault(t => t.TableCount > 0);
+    if (target is null)
+    {
+        Console.Error.WriteLine("Нет базы со схемой — графики проверять не на чем.");
+        return 1;
+    }
+    Console.WriteLine($"База: db#{target.DatabaseId} \"{target.DatabaseName}\", таблиц: {target.TableCount}");
+
+    // Явные запросы графиков разных видов.
+    var requests = new[]
+    {
+        "Построй линейный график суммарной выручки по месяцам за 1997 год.",
+        "Построй столбчатую диаграмму топ-5 продуктов по суммарной выручке.",
+        "Построй круговую диаграмму распределения выручки по категориям товаров."
+    };
+
+    var built = 0;
+    foreach (var q in requests)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"--- ЗАПРОС: {q}");
+        var r = await harness.RunChartProbeAsync(q, target);
+        var ok = r.ChartParts > 0;
+        if (ok) built++;
+        Console.WriteLine($"График построен: {(ok ? "ДА" : "НЕТ")} (chart-частей: {r.ChartParts}, статус: {(r.Success ? "Success" : "Failed")})");
+        Console.WriteLine($"Ответ: {Truncate(r.Answer, 400)}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine($"=== ИТОГ: графики построены в {built}/{requests.Length} запросах ===");
+    return 0;
+}
+
+static string Truncate(string? text, int max)
+    => string.IsNullOrEmpty(text) ? "(пусто)" : (text.Length <= max ? text : text[..max] + "…");
 
 static async Task<int> LiveConvoAsync(IConfiguration config)
 {
