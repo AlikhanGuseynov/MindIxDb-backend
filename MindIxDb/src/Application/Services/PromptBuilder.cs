@@ -598,6 +598,8 @@ encoding.x and encoding.y must reference dataset columns.
         var investigationJson = System.Text.Json.JsonSerializer.Serialize(investigation);
         var presentationJson = System.Text.Json.JsonSerializer.Serialize(presentationContext);
 
+        // Re-check intent here because final-answer generation is a separate LLM call and must not
+        // reintroduce the analytical brief that the planner intentionally skipped for conversation.
         return $$$"""
                  First classify USER QUESTION as analytical or non-analytical.
                  Non-analytical requests include greetings, thanks, casual conversation, and meta questions about the assistant's capabilities that do not ask about project data.
