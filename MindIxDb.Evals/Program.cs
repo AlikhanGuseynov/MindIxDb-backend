@@ -44,7 +44,9 @@ var scenarios = ScenarioLoader.LoadDirectory(scenariosDir);
 Console.WriteLine($"Сценариев загружено: {scenarios.Count} из {scenariosDir}");
 
 using var harness = new EvalHarness(config);
-var evaluator = new EvalEvaluator();
+// Семантическая корректность (устойчива к перефразировке): mustMention судит LLM по смыслу.
+var evaluator = new EvalEvaluator(
+    DefaultMetrics.WithSemanticCorrectness((p, ct) => harness.GenerateWithModelAsync(AiModel.Gpt41Mini, p, ct)));
 
 switch (command)
 {
@@ -176,7 +178,8 @@ static async Task<int> LiveAsync(IConfiguration config, string? question)
     Console.WriteLine($"Прогон на db#{target.DatabaseId} \"{target.DatabaseName}\": {question}");
     var record = await harness.RunAsync(question, target);
 
-    var metrics = DefaultMetrics.Metrics
+    var metrics = DefaultMetrics
+        .WithSemanticCorrectness((p, ct) => harness.GenerateWithModelAsync(AiModel.Gpt41Mini, p, ct))
         .Append(new LlmJudgeMetric((p, ct) => harness.GenerateWithModelAsync(AiModel.Gpt41, p, ct)))
         .ToList();
     var evaluator = new EvalEvaluator(metrics);
@@ -394,7 +397,8 @@ static async Task<int> LiveImproveAsync(IConfiguration config, int iterations)
     var model = PickImproverModel(config);
     Console.WriteLine($"Улучшатель/судья: {model}. Вопросов: {questions.Length}, итераций: {iterations}");
 
-    var metrics = DefaultMetrics.Metrics
+    var metrics = DefaultMetrics
+        .WithSemanticCorrectness((p, ct) => harness.GenerateWithModelAsync(AiModel.Gpt41Mini, p, ct))
         .Append(new LlmJudgeMetric((p, ct) => harness.GenerateWithModelAsync(model, p, ct)))
         .ToList();
     var evaluator = new EvalEvaluator(metrics);
