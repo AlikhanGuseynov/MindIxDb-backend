@@ -274,6 +274,12 @@ encoding.x and encoding.y must reference dataset columns.
                  }
 
                  Investigation behavior:
+                 - First classify the request as analytical or non-analytical.
+                 - Non-analytical requests include greetings, thanks, casual conversation, and meta questions about the assistant's capabilities that do not ask about project data.
+                 - For a non-analytical request, return exactly one Answer step and no SQL-backed, metric, profiling, hypothesis, validation, chart, or synthesis steps.
+                 - For that Answer step, request a short, friendly, conversational response in the user's language. Do not request an analyst brief, evidence, caveats, limitations, or confidence labels.
+                 - Apply the analytical investigation workflow and analyst-brief structure only when the user asks a question about data or analysis.
+                 - All remaining investigation behavior rules below apply only to analytical requests.
                  - Default to Frame -> Profile -> Hypothesize -> Test -> Reflect -> Synthesize.
                  - Always make the investigation strategy explicit in summary, assumptions, ambiguityRisks, validationStrategy, and stopCriteria.
                  - Use ANALYTICAL MEMORY as prior business context for metric definitions, known joins, caveats, rejected assumptions, and prior validated findings.
@@ -593,7 +599,10 @@ encoding.x and encoding.y must reference dataset columns.
         var presentationJson = System.Text.Json.JsonSerializer.Serialize(presentationContext);
 
         return $$$"""
-                 Provide a concise analyst brief grounded only in the validated observations below.
+                 First classify USER QUESTION as analytical or non-analytical.
+                 Non-analytical requests include greetings, thanks, casual conversation, and meta questions about the assistant's capabilities that do not ask about project data.
+                 For a non-analytical request, answer directly in a short, friendly, conversational style. Do not use analyst-brief labels or sections such as Answer, Evidence, Caveats, Limitations, Confidence, or Recommended next checks. Do not mention missing analytical data. Ignore the analyst brief rules below in this mode.
+                 For an analytical request, provide a concise analyst brief grounded only in the validated observations below.
                  If the observations are insufficient, explain why a reliable answer could not be produced.
                  Answer in the same language as USER QUESTION.
                  If USER QUESTION is Russian, answer in Russian.

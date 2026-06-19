@@ -175,6 +175,23 @@ public class MetricsTests
         Assert.Contains(result.CriticalFailures, c => c.Contains("empty_final_answer"));
     }
 
+    [Fact]
+    public void Smalltalk_with_analyst_brief_label_is_critical_failure()
+    {
+        var scenario = new GoldenScenario
+        {
+            Id = "smalltalk",
+            Category = "smalltalk",
+            Expected = new ExpectedAnswer { MustNotMention = { "Доказательства" } }
+        };
+        var record = BuildRecord("smalltalk", _ => { }, finalAnswer: "Доказательства: данных нет.");
+
+        var result = new EvalEvaluator().Evaluate(scenario, record);
+
+        Assert.False(result.Pass);
+        Assert.Contains(result.CriticalFailures, c => c.Contains("forbidden_mention"));
+    }
+
     [Theory]
     [InlineData("выручка 450 единиц", 450)]
     [InlineData("итого 1 234,56", 1234.56)]
