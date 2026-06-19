@@ -359,9 +359,15 @@ Langfuse__Host=https://cloud.langfuse.com
 (`EnsureUpToDateAsync` звался только в легаси-пути) → summary всегда пустой, память не работала.
 Фикс: `ChatMessageProcessor.GenerateAgentReplyAsync` обновляет summary перед планированием.
 
-**Проверка:** `dotnet run --project MindIxDb.Evals live-convo` — гоняет 2 хода в одном чате
-через боевой `ChatMessageProcessor` (2-й вопрос осмыслен только в контексте 1-го) и печатает
-ИИ-вердикт `memory_works`. Многоходовой прогон — `LiveEvalHarness.RunConversationAsync`.
+**Проверка (разовая):** `dotnet run --project MindIxDb.Evals live-convo` — гоняет 2 хода в одном
+чате через боевой `ChatMessageProcessor` (2-й вопрос осмыслен только в контексте 1-го) и печатает
+ИИ-вердикт `memory_works`. Многоходовой прогон — `LiveEvalHarness.RunConversationAsync(turns, target, variant)`.
+
+**Автоулучшение памяти (multi-turn цикл):** `dotnet run --project MindIxDb.Evals live-improve-convo [N]`
+— прогоняет набор диалогов (поздние ходы зависят от ранних), ИИ-судья ставит оценку памяти
+(использовал ли агент контекст прошлых ходов), и `ImprovementLoop` правит intro, принимая только
+улучшения через gate. Набор диалогов — в `Program.cs` (`LiveImproveConvoAsync`). Это длинные платные
+прогоны (диалог × ходы × итерации).
 
 > Память про ПОЛЬЗОВАТЕЛЯ (предпочтения, требования между сессиями) — отдельная будущая задача
 > (`AnalyticalMemoryService`, cross-session). Сейчас фокус только на внутрисессионной.
