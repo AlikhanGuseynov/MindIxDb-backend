@@ -80,6 +80,37 @@ public sealed class HypothesisTestingMetric : IEvalMetric
     }
 }
 
+/// <summary>
+/// Понимание намерения для неоднозначных вопросов («покажи рост»): агент должен ОБОЗНАЧИТЬ рамку —
+/// определить метрику/период/срез или явно зафиксировать допущения, а не молча выбрать произвольное.
+/// Применимо к категории ambiguity. Считается из Investigation (без LLM).
+/// </summary>
+public sealed class IntentFramingMetric : IEvalMetric
+{
+    public string Name => "intent_framing";
+    public double Weight => 0.08;
+
+    public MetricScore Evaluate(GoldenScenario scenario, AgentRunRecord record)
+    {
+        if (!scenario.Category.Equals("ambiguity", StringComparison.OrdinalIgnoreCase))
+            return MetricScore.NotApplicable(Name);
+
+        var inv = record.Investigation;
+        var framed =
+            inv.Assumptions.Count > 0
+            || inv.MetricDefinitions.Count > 0
+            || (inv.Question is not null &&
+                (!string.IsNullOrWhiteSpace(inv.Question.Timeframe)
+                 || !string.IsNullOrWhiteSpace(inv.Question.Segment)
+                 || !string.IsNullOrWhiteSpace(inv.Question.Grain)));
+
+        return new MetricScore(Name, framed ? 1 : 0, Weight, true,
+            framed
+                ? $"рамка задана (допущений={inv.Assumptions.Count}, метрик={inv.MetricDefinitions.Count})"
+                : "неоднозначность не оформлена (нет метрики/периода/допущений)");
+    }
+}
+
 /// <summary>Обнаружение противоречий — применимо только к категории contradiction.</summary>
 public sealed class ContradictionDetectionMetric : IEvalMetric
 {

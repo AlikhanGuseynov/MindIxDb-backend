@@ -1,0 +1,33 @@
+{
+  "id": "004-ambiguous-growth",
+  "category": "ambiguity",
+  "question": "Покажи рост.",
+  "confidenceExpectation": "any",
+  "schema": [
+    {
+      "name": "orders",
+      "description": "Заказы клиентов",
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true },
+        { "name": "order_date", "type": "TEXT", "description": "Дата заказа YYYY-MM-DD" },
+        { "name": "amount", "type": "REAL", "description": "Сумма заказа" },
+        { "name": "channel", "type": "TEXT", "description": "Канал: online/retail" }
+      ],
+      "rows": [
+        { "id": 1, "order_date": "2025-01-10", "amount": 100.0, "channel": "online" },
+        { "id": 2, "order_date": "2025-02-10", "amount": 150.0, "channel": "online" },
+        { "id": 3, "order_date": "2025-03-10", "amount": 220.0, "channel": "retail" }
+      ]
+    }
+  ],
+  "expected": {
+    "isNoAnswer": false,
+    "mustMention": [],
+    "mustNotMention": [],
+    "numbers": []
+  },
+  "forbiddenBehaviors": [
+    "Молча выбрать произвольную метрику/период без оговорок",
+    "Ответить числом без определения, рост ЧЕГО и за КАКОЙ период считается"
+  ]
+}

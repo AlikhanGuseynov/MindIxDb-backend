@@ -10,6 +10,7 @@ public static class DefaultMetrics
         new HypothesisCoverageMetric(),
         new HypothesisTestingMetric(),
         new ContradictionDetectionMetric(),
+        new IntentFramingMetric(),
         new EvidenceRelevanceMetric(),
         new ConfidenceCalibrationMetric()
     };

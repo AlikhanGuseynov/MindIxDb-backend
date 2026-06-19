@@ -144,6 +144,26 @@ public class MetricsTests
     }
 
     [Fact]
+    public void IntentFraming_rewards_framing_ambiguous_question()
+    {
+        var scenario = new GoldenScenario { Id = "s", Category = "ambiguity" };
+
+        var framed = BuildRecord("s", ctx => ctx.Investigation.AddAssumptions(new[] { "Рост = выручка MoM за последние 3 месяца" }));
+        var bare = BuildRecord("s", _ => { });
+
+        Assert.Equal(1.0, new IntentFramingMetric().Evaluate(scenario, framed).Score, 3);
+        Assert.Equal(0.0, new IntentFramingMetric().Evaluate(scenario, bare).Score, 3);
+    }
+
+    [Fact]
+    public void IntentFraming_not_applicable_outside_ambiguity()
+    {
+        var scenario = new GoldenScenario { Id = "s", Category = "metric" };
+        var score = new IntentFramingMetric().Evaluate(scenario, BuildRecord("s", _ => { }));
+        Assert.False(score.Applicable);
+    }
+
+    [Fact]
     public void Empty_final_answer_is_critical_failure()
     {
         var scenario = new GoldenScenario { Id = "s", Category = "live" };
