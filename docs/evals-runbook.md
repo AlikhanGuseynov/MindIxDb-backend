@@ -376,6 +376,24 @@ Langfuse__Host=https://cloud.langfuse.com
 
 ## 10. Траблшутинг
 
+### Logic and conversation suites
+
+Наборы для проверки понимания пользователя лежат в `MindIxDb.Evals.Core/logic-suites/`:
+
+- `single-questions.json` — 30 одиночных вопросов, по 10 уровней `easy`, `medium`, `hard`;
+- `conversations.json` — 10 диалогов по 5 ходов.
+
+Запуск на подключённой live-базе:
+
+```bash
+dotnet run --project MindIxDb.Evals live-logic-suite
+dotnet run --project MindIxDb.Evals live-conversation-suite
+```
+
+Runner сохраняет JSON-отчёт рядом со сборкой. Оценка разделена на понимание намерения,
+выбор действия, прямоту, эпистемическую честность и соблюдение ограничений пользователя.
+Поле `rootCause` отделяет потерю контекста и неверный выбор действия от SQL/runtime-ошибок.
+
 | Симптом | Причина / решение |
 | --- | --- |
 | `Не задан ни один ключ LLM` | Нет `OpenAI:ApiKey` в конфиге/окружении. См. раздел 4. |

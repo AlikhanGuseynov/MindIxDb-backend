@@ -49,6 +49,16 @@ if (command == "live-improve-convo")
     return await LiveImproveConvoAsync(config, iters);
 }
 
+if (command == "live-logic-suite")
+{
+    return await LogicSuiteRunner.RunQuestionsAsync(config);
+}
+
+if (command == "live-conversation-suite")
+{
+    return await LogicSuiteRunner.RunConversationsAsync(config);
+}
+
 var scenariosDir = ScenarioLoader.DefaultDirectory;
 var scenarios = ScenarioLoader.LoadDirectory(scenariosDir);
 Console.WriteLine($"Сценариев загружено: {scenarios.Count} из {scenariosDir}");
@@ -70,7 +80,7 @@ switch (command)
         return 0;
 
     default:
-        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N] | live-charts | live-clarify.");
+        Console.Error.WriteLine($"Неизвестная команда '{command}'. Доступно: measure | improve [N] | live [вопрос] | live-improve [N] | live-convo | live-improve-convo [N] | live-charts | live-clarify | live-logic-suite | live-conversation-suite.");
         return 1;
 }
 
