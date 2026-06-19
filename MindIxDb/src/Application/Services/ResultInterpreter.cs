@@ -136,10 +136,11 @@ public sealed class ResultInterpreter : IResultInterpreter
         if (string.IsNullOrWhiteSpace(text))
             return text;
 
-        // Схлопываем повторяющийся ведущий ярлык "Ответ:"/"Answer:" (модель иногда дублирует его).
+        // Схлопываем повторяющийся ярлык "Ответ:"/"Answer:" (модель иногда дублирует его).
+        // Без якоря ^: ловим повтор даже при ведущем мусоре/разметке перед первым ярлыком.
         return System.Text.RegularExpressions.Regex.Replace(
             text.TrimStart(),
-            @"^((?:Ответ|Answer)\s*:\s*)(?:(?:Ответ|Answer)\s*:\s*)+",
+            @"((?:Ответ|Answer)\s*:\s*)(?:(?:Ответ|Answer)\s*:\s*)+",
             "$1",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
