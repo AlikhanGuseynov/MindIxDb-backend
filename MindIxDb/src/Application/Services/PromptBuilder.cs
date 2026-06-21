@@ -315,8 +315,6 @@ encoding.x and encoding.y must reference dataset columns.
                  - If AVAILABLE DATASETS are present, BuildChart must reuse one of them via sourceStepId.
                  - If AVAILABLE DATASETS are present, every BuildChart encoding field must exactly match an existing dataset column name from the referenced sourceStepId.
                  - Do not invent composite or semantic column names such as "category|date" unless that exact column literally exists in the chosen dataset.
-                 - The SQL step that feeds a chart MUST SELECT explicit, simple snake_case aliases for every column the chart uses (e.g., SELECT ... AS period, ... AS value, ... AS series), and the BuildChart encoding MUST use those exact alias names. This is critical for computed/aggregated columns (months, totals): never reference a raw expression or a guessed name in encoding.
-                 - For time-series/line charts, alias the time bucket as "period" and the metric as "value", and set encoding x="period", y=["value"].
                  - A "BuildChart" step must depend on a prior data-retrieval step and include args like:
                    { "sourceStepId": "s1", "chartType": "line|bar|pie|area", "encoding": { "x": "column", "y": ["metric"], "series": "optional_column" } }
                  - Include an ending "SynthesizeFindings" or "Answer" step.

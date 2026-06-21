@@ -836,9 +836,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                            ?? throw new InvalidOperationException("No handler for type BuildChart");
 
         var args = step.Args ?? throw new InvalidOperationException($"BuildChart step '{step.Id}' is missing args.");
-        // Авто-сопоставляем encoding с реальными колонками датасета (LLM часто даёт несовпадающие имена,
-        // особенно для вычисляемых колонок — месяцы/суммы). Падаем только если данных для графика нет вовсе.
-        var chartArgs = CoerceChartArgs(context, step, args);
+        ValidateChartArgs(context, step, args);
         var orchestrationContext = new OrchestrationContext
         {
             ProjectId = context.ProjectId,
@@ -859,19 +857,14 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         var legacyStep = new Step(
             step.Id,
             "BuildChart",
-            chartArgs,
+            args,
             Title: step.Title,
             Description: step.Goal);
 
         return await chartHandler.HandleAsync(legacyStep, orchestrationContext, ct);
     }
 
-    /// <summary>
-    /// Возвращает args графика с encoding, гарантированно совпадающим с реальными колонками датасета.
-    /// Существующие валидные поля сохраняются; невалидные/отсутствующие — авто-подбираются
-    /// (x — первая нечисловая колонка, y — числовые). Бросает только если данных для графика нет.
-    /// </summary>
-    private static JsonElement CoerceChartArgs(AgentExecutionContext context, AgentExecutionStep step, JsonElement args)
+    private static void ValidateChartArgs(AgentExecutionContext context, AgentExecutionStep step, JsonElement args)
     {
         if (!args.TryGetProperty("sourceStepId", out var sourceStepElement))
             throw new InvalidOperationException($"BuildChart step '{step.Id}' is missing sourceStepId.");
@@ -880,70 +873,67 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         if (string.IsNullOrWhiteSpace(sourceStepId))
             throw new InvalidOperationException($"BuildChart step '{step.Id}' has an empty sourceStepId.");
 
-        if (!context.ResultDatasets.TryGetValue(sourceStepId, out var dataset) || !dataset.Columns.Any())
+        if (!context.ResultDatasets.TryGetValue(sourceStepId, out var dataset))
             throw new InvalidOperationException(
-                $"Chart source step '{sourceStepId}' has no reusable dataset for BuildChart.");
+                $"Chart source step '{sourceStepId}' does not expose reusable dataset metadata for BuildChart.");
 
-        var columns = dataset.Columns.ToList();
-        var byName = columns.ToDictionary(c => c.Name, c => c.Name, StringComparer.OrdinalIgnoreCase);
+        if (!args.TryGetProperty("encoding", out var encodingElement))
+            throw new InvalidOperationException(
+                $"BuildChart step '{step.Id}' is missing encoding. Available columns for '{sourceStepId}': {FormatColumnList(dataset.Columns)}.");
 
-        string? wantX = null;
-        var wantY = new List<string>();
-        string? wantSeries = null;
-        if (args.TryGetProperty("encoding", out var enc) && enc.ValueKind == JsonValueKind.Object)
+        var columnSet = new HashSet<string>(dataset.Columns.Select(column => column.Name), StringComparer.OrdinalIgnoreCase);
+        var invalidFields = new List<string>();
+
+        if (!encodingElement.TryGetProperty("x", out var xElement) || string.IsNullOrWhiteSpace(xElement.GetString()))
         {
-            if (enc.TryGetProperty("x", out var xe)) wantX = xe.GetString();
-            if (enc.TryGetProperty("y", out var ye) && ye.ValueKind == JsonValueKind.Array)
-                wantY = ye.EnumerateArray().Select(e => e.GetString())
-                    .Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!).ToList();
-            if (enc.TryGetProperty("series", out var se)) wantSeries = se.GetString();
+            invalidFields.Add("x=<missing>");
+        }
+        else
+        {
+            var x = xElement.GetString()!;
+            if (!columnSet.Contains(x))
+                invalidFields.Add($"x={x}");
         }
 
-        // x: валидный существующий, иначе первая нечисловая колонка, иначе первая колонка.
-        var x = wantX is not null && byName.TryGetValue(wantX, out var mappedX)
-            ? mappedX
-            : (columns.FirstOrDefault(c => !IsNumericType(c.Type)) ?? columns[0]).Name;
-
-        // y: валидные существующие; иначе все числовые кроме x; иначе любые кроме x.
-        var y = wantY.Where(c => byName.ContainsKey(c)).Select(c => byName[c]).ToList();
-        if (y.Count == 0)
-            y = columns.Where(c => IsNumericType(c.Type) && !c.Name.Equals(x, StringComparison.OrdinalIgnoreCase))
-                .Select(c => c.Name).ToList();
-        if (y.Count == 0)
-            y = columns.Where(c => !c.Name.Equals(x, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToList();
-        if (y.Count == 0)
-            throw new InvalidOperationException(
-                $"Chart source '{sourceStepId}' has no usable measure column. Columns: {FormatColumnList(columns)}.");
-
-        var series = wantSeries is not null
-                     && byName.TryGetValue(wantSeries, out var mappedSeries)
-                     && !mappedSeries.Equals(x, StringComparison.OrdinalIgnoreCase)
-            ? mappedSeries
-            : null;
-
-        // Сохраняем ВСЕ исходные поля args (handler может на них опираться) — патчим только encoding.
-        var node = System.Text.Json.Nodes.JsonNode.Parse(args.GetRawText())!.AsObject();
-        var encodingNode = new System.Text.Json.Nodes.JsonObject
+        if (!encodingElement.TryGetProperty("y", out var yElement) || yElement.ValueKind != JsonValueKind.Array)
         {
-            ["x"] = x,
-            ["y"] = new System.Text.Json.Nodes.JsonArray(
-                y.Select(v => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(v)!).ToArray())
-        };
-        if (series is not null)
-            encodingNode["series"] = series;
-        node["encoding"] = encodingNode;
+            invalidFields.Add("y=<missing>");
+        }
+        else
+        {
+            var yColumns = yElement
+                .EnumerateArray()
+                .Select(element => element.GetString())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value!)
+                .ToArray();
 
-        using var doc = JsonDocument.Parse(node.ToJsonString());
-        return doc.RootElement.Clone();
-    }
+            if (yColumns.Length == 0)
+            {
+                invalidFields.Add("y=<missing>");
+            }
+            else
+            {
+                foreach (var yColumn in yColumns)
+                {
+                    if (!columnSet.Contains(yColumn))
+                        invalidFields.Add($"y={yColumn}");
+                }
+            }
+        }
 
-    private static bool IsNumericType(string? type)
-    {
-        if (string.IsNullOrWhiteSpace(type))
-            return false;
-        var t = type.ToLowerInvariant();
-        return t.Contains("int") || t.Contains("double") || t.Contains("decimal") || t.Contains("single")
-               || t.Contains("float") || t.Contains("numeric") || t.Contains("real") || t.Contains("money");
+        if (encodingElement.TryGetProperty("series", out var seriesElement))
+        {
+            var series = seriesElement.GetString();
+            if (!string.IsNullOrWhiteSpace(series) && !columnSet.Contains(series))
+                invalidFields.Add($"series={series}");
+        }
+
+        if (invalidFields.Count == 0)
+            return;
+
+        throw new InvalidOperationException(
+            $"Invalid chart encoding for source step '{sourceStepId}'. Available columns: {FormatColumnList(dataset.Columns)}. Invalid fields: {string.Join(", ", invalidFields)}.");
     }
 
     private static string FormatColumnList(IEnumerable<AgentDatasetColumnDescriptor> columns)
