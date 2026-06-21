@@ -921,15 +921,19 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
             ? mappedSeries
             : null;
 
-        var chartType = args.TryGetProperty("chartType", out var ctEl) && ctEl.ValueKind == JsonValueKind.String
-            ? ctEl.GetString()!
-            : "bar";
+        // Сохраняем ВСЕ исходные поля args (handler может на них опираться) — патчим только encoding.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(args.GetRawText())!.AsObject();
+        var encodingNode = new System.Text.Json.Nodes.JsonObject
+        {
+            ["x"] = x,
+            ["y"] = new System.Text.Json.Nodes.JsonArray(
+                y.Select(v => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(v)!).ToArray())
+        };
+        if (series is not null)
+            encodingNode["series"] = series;
+        node["encoding"] = encodingNode;
 
-        object corrected = series is null
-            ? new { sourceStepId, chartType, encoding = new { x, y } }
-            : new { sourceStepId, chartType, encoding = new { x, y, series } };
-
-        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(corrected));
+        using var doc = JsonDocument.Parse(node.ToJsonString());
         return doc.RootElement.Clone();
     }
 
