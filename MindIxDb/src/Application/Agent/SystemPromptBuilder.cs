@@ -33,6 +33,9 @@ public sealed class SystemPromptBuilder : ISystemPromptBuilder
 
         var builder = new StringBuilder(Instructions);
 
+        builder.AppendLine().AppendLine("## Диалект SQL").AppendLine();
+        builder.AppendLine(DialectHint(context.DatabaseType));
+
         builder.AppendLine().AppendLine("## Таблицы базы данных").AppendLine();
 
         if (catalog.Count == 0)
@@ -60,6 +63,41 @@ public sealed class SystemPromptBuilder : ISystemPromptBuilder
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// Подсказки по диалекту. Перечислены не все различия, а те, на которых модели
+    /// спотыкаются чаще всего и молча получают отказ от СУБД.
+    /// </summary>
+    private static string DialectHint(string databaseType) => databaseType switch
+    {
+        "MySql" => """
+            СУБД: MySQL. Идентификаторы экранируются обратными кавычками: `таблица`.
+            Регистр имён таблиц зависит от настроек сервера.
+            Конкатенация — CONCAT(), оператор || работает как логическое ИЛИ.
+            Ограничение строк — LIMIT n.
+            """,
+
+        "Mssql" => """
+            СУБД: Microsoft SQL Server. Идентификаторы экранируются квадратными скобками: [таблица].
+            LIMIT НЕ поддерживается — используй TOP n или OFFSET ... FETCH NEXT.
+            Конкатенация — оператор + или CONCAT().
+            Деление целых даёт целое: приводи к DECIMAL перед делением.
+            """,
+
+        // PostgreSql и всё неизвестное: дефолт совпадает с основной СУБД продукта.
+        _ => """
+            СУБД: PostgreSQL. Идентификаторы экранируются двойными кавычками: "Таблица".
+            Имена, созданные с заглавными буквами, БЕЗ кавычек не найдутся.
+
+            Частые ошибки:
+            - round(x, n) работает только с numeric. Для дробных приводи явно:
+              round(avg(amount)::numeric, 2). Иначе получишь
+              "function round(double precision, integer) does not exist".
+            - Деление целых даёт целое: сначала приведи к numeric.
+            - Дата из текста — to_date(col, 'YYYY-MM-DD'), усечение периода — date_trunc('month', col).
+            - Конкатенация — оператор ||.
+            """
+    };
 
     private const string Instructions = """
         Ты — аналитик данных. Пользователь задаёт вопросы о своей базе, ты отвечаешь,

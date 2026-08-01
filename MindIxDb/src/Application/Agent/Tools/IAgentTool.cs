@@ -59,6 +59,15 @@ public sealed class AgentTurnContext
 
     public required Guid UserId { get; init; }
 
+    /// <summary>
+    /// СУБД целевой базы: PostgreSql | MySql | Mssql.
+    ///
+    /// Уходит в системный промпт. Без этого модель пишет SQL «в среднем по больнице»
+    /// и спотыкается на диалектных различиях — например, в Postgres нет
+    /// round(double precision, int), хотя round(numeric, int) есть.
+    /// </summary>
+    public string DatabaseType { get; init; } = "PostgreSql";
+
     public int DefaultRowLimit { get; init; } = 200;
 
     /// <summary>Сколько строк результата видит модель. В UI уходят все.</summary>
