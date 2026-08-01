@@ -32,7 +32,6 @@ public sealed class ChatCompletionsModelClient : IModelClient
     private readonly string _apiKey;
     private readonly string _defaultModel;
     private readonly string _providerName;
-    private readonly string? _defaultReasoningEffort;
 
     public ChatCompletionsModelClient(
         IConfiguration config,
@@ -46,7 +45,6 @@ public sealed class ChatCompletionsModelClient : IModelClient
         var runtime = options.Value;
         _defaultModel = runtime.Model;
         _providerName = (runtime.Provider ?? "openai").Trim().ToLowerInvariant();
-        _defaultReasoningEffort = string.IsNullOrWhiteSpace(runtime.ReasoningEffort) ? null : runtime.ReasoningEffort;
 
         (_endpoint, var keyPath) = _providerName switch
         {
@@ -67,7 +65,6 @@ public sealed class ChatCompletionsModelClient : IModelClient
         using var activity = _tracing.StartLlmCallActivity();
 
         var model = string.IsNullOrWhiteSpace(request.Model) ? _defaultModel : request.Model!;
-        var reasoningEffort = request.ReasoningEffort ?? _defaultReasoningEffort;
 
         activity?.SetTag("langfuse.observation.type", "generation");
         activity?.SetTag("gen_ai.request.model", model);
@@ -76,10 +73,7 @@ public sealed class ChatCompletionsModelClient : IModelClient
         activity?.SetTag("llm.model", model);
         activity?.SetTag("codex.tools.count", request.Tools.Count);
 
-        if (reasoningEffort is not null)
-            activity?.SetTag("gen_ai.request.reasoning_effort", reasoningEffort);
-
-        var payload = JsonSerializer.Serialize(BuildRequestBody(request, model, reasoningEffort, _providerName));
+        var payload = JsonSerializer.Serialize(BuildRequestBody(request, model, _providerName));
         TagPayload(activity, "input", payload);
 
         using var response = await SendWithRetryAsync(payload, ct);
@@ -163,6 +157,11 @@ public sealed class ChatCompletionsModelClient : IModelClient
             };
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
 
+            Console.Error.WriteLine(
+                $"[MODEL REQUEST] attempt={attempt + 1}/{MaxRetries + 1} method=POST endpoint={_endpoint}\n" +
+                $"[MODEL REQUEST BODY]\n{payload}\n" +
+                "[END MODEL REQUEST]");
+
             response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, ct);
 
             if ((int)response.StatusCode != 429 || attempt == MaxRetries)
@@ -178,7 +177,6 @@ public sealed class ChatCompletionsModelClient : IModelClient
     private static object BuildRequestBody(
         ModelRequest request,
         string model,
-        string? reasoningEffort,
         string providerName)
     {
         var body = new Dictionary<string, object?>
@@ -196,11 +194,10 @@ public sealed class ChatCompletionsModelClient : IModelClient
         if (request.Temperature is { } temperature)
             body["temperature"] = temperature;
 
-        // reasoning_effort — параметр OpenAI-специфичный для reasoning-моделей
-        // (gpt-5.x / o-серия) на Chat Completions. У DeepSeek такого поля нет,
-        // и не все провайдеры молча игнорируют незнакомые поля — не отправляем.
-        if (reasoningEffort is not null && providerName == "openai")
-            body["reasoning_effort"] = reasoningEffort;
+        // gpt-5.6-luna enables reasoning by default. Chat Completions rejects
+        // function tools unless reasoning_effort is explicitly set to "none".
+        if (providerName == "openai" && request.Tools.Count > 0)
+            body["reasoning_effort"] = "none";
 
         return body;
     }

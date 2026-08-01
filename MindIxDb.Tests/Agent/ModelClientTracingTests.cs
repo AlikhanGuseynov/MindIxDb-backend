@@ -166,7 +166,7 @@ public class ModelClientTracingTests
     }
 
     [Fact]
-    public async Task Reasoning_effort_is_sent_when_configured_for_openai()
+    public async Task Reasoning_effort_is_never_sent_when_configured_for_openai()
     {
         var handler = new StubHandler(SseToolOnlyResponse, HttpStatusCode.OK);
         var client = CreateClient(SseToolOnlyResponse, provider: "openai", reasoningEffort: "low", handler: handler);
@@ -176,7 +176,7 @@ public class ModelClientTracingTests
         }
 
         using var sent = JsonDocument.Parse(handler.LastRequestBody!);
-        Assert.Equal("low", sent.RootElement.GetProperty("reasoning_effort").GetString());
+        Assert.False(sent.RootElement.TryGetProperty("reasoning_effort", out _));
     }
 
     [Fact]
@@ -191,6 +191,75 @@ public class ModelClientTracingTests
 
         using var sent = JsonDocument.Parse(handler.LastRequestBody!);
         Assert.False(sent.RootElement.TryGetProperty("reasoning_effort", out _));
+    }
+
+    /// <summary>
+    /// Регрессия на боевой инцидент: gpt-5.6-luna отвечает 400 "Function tools
+    /// with reasoning_effort are not supported ... set reasoning_effort to 'none'",
+    /// когда в запросе есть tools и reasoning_effort одновременно (кроме "none").
+    /// У этого агента тулы есть практически в каждом запросе, поэтому ненулевой
+    /// эффорт из конфига должен молча подавляться, а не ронять каждый ход.
+    /// </summary>
+    [Fact]
+    public async Task Reasoning_effort_none_is_sent_when_request_has_tools()
+    {
+        var handler = new StubHandler(SseToolOnlyResponse, HttpStatusCode.OK);
+        var client = CreateClient(SseToolOnlyResponse, provider: "openai", reasoningEffort: "medium", handler: handler);
+
+        var request = new ModelRequest
+        {
+            SystemPrompt = "системный промпт",
+            History = new List<ThreadItem> { new UserMessageItem("покажи выручку") },
+            Tools = new[] { new ToolSpec("execute_sql", "выполняет SQL", """{"type":"object"}""") }
+        };
+
+        await foreach (var _ in client.StreamAsync(request))
+        {
+        }
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("none", sent.RootElement.GetProperty("reasoning_effort").GetString());
+        Assert.True(sent.RootElement.TryGetProperty("tools", out _));
+    }
+
+    /// <summary>
+    /// Без тулов (как у HistoryCompactor, который зовёт модель только на сводку)
+    /// эффорт из конфига обязан доходить до провайдера — иначе конфиг мёртв.
+    /// </summary>
+    [Fact]
+    public async Task Reasoning_effort_is_suppressed_without_tools_too()
+    {
+        var handler = new StubHandler(SseResponse, HttpStatusCode.OK);
+        var client = CreateClient(SseResponse, provider: "openai", reasoningEffort: "medium", handler: handler);
+
+        await foreach (var _ in client.StreamAsync(BuildRequest()))
+        {
+        }
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.False(sent.RootElement.TryGetProperty("reasoning_effort", out _));
+    }
+
+    /// <summary>"none" разрешён провайдером вместе с tools — подавлять не нужно.</summary>
+    [Fact]
+    public async Task Reasoning_effort_none_is_sent_explicitly_with_tools()
+    {
+        var handler = new StubHandler(SseToolOnlyResponse, HttpStatusCode.OK);
+        var client = CreateClient(SseToolOnlyResponse, provider: "openai", reasoningEffort: "none", handler: handler);
+
+        var request = new ModelRequest
+        {
+            SystemPrompt = "системный промпт",
+            History = new List<ThreadItem> { new UserMessageItem("покажи выручку") },
+            Tools = new[] { new ToolSpec("execute_sql", "выполняет SQL", """{"type":"object"}""") }
+        };
+
+        await foreach (var _ in client.StreamAsync(request))
+        {
+        }
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("none", sent.RootElement.GetProperty("reasoning_effort").GetString());
     }
 
     /// <summary>
