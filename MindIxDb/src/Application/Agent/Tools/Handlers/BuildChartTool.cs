@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using mindixdb.Infrastructure.DbContexts;
 
 namespace MindIxDb.Application.Agent.Tools.Handlers;
 
@@ -8,15 +10,29 @@ namespace MindIxDb.Application.Agent.Tools.Handlers;
 /// Логика перенесена из BuildChartHandler без изменений формата — фронт уже умеет
 /// его рисовать. Отличие одно: источник данных берётся не из ctx.Results (которого
 /// в history-driven модели нет), а по CallId вызова execute_sql.
+///
+/// Источников данных два, сознательно. TurnArtifactStore — быстрый путь для «график
+/// по только что выполненному запросу», живёт один ход и не бьёт по базе. Но модель
+/// видит вызовы execute_sql из ВСЕЙ истории чата, включая прошлые сообщения, и вправе
+/// сослаться на любой из них — а TurnArtifactStore к тому моменту уже уничтожен вместе
+/// со своим DI-скоупом. Поэтому вторым шагом идёт TableResult: туда полный результат
+/// каждого execute_sql кладёт SignalRAgentEventSink, и эта запись переживает ход.
 /// </summary>
 public sealed class BuildChartTool : IAgentTool
 {
     private static readonly HashSet<string> AllowedChartTypes =
         new(StringComparer.OrdinalIgnoreCase) { "line", "bar", "pie", "area" };
 
-    private readonly TurnArtifactStore _artifacts;
+    private const int StepIdMaxLength = 64;
 
-    public BuildChartTool(TurnArtifactStore artifacts) => _artifacts = artifacts;
+    private readonly TurnArtifactStore _artifacts;
+    private readonly AppDbContext _db;
+
+    public BuildChartTool(TurnArtifactStore artifacts, AppDbContext db)
+    {
+        _artifacts = artifacts;
+        _db = db;
+    }
 
     public ToolSpec Spec { get; } = new(
         "build_chart",
@@ -54,44 +70,50 @@ public sealed class BuildChartTool : IAgentTool
         }
         """);
 
-    public Task<ToolOutcome> InvokeAsync(ToolInvocation invocation, CancellationToken ct = default)
+    public async Task<ToolOutcome> InvokeAsync(ToolInvocation invocation, CancellationToken ct = default)
     {
         var args = ToolArguments.Parse(invocation.ArgumentsJson);
         var sourceCallId = ToolArguments.RequireString(args, "sourceCallId");
+        var context = invocation.Context;
 
-        if (!_artifacts.TryGetTable(sourceCallId, out var tableJson))
+        var tableJson = _artifacts.TryGetTable(sourceCallId, out var inTurn)
+            ? inTurn
+            : await LoadFromPreviousTurnAsync(sourceCallId, context.ChatId, ct);
+
+        if (tableJson is null)
         {
             var known = _artifacts.KnownCallIds;
             var hint = known.Count == 0
                 ? "в этом ходе ещё не было ни одного execute_sql"
-                : $"доступны: {string.Join(", ", known)}";
+                : $"в этом ходе доступны: {string.Join(", ", known)}";
 
-            return Task.FromResult(ToolOutcome.Fail($"результат вызова '{sourceCallId}' не найден — {hint}"));
+            return ToolOutcome.Fail(
+                $"результат вызова '{sourceCallId}' не найден ни в этом ходе, ни в прошлых сообщениях чата — {hint}");
         }
 
         using var document = JsonDocument.Parse(tableJson);
         var root = document.RootElement;
 
         if (!root.TryGetProperty("columns", out var columnsElement))
-            return Task.FromResult(ToolOutcome.Fail("в результате запроса нет 'columns'"));
+            return ToolOutcome.Fail("в результате запроса нет 'columns'");
 
         if (!root.TryGetProperty("rows", out var rowsElement))
-            return Task.FromResult(ToolOutcome.Fail("в результате запроса нет 'rows'"));
+            return ToolOutcome.Fail("в результате запроса нет 'rows'");
 
         var columns = ReadColumnNames(columnsElement);
         if (columns.Count == 0)
-            return Task.FromResult(ToolOutcome.Fail("в результате запроса нет пригодных имён колонок"));
+            return ToolOutcome.Fail("в результате запроса нет пригодных имён колонок");
 
         var chartType = ToolArguments.OptionalString(args, "chartType") ?? "line";
         if (!AllowedChartTypes.Contains(chartType))
-            return Task.FromResult(ToolOutcome.Fail($"неподдерживаемый chartType '{chartType}'"));
+            return ToolOutcome.Fail($"неподдерживаемый chartType '{chartType}'");
 
         if (!args.TryGetProperty("encoding", out var encoding) || encoding.ValueKind != JsonValueKind.Object)
-            return Task.FromResult(ToolOutcome.Fail("обязательный аргумент 'encoding' отсутствует"));
+            return ToolOutcome.Fail("обязательный аргумент 'encoding' отсутствует");
 
         var x = ToolArguments.OptionalString(encoding, "x");
         if (string.IsNullOrWhiteSpace(x))
-            return Task.FromResult(ToolOutcome.Fail("обязательный аргумент 'encoding.x' отсутствует"));
+            return ToolOutcome.Fail("обязательный аргумент 'encoding.x' отсутствует");
 
         var y = encoding.TryGetProperty("y", out var yElement) && yElement.ValueKind == JsonValueKind.Array
             ? yElement.EnumerateArray()
@@ -102,23 +124,23 @@ public sealed class BuildChartTool : IAgentTool
             : Array.Empty<string>();
 
         if (y.Length == 0)
-            return Task.FromResult(ToolOutcome.Fail("обязательный аргумент 'encoding.y' пуст"));
+            return ToolOutcome.Fail("обязательный аргумент 'encoding.y' пуст");
 
         var series = ToolArguments.OptionalString(encoding, "series");
 
         var columnSet = new HashSet<string>(columns, StringComparer.OrdinalIgnoreCase);
 
         if (!columnSet.Contains(x))
-            return Task.FromResult(ToolOutcome.Fail($"колонка '{x}' отсутствует в результате запроса"));
+            return ToolOutcome.Fail($"колонка '{x}' отсутствует в результате запроса");
 
         foreach (var column in y)
         {
             if (!columnSet.Contains(column))
-                return Task.FromResult(ToolOutcome.Fail($"колонка '{column}' отсутствует в результате запроса"));
+                return ToolOutcome.Fail($"колонка '{column}' отсутствует в результате запроса");
         }
 
         if (!string.IsNullOrWhiteSpace(series) && !columnSet.Contains(series))
-            return Task.FromResult(ToolOutcome.Fail($"колонка '{series}' отсутствует в результате запроса"));
+            return ToolOutcome.Fail($"колонка '{series}' отсутствует в результате запроса");
 
         var rows = JsonSerializer.Deserialize<List<object?[]>>(rowsElement.GetRawText()) ?? new List<object?[]>();
 
@@ -132,12 +154,31 @@ public sealed class BuildChartTool : IAgentTool
 
         var summary = $"График построен: {chartType}, X={x}, Y=[{string.Join(", ", y)}], строк {rows.Count}.";
 
-        return Task.FromResult(new ToolOutcome(
+        return new ToolOutcome(
             ModelVisibleContent: summary,
             Success: true,
             Artifact: spec,
             ArtifactKind: "Chart",
-            Title: summary));
+            Title: summary);
+    }
+
+    /// <summary>
+    /// Резервный источник данных: полный результат execute_sql, сохранённый
+    /// SignalRAgentEventSink в TableResult при эмите ItemCompletedEvent. Ключ —
+    /// (ChatId, StepId), где StepId — тот же CallId, обрезанный до 64 символов
+    /// той же функцией, что и при сохранении, иначе поиск не совпадёт.
+    /// </summary>
+    private async Task<string?> LoadFromPreviousTurnAsync(string sourceCallId, long chatId, CancellationToken ct)
+    {
+        var stepId = Shorten(sourceCallId, StepIdMaxLength);
+
+        var result = await _db.TableResults
+            .AsNoTracking()
+            .Where(row => row.ChatId == chatId && row.StepId == stepId)
+            .OrderByDescending(row => row.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        return result is null ? null : $$"""{"columns":{{result.ColumnsJson}},"rows":{{result.RowsJson}}}""";
     }
 
     /// <summary>Колонки приходят и как массив строк, и как объекты {name,type} — поддерживаем оба.</summary>
@@ -160,4 +201,7 @@ public sealed class BuildChartTool : IAgentTool
 
         return names;
     }
+
+    private static string Shorten(string value, int maxLength) =>
+        value.Length <= maxLength ? value : value[..maxLength];
 }

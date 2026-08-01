@@ -112,10 +112,10 @@ public class ChatMessageProcessor : IChatMessageProcessor
 
         try
         {
-            var (projectId, databaseId) = await GetChatContextAsync(userMessage.ChatId);
+            var (projectId, databaseId, databaseType) = await GetChatContextAsync(userMessage.ChatId);
             await AddChatContextTagsAsync(projectId, databaseId);
 
-            await RunHistoryTurnAsync(userMessage, botMessage, projectId, databaseId);
+            await RunHistoryTurnAsync(userMessage, botMessage, projectId, databaseId, databaseType);
         }
         catch (Exception ex)
         {
@@ -135,7 +135,12 @@ public class ChatMessageProcessor : IChatMessageProcessor
     /// TurnFailed — сущность отслеживается тем же DbContext, поэтому botMessage
     /// здесь уже актуален.
     /// </summary>
-    private async Task RunHistoryTurnAsync(Message userMessage, Message botMessage, long projectId, long databaseId)
+    private async Task RunHistoryTurnAsync(
+        Message userMessage,
+        Message botMessage,
+        long projectId,
+        long databaseId,
+        string databaseType)
     {
         var history = await _threadStore.LoadAsync(botMessage.ChatId);
 
@@ -146,6 +151,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
             ProjectId = projectId,
             DatabaseId = databaseId,
             UserId = userMessage.SenderId,
+            DatabaseType = databaseType,
             DefaultRowLimit = _config.GetValue("Chat:DefaultRowLimit", 200),
             ModelVisibleRowLimit = _agentRuntimeOptions.ModelVisibleRowLimit,
             MaxIterations = _agentRuntimeOptions.ResolveCurrentMode().MaxIterations
@@ -263,7 +269,7 @@ public class ChatMessageProcessor : IChatMessageProcessor
         await _hub.Clients.Group("chat_" + chatId).SendAsync("updateStatus", dto);
     }
 
-    private async Task<(long ProjectId, long DatabaseId)> GetChatContextAsync(long chatId)
+    private async Task<(long ProjectId, long DatabaseId, string DatabaseType)> GetChatContextAsync(long chatId)
     {
         var chat = await _db.Chats
                        .AsNoTracking()
@@ -273,7 +279,15 @@ public class ChatMessageProcessor : IChatMessageProcessor
         if (chat.DatabaseId is null)
             throw new Exception("У чата не указана база данных");
 
-        return (chat.ProjectId, chat.DatabaseId.Value);
+        // Тип СУБД нужен системному промпту: без него модель пишет SQL без учёта
+        // диалекта и получает отказ уже от базы.
+        var databaseType = await _db.Databases
+            .AsNoTracking()
+            .Where(database => database.Id == chat.DatabaseId.Value)
+            .Select(database => database.Type)
+            .FirstOrDefaultAsync();
+
+        return (chat.ProjectId, chat.DatabaseId.Value, databaseType.ToString());
     }
 
     private static JsonElement ParseJsonElement(string json)

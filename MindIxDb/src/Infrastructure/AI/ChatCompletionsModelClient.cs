@@ -32,6 +32,7 @@ public sealed class ChatCompletionsModelClient : IModelClient
     private readonly string _apiKey;
     private readonly string _defaultModel;
     private readonly string _providerName;
+    private readonly string? _defaultReasoningEffort;
 
     public ChatCompletionsModelClient(
         IConfiguration config,
@@ -45,6 +46,7 @@ public sealed class ChatCompletionsModelClient : IModelClient
         var runtime = options.Value;
         _defaultModel = runtime.Model;
         _providerName = (runtime.Provider ?? "openai").Trim().ToLowerInvariant();
+        _defaultReasoningEffort = string.IsNullOrWhiteSpace(runtime.ReasoningEffort) ? null : runtime.ReasoningEffort;
 
         (_endpoint, var keyPath) = _providerName switch
         {
@@ -65,6 +67,8 @@ public sealed class ChatCompletionsModelClient : IModelClient
         using var activity = _tracing.StartLlmCallActivity();
 
         var model = string.IsNullOrWhiteSpace(request.Model) ? _defaultModel : request.Model!;
+        var reasoningEffort = request.ReasoningEffort ?? _defaultReasoningEffort;
+
         activity?.SetTag("langfuse.observation.type", "generation");
         activity?.SetTag("gen_ai.request.model", model);
         activity?.SetTag("gen_ai.system", _providerName);
@@ -72,7 +76,10 @@ public sealed class ChatCompletionsModelClient : IModelClient
         activity?.SetTag("llm.model", model);
         activity?.SetTag("codex.tools.count", request.Tools.Count);
 
-        var payload = JsonSerializer.Serialize(BuildRequestBody(request, model));
+        if (reasoningEffort is not null)
+            activity?.SetTag("gen_ai.request.reasoning_effort", reasoningEffort);
+
+        var payload = JsonSerializer.Serialize(BuildRequestBody(request, model, reasoningEffort));
         TagPayload(activity, "input", payload);
 
         using var response = await SendWithRetryAsync(payload, ct);
@@ -117,10 +124,19 @@ public sealed class ChatCompletionsModelClient : IModelClient
         }
 
         // Аргументы тула приезжают фрагментами и осмысленны только целиком.
-        foreach (var call in assembler.Build())
+        var toolCalls = assembler.Build();
+        foreach (var call in toolCalls)
             yield return call;
 
-        TagPayload(activity, "output", assistantText.ToString());
+        // Ответ "только вызов тула, без слов" — обычный случай, а не сбой: с точки
+        // зрения Chat Completions это валидный ответ модели. Но пустой output в
+        // Langfuse UI рендерится как "undefined" и теряет единственный сигнал,
+        // видный на этой генерации, — какой тул вызван и с какими аргументами.
+        var output = assistantText.Length > 0
+            ? assistantText.ToString()
+            : DescribeToolCallsForTrace(toolCalls);
+
+        TagPayload(activity, "output", output);
 
         if (usage is not null)
         {
@@ -258,6 +274,17 @@ public sealed class ChatCompletionsModelClient : IModelClient
 
     private static string Shorten(string text, int maxLength) =>
         text.Length <= maxLength ? text : text[..maxLength] + "…";
+
+    /// <summary>
+    /// Читаемое представление вызовов тула для трейса — единственное, что стоит
+    /// показать в Langfuse, когда модель не сказала ни слова.
+    /// </summary>
+    private static string DescribeToolCallsForTrace(IReadOnlyList<ToolCallEvent> calls) =>
+        calls.Count == 0
+            ? "(модель не вернула ни текста, ни вызова инструмента)"
+            : string.Join(
+                "\n",
+                calls.Select(call => $"→ {call.Name}({call.ArgumentsJson})"));
 
     private readonly record struct ChunkResult(string? TextDelta, TokenUsage? Usage);
 }

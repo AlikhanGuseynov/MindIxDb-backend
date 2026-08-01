@@ -17,6 +17,14 @@ public sealed class AgentRuntimeOptions
     /// </summary>
     public string Model { get; set; } = "gpt-4.1";
 
+    /// <summary>
+    /// Уровень рассуждений для reasoning-моделей: none | low | medium | high | xhigh | max.
+    /// Пусто/null — параметр не передаётся, действует дефолт провайдера.
+    /// Работает только с моделями, которые reasoning_effort поддерживают
+    /// (для DeepSeek не применяется, даже если задано).
+    /// </summary>
+    public string? ReasoningEffort { get; set; }
+
     /// <summary>Профиль лимитов из <see cref="Modes"/>.</summary>
     public string Mode { get; set; } = "standard";
 

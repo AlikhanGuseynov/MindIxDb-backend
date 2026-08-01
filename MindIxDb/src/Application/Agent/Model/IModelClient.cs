@@ -33,6 +33,14 @@ public sealed class ModelRequest
     public string? Model { get; init; }
 
     public double? Temperature { get; init; }
+
+    /// <summary>
+    /// Уровень рассуждений reasoning-моделей: none | low | medium | high | xhigh | max.
+    /// Null — не передавать параметр вовсе (провайдер применит свой дефолт).
+    /// Прямой рычаг цена/качество: выше — дороже и медленнее, ниже — дешевле и быстрее,
+    /// но может не хватить глубины на сложном многошаговом анализе.
+    /// </summary>
+    public string? ReasoningEffort { get; init; }
 }
 
 public abstract record ModelStreamEvent;

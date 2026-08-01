@@ -42,6 +42,49 @@ public class ModelClientTracingTests
 
         """;
 
+    /// <summary>
+    /// GPT-5 регулярно отвечает чистым вызовом тула без единого слова
+    /// комментария — валидный ответ Chat Completions, не сбой.
+    /// </summary>
+    private const string SseToolOnlyResponse =
+        """
+        data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-2","function":{"name":"describe_tables","arguments":"{\"names\":[\"orders\"]}"}}]}}]}
+
+        data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":5977,"completion_tokens":59}}
+
+        data: [DONE]
+
+        """;
+
+    /// <summary>
+    /// Регрессия на баг из прода: пустой output в Langfuse UI рендерится как
+    /// литеральное "undefined", и единственный сигнал по этой генерации —
+    /// какой тул был вызван — терялся полностью.
+    /// </summary>
+    [Fact]
+    public async Task Tool_call_only_response_reports_tool_call_as_output()
+    {
+        var captured = new List<Activity>();
+        using var listener = ListenToAgentSource(captured);
+
+        var client = CreateClient(SseToolOnlyResponse);
+        var events = new List<ModelStreamEvent>();
+
+        await foreach (var modelEvent in client.StreamAsync(BuildRequest()))
+            events.Add(modelEvent);
+
+        Assert.Empty(events.OfType<TextDeltaEvent>());
+        Assert.Single(events.OfType<ToolCallEvent>());
+
+        var activity = Assert.Single(captured);
+        var output = activity.TagObjects.ToDictionary(tag => tag.Key, tag => tag.Value)
+            ["langfuse.observation.output"] as string;
+
+        Assert.False(string.IsNullOrWhiteSpace(output), "output не должен быть пустым — Langfuse покажет 'undefined'");
+        Assert.Contains("describe_tables", output);
+        Assert.Contains("orders", output);
+    }
+
     [Fact]
     public async Task Stream_is_parsed_and_span_is_populated()
     {
