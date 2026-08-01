@@ -1,44 +1,49 @@
+/// <summary>
+/// Настройки агента, секция "AgentRuntime".
+///
+/// Флаги plan-driven движка (UseAgent, EnableAutonomousAnalyst, MinConfidenceToFinish,
+/// MaxRecoverableFailures, EnableStrictValidationGates, EnableAnalyticalMessageMetadata)
+/// удалены вместе с ним: движок теперь один, порогов уверенности у него нет —
+/// он останавливается, когда модель перестала запрашивать инструменты.
+/// </summary>
 public sealed class AgentRuntimeOptions
 {
-    public bool UseAgent { get; set; }
-    public bool EnableAutonomousAnalyst { get; set; } = true;
-    public bool EnableAnalyticalMemory { get; set; }
-    public bool EnableAnalyticalMessageMetadata { get; set; } = true;
-    public bool EnableStrictValidationGates { get; set; } = true;
+    /// <summary>Провайдер Chat Completions: "openai" или "deepseek".</summary>
+    public string Provider { get; set; } = "openai";
+
+    /// <summary>
+    /// Идентификатор модели. Задаётся в appsettings; дефолт здесь — заведомо
+    /// существующая модель, чтобы неверное значение в конфиге не роняло сервис молча.
+    /// </summary>
+    public string Model { get; set; } = "gpt-4.1";
+
+    /// <summary>Профиль лимитов из <see cref="Modes"/>.</summary>
     public string Mode { get; set; } = "standard";
-    public int MaxIterations { get; set; } = 8;
-    public int MaxRecoverableFailures { get; set; } = 2;
-    public double MinConfidenceToFinish { get; set; } = 0.8;
+
     public Dictionary<string, AgentRuntimeModeOptions> Modes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public AgentRuntimeModeOptions ResolveCurrentMode()
-    {
-        if (!string.IsNullOrWhiteSpace(Mode) &&
-            Modes.TryGetValue(Mode, out var configuredMode))
-        {
-            return configuredMode;
-        }
+    /// <summary>Потолок итераций, если профиль не найден.</summary>
+    public int MaxIterations { get; set; } = 12;
 
-        return new AgentRuntimeModeOptions
-        {
-            MaxIterations = MaxIterations,
-            MaxSqlQueries = MaxIterations,
-            MaxRecoverableFailures = MaxRecoverableFailures,
-            MinConfidenceToFinish = MinConfidenceToFinish,
-            RequireDataProfileForMetricClaims = false,
-            RequireValidationForHighConfidence = false,
-            AllowUserClarification = true
-        };
-    }
+    /// <summary>Порог, после которого история сворачивается компакцией.</summary>
+    public int CompactionTokenLimit { get; set; } = 60_000;
+
+    /// <summary>Сколько токенов хвоста истории сохраняется дословно при компакции.</summary>
+    public int KeepRecentTokens { get; set; } = 20_000;
+
+    /// <summary>Сколько строк результата запроса видит модель. В UI уходят все.</summary>
+    public int ModelVisibleRowLimit { get; set; } = 20;
+
+    /// <summary>Долговременная память проекта (тулы recall / remember).</summary>
+    public bool EnableAnalyticalMemory { get; set; }
+
+    public AgentRuntimeModeOptions ResolveCurrentMode() =>
+        !string.IsNullOrWhiteSpace(Mode) && Modes.TryGetValue(Mode, out var configured)
+            ? configured
+            : new AgentRuntimeModeOptions { MaxIterations = MaxIterations };
 }
 
 public sealed class AgentRuntimeModeOptions
 {
-    public int MaxIterations { get; set; }
-    public int MaxSqlQueries { get; set; }
-    public int MaxRecoverableFailures { get; set; }
-    public double MinConfidenceToFinish { get; set; }
-    public bool RequireDataProfileForMetricClaims { get; set; }
-    public bool RequireValidationForHighConfidence { get; set; }
-    public bool AllowUserClarification { get; set; } = true;
+    public int MaxIterations { get; set; } = 12;
 }

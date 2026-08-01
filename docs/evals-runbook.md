@@ -388,9 +388,13 @@ Langfuse__Host=https://cloud.langfuse.com
 ```bash
 dotnet run --project MindIxDb.Evals live-logic-suite
 dotnet run --project MindIxDb.Evals live-conversation-suite
+# Партиями / один кейс:
+dotnet run --project MindIxDb.Evals live-logic-suite easy
+dotnet run --project MindIxDb.Evals live-logic-suite hard-03
+dotnet run --project MindIxDb.Evals live-conversation-suite chain-04-smalltalk-switch
 ```
 
-Runner сохраняет JSON-отчёт рядом со сборкой. Оценка разделена на понимание намерения,
+Runner обновляет checkpoint JSON рядом со сборкой после каждого завершённого кейса. Оценка разделена на понимание намерения,
 выбор действия, прямоту, эпистемическую честность и соблюдение ограничений пользователя.
 Поле `rootCause` отделяет потерю контекста и неверный выбор действия от SQL/runtime-ошибок.
 

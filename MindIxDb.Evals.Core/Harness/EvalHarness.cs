@@ -1,29 +1,33 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.AspNetCore.Hosting;
 using mindixdb.Infrastructure.DbContexts;
 using MindIxDb.Api.Extensions;
-using MindIxDb.Application.Orchestration;
-using MindIxDb.Infrastructure.Observability;
+using MindIxDb.Application.Agent;
+using MindIxDb.Application.Agent.Context;
+using MindIxDb.Application.Agent.Protocol;
+using MindIxDb.Application.Agent.Tools;
+using MindIxDb.Application.Interfaces;
 using MindIxDb.Evals.Core.Model;
+using MindIxDb.Infrastructure.Observability;
 
 namespace MindIxDb.Evals.Core.Harness;
 
 /// <summary>
-/// Headless-запуск аналитического агента вне SignalR.
-/// Переиспользует боевой DI-граф (AddApplicationServices) и подменяет только доступ к данным:
-///  - ISqlExecutor   -> EvalSqlExecutor (SQLite сценария);
-///  - IPromptBuilder -> EvalPromptBuilder (схема сценария + intro варианта).
-/// AppDbContext = InMemory, IHubContext = реальный (через AddSignalR, шлёт «в никуда»).
+/// Headless-запуск агента на воспроизводимых данных, вне SignalR и вне живой БД.
+///
+/// Переиспользует боевой DI-граф (AddApplicationServices), подменяя ровно три вещи:
+///  - ISqlExecutor    -> EvalSqlExecutor    (SQLite сценария);
+///  - ISchemaCatalog  -> EvalSchemaCatalog  (схема сценария);
+///  - IAgentEventSink -> NullAgentEventSink (некому слушать).
+/// Всё остальное — настоящее: тот же цикл, те же тулы, та же модель.
 /// </summary>
 public sealed class EvalHarness : IDisposable
 {
     private readonly ServiceProvider _root;
-    private readonly AgentRuntimeOptions _runtimeOptions;
-    private readonly AgentRuntimeOptions _runtimeDefaults;
 
     public EvalHarness(IConfiguration configuration)
     {
@@ -41,47 +45,55 @@ public sealed class EvalHarness : IDisposable
         services.AddDbContext<AppDbContext>(options =>
             options.UseInMemoryDatabase("mindixdb-evals"));
 
-        // Боевой граф агента (planner / sqlgen / interpreter / observer / handlers — настоящие LLM).
         services.AddApplicationServices();
 
         // --- Подмена доступа к данным ---
-        services.AddScoped<PromptBuilder>();                       // конкретный, чтобы декоратор мог его обернуть
-        services.RemoveAll<IPromptBuilder>();
-        services.AddScoped<IPromptBuilder, EvalPromptBuilder>();
-
         services.RemoveAll<ISqlExecutor>();
         services.AddScoped<ISqlExecutor, EvalSqlExecutor>();
+
+        services.RemoveAll<ISchemaCatalog>();
+        services.AddScoped<ISchemaCatalog, EvalSchemaCatalog>();
+
+        services.RemoveAll<IAgentEventSink>();
+        services.AddScoped<IAgentEventSink, NullAgentEventSink>();
 
         services.AddScoped<EvalRunContext>();
 
         _root = services.BuildServiceProvider();
 
-        // Без generic-хоста TracerProvider не стартует сам — форсируем, чтобы слушатель ActivitySource подключился.
+        // Без generic-хоста TracerProvider не стартует сам.
         if (langfuseExport)
             _ = _root.GetService(typeof(OpenTelemetry.Trace.TracerProvider));
 
-        // Singleton-инстанс опций, который читает оркестратор. Мутируем его перед каждым прогоном.
-        _runtimeOptions = _root.GetRequiredService<
-            Microsoft.Extensions.Options.IOptions<AgentRuntimeOptions>>().Value;
-        _runtimeOptions.UseAgent = true;
-        _runtimeOptions.EnableAutonomousAnalyst = true;
-        _runtimeOptions.EnableAnalyticalMemory = false;   // память отключаем — изолируем прогоны
-
-        _runtimeDefaults = new AgentRuntimeOptions
-        {
-            MaxIterations = _runtimeOptions.MaxIterations,
-            MinConfidenceToFinish = _runtimeOptions.MinConfidenceToFinish,
-            Mode = _runtimeOptions.Mode
-        };
+        var runtime = _root
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<AgentRuntimeOptions>>().Value;
+        runtime.Mode = "history";
+        runtime.EnableAnalyticalMemory = false;   // память отключаем — изолируем прогоны
     }
 
+    /// <summary>Один вопрос на чистой истории.</summary>
     public async Task<AgentRunRecord> RunAsync(
         GoldenScenario scenario,
         PromptVariant variant,
         CancellationToken ct = default)
     {
-        ApplyRuntimeOverrides(scenario.Runtime);
+        var records = await RunConversationAsync(scenario, new[] { scenario.Question }, variant, ct);
+        return records[0];
+    }
 
+    /// <summary>
+    /// Несколько вопросов подряд на ОДНОЙ истории.
+    ///
+    /// Это новая возможность: прежний движок не имел межходового состояния, поэтому
+    /// многоходовые цепочки приходилось гонять против живой базы. Теперь они
+    /// проверяются офлайн, на засеянном SQLite.
+    /// </summary>
+    public async Task<IReadOnlyList<AgentRunRecord>> RunConversationAsync(
+        GoldenScenario scenario,
+        IReadOnlyList<string> questions,
+        PromptVariant variant,
+        CancellationToken ct = default)
+    {
         using var connection = ScenarioSqliteSeeder.Seed(scenario);
         await using var scope = _root.CreateAsyncScope();
 
@@ -90,72 +102,59 @@ public sealed class EvalHarness : IDisposable
         run.Variant = variant;
         run.Connection = connection;
 
-        var context = new AgentExecutionContext
-        {
-            ChatId = 1,
-            MessageId = Guid.NewGuid(),
-            ProjectId = 1,
-            DatabaseId = 1,
-            UserId = Guid.NewGuid(),
-            UserInput = scenario.Question,
-            DefaultRowLimit = 200
-        };
+        var runner = scope.ServiceProvider.GetRequiredService<TurnRunner>();
+        var history = new ConversationHistory();
+        var records = new List<AgentRunRecord>(questions.Count);
 
-        var orchestrator = scope.ServiceProvider.GetRequiredService<IAgentOrchestrator>();
-
-        var stopwatch = Stopwatch.StartNew();
-        try
+        foreach (var question in questions)
         {
-            var outcome = await orchestrator.RunAsync(context, ct);
+            var context = new AgentTurnContext
+            {
+                ChatId = 1,
+                MessageId = Guid.NewGuid(),
+                ProjectId = 1,
+                DatabaseId = 1,
+                UserId = Guid.Empty,
+                DefaultRowLimit = 200,
+                MaxIterations = scenario.Runtime?.MaxIterations ?? 12
+            };
+
+            var stopwatch = Stopwatch.StartNew();
+            TurnResult result;
+            string? error = null;
+
+            try
+            {
+                result = await runner.RunAsync(question, history, context, ct);
+            }
+            catch (Exception ex)
+            {
+                result = TurnResult.Failed(ex.Message, 0, "Exception");
+                error = ex.ToString();
+            }
+
             stopwatch.Stop();
 
-            return new AgentRunRecord
+            records.Add(new AgentRunRecord
             {
                 ScenarioId = scenario.Id,
                 VariantId = variant.Id,
-                Outcome = outcome,
-                Context = context,
+                Result = result,
+                History = history.Snapshot(),
+                Error = error,
                 Duration = stopwatch.Elapsed
-            };
+            });
         }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-            return new AgentRunRecord
-            {
-                ScenarioId = scenario.Id,
-                VariantId = variant.Id,
-                Outcome = new AgentRunOutcome(false, context.FinalAnswer, ex.Message),
-                Context = context,
-                Error = ex.ToString(),
-                Duration = stopwatch.Elapsed
-            };
-        }
+
+        return records;
     }
 
-    /// <summary>
-    /// Вызов LLM через боевую абстракцию проекта — используется циклом улучшения (improver).
-    /// Переиспользует тот же сконфигурированный граф/ключи, что и агент.
-    /// </summary>
+    /// <summary>Прямой вызов модели — для ручных проверок и LLM-судьи.</summary>
     public async Task<string> GenerateWithModelAsync(AiModel model, string prompt, CancellationToken ct = default)
     {
         await using var scope = _root.CreateAsyncScope();
         var provider = scope.ServiceProvider.GetRequiredService<IAiProviderFactory>().GetProvider(model);
         return await provider.GenerateAnswerAsync(prompt, ct);
-    }
-
-    /// <summary>Оригинальный intro агента (PromptBuilder.BuildIntro) — стартовая точка цикла улучшения.</summary>
-    public string GetBaselineIntro()
-    {
-        using var scope = _root.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<PromptBuilder>().BuildIntro();
-    }
-
-    private void ApplyRuntimeOverrides(AgentRuntimeOverrides? overrides)
-    {
-        _runtimeOptions.MaxIterations = overrides?.MaxIterations ?? _runtimeDefaults.MaxIterations;
-        _runtimeOptions.MinConfidenceToFinish = overrides?.MinConfidenceToFinish ?? _runtimeDefaults.MinConfidenceToFinish;
-        _runtimeOptions.Mode = overrides?.Mode ?? _runtimeDefaults.Mode;
     }
 
     public void Dispose() => _root.Dispose();

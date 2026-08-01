@@ -1,7 +1,14 @@
-﻿using MindIxDb.Application.Interfaces;
+﻿using MindIxDb.Application.Agent;
+using MindIxDb.Application.Agent.Context;
+using MindIxDb.Application.Agent.Model;
+using MindIxDb.Application.Agent.Protocol;
+using MindIxDb.Application.Agent.Tools;
+using MindIxDb.Application.Agent.Tools.Handlers;
+using MindIxDb.Application.Interfaces;
 using MindIxDb.Application.Mappings;
 using MindIxDb.Application.Orchestration;
 using MindIxDb.Application.Services;
+using MindIxDb.Infrastructure.AI;
 using MindIxDb.Infrastructure.Repositories;
 using mindixdb.Infrastructure.SqlEngines;
 using MindIxDb.Infrastructure.SqlEngines;
@@ -64,8 +71,6 @@ public static class ServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddScoped<IAiProviderFactory, AiProviderFactory>();
-        services.AddScoped<IPromptBuilder, PromptBuilder>();
-        services.AddScoped<IChatSummaryService, ChatSummaryService>();
         services.AddOptions<AgentRuntimeOptions>()
             .Configure<IConfiguration>((options, configuration) =>
             {
@@ -80,19 +85,28 @@ public static class ServiceCollectionExtensions
         services.AddTransient<PostgresConnectionStringBuilder>();
         services.AddTransient<PostgresQueryEngine>();
 
-        services.AddScoped<IActionHandler, ExecuteSqlHandler>();
-        services.AddScoped<IActionHandler, ExplainHandler>();
-        services.AddScoped<IActionHandler, SummarizeHandler>();
-        services.AddScoped<IActionHandler, AnswerHandler>();
-        services.AddScoped<IActionHandler, BuildChartHandler>();
-        services.AddScoped<IAgentPlanner, AgentPlanner>();
-        services.AddScoped<ISqlGenerationTool, SqlGenerationTool>();
-        services.AddScoped<ISqlExecutionTool, SqlExecutionTool>();
-        services.AddScoped<IResultInterpreter, ResultInterpreter>();
-        services.AddScoped<IAgentObserver, AgentObserver>();
         services.AddScoped<IAnalyticalMemoryService, AnalyticalMemoryService>();
-        services.AddScoped<AgentTraceWriter>();
-        services.AddScoped<IAgentOrchestrator, AgentOrchestrator>();
+
+        // --- Агент: history-driven цикл ---
+        services.AddScoped<IModelClient, ChatCompletionsModelClient>();
+        services.AddScoped<ISchemaCatalog, SchemaCatalog>();
+        services.AddScoped<IThreadStore, ThreadStore>();
+        services.AddScoped<ISystemPromptBuilder, SystemPromptBuilder>();
+        services.AddScoped<IHistoryCompactor, HistoryCompactor>();
+        services.AddScoped<IAgentEventSink, SignalRAgentEventSink>();
+        // Живёт один ход: связывает build_chart с результатом конкретного execute_sql.
+        services.AddScoped<TurnArtifactStore>();
+
+        services.AddScoped<IAgentTool, DescribeTablesTool>();
+        services.AddScoped<IAgentTool, SearchColumnsTool>();
+        services.AddScoped<IAgentTool, SampleRowsTool>();
+        services.AddScoped<IAgentTool, ExecuteSqlTool>();
+        services.AddScoped<IAgentTool, BuildChartTool>();
+        services.AddScoped<IAgentTool, RecallTool>();
+        services.AddScoped<IAgentTool, RememberTool>();
+
+        services.AddScoped<ToolRegistry>();
+        services.AddScoped<TurnRunner>();
 
         services.AddOptions<ResendOptions>()
             .Configure<IConfiguration>((options, configuration) =>

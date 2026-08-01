@@ -1,17 +1,14 @@
-using MindIxDb.Application.Orchestration;
-
+/// <summary>
+/// Долговременная память проекта.
+///
+/// Запись автоматическими эвристиками (ProposeMemoryWrites / CommitValidatedMemory)
+/// удалена вместе с plan-driven движком: она читала Investigation. Теперь память
+/// пополняет сама модель через тул remember, и всегда со статусом Proposed.
+/// </summary>
 public interface IAnalyticalMemoryService
 {
     Task<IReadOnlyList<AnalyticalMemoryContextItem>> GetRelevantMemoryAsync(
         AnalyticalMemoryQuery query,
-        CancellationToken ct);
-
-    Task<IReadOnlyList<AnalyticalMemoryWriteCandidate>> ProposeMemoryWritesAsync(
-        AgentExecutionContext context,
-        CancellationToken ct);
-
-    Task<IReadOnlyList<AnalyticalMemoryContextItem>> CommitValidatedMemoryAsync(
-        AgentExecutionContext context,
         CancellationToken ct);
 }
 
