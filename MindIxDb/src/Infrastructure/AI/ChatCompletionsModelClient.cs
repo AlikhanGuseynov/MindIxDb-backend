@@ -79,7 +79,7 @@ public sealed class ChatCompletionsModelClient : IModelClient
         if (reasoningEffort is not null)
             activity?.SetTag("gen_ai.request.reasoning_effort", reasoningEffort);
 
-        var payload = JsonSerializer.Serialize(BuildRequestBody(request, model, reasoningEffort));
+        var payload = JsonSerializer.Serialize(BuildRequestBody(request, model, reasoningEffort, _providerName));
         TagPayload(activity, "input", payload);
 
         using var response = await SendWithRetryAsync(payload, ct);
@@ -175,7 +175,11 @@ public sealed class ChatCompletionsModelClient : IModelClient
         return response;
     }
 
-    private static object BuildRequestBody(ModelRequest request, string model)
+    private static object BuildRequestBody(
+        ModelRequest request,
+        string model,
+        string? reasoningEffort,
+        string providerName)
     {
         var body = new Dictionary<string, object?>
         {
@@ -191,6 +195,12 @@ public sealed class ChatCompletionsModelClient : IModelClient
 
         if (request.Temperature is { } temperature)
             body["temperature"] = temperature;
+
+        // reasoning_effort — параметр OpenAI-специфичный для reasoning-моделей
+        // (gpt-5.x / o-серия) на Chat Completions. У DeepSeek такого поля нет,
+        // и не все провайдеры молча игнорируют незнакомые поля — не отправляем.
+        if (reasoningEffort is not null && providerName == "openai")
+            body["reasoning_effort"] = reasoningEffort;
 
         return body;
     }

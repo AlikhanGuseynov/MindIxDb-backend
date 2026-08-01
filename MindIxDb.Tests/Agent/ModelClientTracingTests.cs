@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
@@ -164,6 +165,52 @@ public class ModelClientTracingTests
         Assert.Contains("model not found", error.Message);
     }
 
+    [Fact]
+    public async Task Reasoning_effort_is_sent_when_configured_for_openai()
+    {
+        var handler = new StubHandler(SseToolOnlyResponse, HttpStatusCode.OK);
+        var client = CreateClient(SseToolOnlyResponse, provider: "openai", reasoningEffort: "low", handler: handler);
+
+        await foreach (var _ in client.StreamAsync(BuildRequest()))
+        {
+        }
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("low", sent.RootElement.GetProperty("reasoning_effort").GetString());
+    }
+
+    [Fact]
+    public async Task Reasoning_effort_is_omitted_when_not_configured()
+    {
+        var handler = new StubHandler(SseToolOnlyResponse, HttpStatusCode.OK);
+        var client = CreateClient(SseToolOnlyResponse, provider: "openai", reasoningEffort: null, handler: handler);
+
+        await foreach (var _ in client.StreamAsync(BuildRequest()))
+        {
+        }
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.False(sent.RootElement.TryGetProperty("reasoning_effort", out _));
+    }
+
+    /// <summary>
+    /// У DeepSeek такого параметра нет — если его всё же отправить, часть
+    /// провайдеров отвечает 400 на незнакомое поле вместо того, чтобы его игнорировать.
+    /// </summary>
+    [Fact]
+    public async Task Reasoning_effort_is_never_sent_to_deepseek_even_if_configured()
+    {
+        var handler = new StubHandler(SseToolOnlyResponse, HttpStatusCode.OK);
+        var client = CreateClient(SseToolOnlyResponse, provider: "deepseek", reasoningEffort: "high", handler: handler);
+
+        await foreach (var _ in client.StreamAsync(BuildRequest()))
+        {
+        }
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.False(sent.RootElement.TryGetProperty("reasoning_effort", out _));
+    }
+
     private static ModelRequest BuildRequest() => new()
     {
         SystemPrompt = "системный промпт",
@@ -184,10 +231,19 @@ public class ModelClientTracingTests
         return listener;
     }
 
-    private static ChatCompletionsModelClient CreateClient(string body, HttpStatusCode status = HttpStatusCode.OK)
+    private static ChatCompletionsModelClient CreateClient(
+        string body,
+        HttpStatusCode status = HttpStatusCode.OK,
+        string provider = "openai",
+        string? reasoningEffort = null,
+        StubHandler? handler = null)
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["OpenAI:ApiKey"] = "test-key" })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["OpenAI:ApiKey"] = "test-key",
+                ["DeepSeek:ApiKey"] = "test-key"
+            })
             .Build();
 
         var tracing = new LangfuseTracing(
@@ -195,27 +251,27 @@ public class ModelClientTracingTests
             new TestEnvironment(),
             new TestHashIdEncoder());
 
-        var runtime = Options.Create(new AgentRuntimeOptions { Provider = "openai", Model = "test-model" });
+        var runtime = Options.Create(new AgentRuntimeOptions
+        {
+            Provider = provider,
+            Model = "test-model",
+            ReasoningEffort = reasoningEffort
+        });
 
         return new ChatCompletionsModelClient(
             configuration,
-            new StubHttpClientFactory(body, status),
+            new StubHttpClientFactory(handler ?? new StubHandler(body, status)),
             tracing,
             runtime);
     }
 
     private sealed class StubHttpClientFactory : IHttpClientFactory
     {
-        private readonly string _body;
-        private readonly HttpStatusCode _status;
+        private readonly StubHandler _handler;
 
-        public StubHttpClientFactory(string body, HttpStatusCode status)
-        {
-            _body = body;
-            _status = status;
-        }
+        public StubHttpClientFactory(StubHandler handler) => _handler = handler;
 
-        public HttpClient CreateClient(string name) => new(new StubHandler(_body, _status));
+        public HttpClient CreateClient(string name) => new(_handler);
     }
 
     private sealed class StubHandler : HttpMessageHandler
@@ -229,13 +285,22 @@ public class ModelClientTracingTests
             _status = status;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        /// <summary>Тело последнего отправленного запроса — что клиент реально послал провайдеру.</summary>
+        public string? LastRequestBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(_status)
+            CancellationToken cancellationToken)
+        {
+            LastRequestBody = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+
+            return new HttpResponseMessage(_status)
             {
                 Content = new StringContent(_body, Encoding.UTF8, "text/event-stream")
-            });
+            };
+        }
     }
 
     private sealed class TestHashIdEncoder : IHashIdEncoder
