@@ -40,6 +40,10 @@ public class DependencyGraphTests
         scope.ServiceProvider.GetRequiredService<IHistoryCompactor>();
         scope.ServiceProvider.GetRequiredService<IAgentEventSink>();
         scope.ServiceProvider.GetRequiredService<TurnArtifactStore>();
+
+        // Резолвится из фоновой области видимости, где промах регистрации виден
+        // только в логе предупреждением — то есть на практике не виден вовсе.
+        scope.ServiceProvider.GetRequiredService<IChatTitleService>();
     }
 
     /// <summary>

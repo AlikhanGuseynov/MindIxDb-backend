@@ -196,8 +196,15 @@ public sealed class ChatCompletionsModelClient : IModelClient
 
         // gpt-5.6-luna enables reasoning by default. Chat Completions rejects
         // function tools unless reasoning_effort is explicitly set to "none".
-        if (providerName == "openai" && request.Tools.Count > 0)
-            body["reasoning_effort"] = "none";
+        // Явно заданный уровень имеет приоритет: короткие вспомогательные запросы
+        // (например, название чата) идут без тулов, но рассуждения им тоже не нужны.
+        if (providerName == "openai")
+        {
+            if (!string.IsNullOrWhiteSpace(request.ReasoningEffort))
+                body["reasoning_effort"] = request.ReasoningEffort;
+            else if (request.Tools.Count > 0)
+                body["reasoning_effort"] = "none";
+        }
 
         return body;
     }

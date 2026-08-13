@@ -29,6 +29,8 @@ public class ChatMessageProcessor : IChatMessageProcessor
     private readonly AgentRuntimeOptions _agentRuntimeOptions;
     private readonly TurnRunner _turnRunner;
     private readonly IThreadStore _threadStore;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<ChatMessageProcessor> _logger;
 
     public ChatMessageProcessor(
         AppDbContext db,
@@ -37,7 +39,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
         LangfuseTracing tracing,
         IOptions<AgentRuntimeOptions> agentRuntimeOptions,
         TurnRunner turnRunner,
-        IThreadStore threadStore)
+        IThreadStore threadStore,
+        IServiceScopeFactory scopeFactory,
+        ILogger<ChatMessageProcessor> logger)
     {
         _db = db;
         _hub = hub;
@@ -47,11 +51,17 @@ public class ChatMessageProcessor : IChatMessageProcessor
         _agentRuntimeOptions = agentRuntimeOptions.Value;
         _turnRunner = turnRunner;
         _threadStore = threadStore;
+        _scopeFactory = scopeFactory;
+        _logger = logger;
     }
 
     public async Task<Message> HandleUserMessageAsync(long chatId, Guid senderId, string text)
     {
         var userMessage = await SaveUserMessageAsync(chatId, senderId, text);
+
+        // Считаем до запуска фона: в фоновой задаче свой DbContext увидит уже и
+        // сообщение бота, и «первое» стало бы неотличимо от второго.
+        var isFirstMessage = await _db.Messages.CountAsync(message => message.ChatId == chatId) == 1;
 
         try
         {
@@ -62,6 +72,9 @@ public class ChatMessageProcessor : IChatMessageProcessor
                 userMessage.Id);
 
             await SendToClientsAsync(chatId, userMessage);
+
+            if (isFirstMessage)
+                StartTitleGeneration(chatId, text);
 
             var botMessage = await GenerateBotReplyAsync(userMessage);
             await UpdateMessage(botMessage);
@@ -74,6 +87,34 @@ public class ChatMessageProcessor : IChatMessageProcessor
             // Иначе Activity.Current утечёт в следующий вызов хаба.
             LangfuseTracing.ClearActivityContext();
         }
+    }
+
+    /// <summary>
+    /// Название чата генерируется в фоне.
+    ///
+    /// Ждать его нельзя: это лишний вызов модели перед ответом агента ради строки
+    /// в сайдбаре. Своя область видимости обязательна — AppDbContext зарегистрирован
+    /// как scoped и здесь же занят ходом агента, а он не потокобезопасен.
+    /// </summary>
+    private void StartTitleGeneration(long chatId, string question)
+    {
+        _ = Task.Run(async () =>
+        {
+            // Ход агента живёт в своём трейсе; унаследованный контекст подвесил бы
+            // эту генерацию под уже закрытый span.
+            LangfuseTracing.ClearActivityContext();
+
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var titleService = scope.ServiceProvider.GetRequiredService<IChatTitleService>();
+                await titleService.GenerateForFirstMessageAsync(chatId, question);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Фоновая генерация названия чата {ChatId} сорвалась", chatId);
+            }
+        });
     }
 
     private async Task<Message> SaveUserMessageAsync(long chatId, Guid senderId, string text)
