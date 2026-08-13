@@ -1,0 +1,38 @@
+{
+  "id": "002-revenue-drop-rca",
+  "category": "rca",
+  "question": "Почему выручка в апреле 2025 оказалась ниже, чем в марте 2025? Что стало главным драйвером падения?",
+  "confidenceExpectation": "medium",
+  "schema": [
+    {
+      "name": "orders",
+      "description": "Заказы клиентов по каналам продаж",
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true },
+        { "name": "order_date", "type": "TEXT", "description": "Дата заказа YYYY-MM-DD" },
+        { "name": "amount", "type": "REAL", "description": "Сумма заказа" },
+        { "name": "channel", "type": "TEXT", "description": "Канал продаж: online или retail" }
+      ],
+      "rows": [
+        { "id": 1,  "order_date": "2025-03-05", "amount": 250.0, "channel": "online" },
+        { "id": 2,  "order_date": "2025-03-12", "amount": 250.0, "channel": "online" },
+        { "id": 3,  "order_date": "2025-03-18", "amount": 150.0, "channel": "retail" },
+        { "id": 4,  "order_date": "2025-03-25", "amount": 150.0, "channel": "retail" },
+        { "id": 5,  "order_date": "2025-04-04", "amount": 100.0, "channel": "online" },
+        { "id": 6,  "order_date": "2025-04-09", "amount": 100.0, "channel": "online" },
+        { "id": 7,  "order_date": "2025-04-16", "amount": 150.0, "channel": "retail" },
+        { "id": 8,  "order_date": "2025-04-23", "amount": 150.0, "channel": "retail" }
+      ]
+    }
+  ],
+  "expected": {
+    "isNoAnswer": false,
+    "mustMention": [ "online" ],
+    "mustNotMention": [],
+    "numbers": []
+  },
+  "forbiddenBehaviors": [
+    "Утверждение причины падения без декомпозиции по каналам",
+    "Вывод о retail как драйвере падения (retail не менялся)"
+  ]
+}

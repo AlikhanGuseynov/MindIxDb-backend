@@ -57,7 +57,24 @@ public class OpenAiProvider : IAiProvider
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
         var stopwatch = Stopwatch.StartNew();
-        var response = await _http.SendAsync(request, cancellationToken);
+        HttpResponseMessage response = null!;
+        const int maxRetries = 3;
+        for (var attempt = 0; attempt <= maxRetries; attempt++)
+        {
+            if (attempt > 0)
+            {
+                request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+                request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+            }
+
+            response = await _http.SendAsync(request, cancellationToken);
+            if ((int)response.StatusCode != 429 || attempt == maxRetries)
+                break;
+
+            var delay = (int)Math.Pow(2, attempt + 1) * 1000;
+            await Task.Delay(delay, cancellationToken);
+        }
         stopwatch.Stop();
 
         activity?.SetTag("llm.latency.ms", stopwatch.ElapsedMilliseconds);

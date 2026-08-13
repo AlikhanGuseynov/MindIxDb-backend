@@ -2,10 +2,21 @@ using System.Text.RegularExpressions;
 
 namespace MindIxDb.Infrastructure.Observability;
 
+/// <summary>
+/// Точечно вырезает секреты из текста перед отправкой в Langfuse: пароли,
+/// значения connection string, API-ключи, Bearer-токены, ключи OpenAI.
+///
+/// Раньше здесь были ещё два широких правила — «любая строка в кавычках длиннее
+/// 32 символов». Они были рассчитаны на старых провайдеров, где в Langfuse уходил
+/// один плоский текстовый промпт, и там ловили «на всякий случай» непонятные
+/// длинные литералы. Для JSON-полезной нагрузки нового клиента моделей (messages,
+/// tool_calls) это правило вырезало ЛЮБОЕ содержательное поле — системный промпт,
+/// сообщения пользователя, аргументы тулов, — оставляя в трейсе только структуру
+/// и превращая LogPayloads=true в бесполезную настройку. Убраны намеренно:
+/// они не были специфичны к секретам, только к длине.
+/// </summary>
 public static class LangfusePayloadRedactor
 {
-    private const int LongLiteralThreshold = 32;
-
     private static readonly Regex PasswordRegex =
         new(@"(?i)\b(password|pwd)\s*=\s*[^;\s]+", RegexOptions.Compiled);
 
@@ -22,12 +33,6 @@ public static class LangfusePayloadRedactor
     private static readonly Regex OpenAiKeyRegex =
         new(@"(?i)\bsk-[a-z0-9]{16,}\b", RegexOptions.Compiled);
 
-    private static readonly Regex LongSingleQuotedRegex =
-        new($@"'[^'\r\n]{{{LongLiteralThreshold},}}'", RegexOptions.Compiled);
-
-    private static readonly Regex LongDoubleQuotedRegex =
-        new($@"""[^""\r\n]{{{LongLiteralThreshold},}}""", RegexOptions.Compiled);
-
     public static string Redact(string input)
     {
         if (string.IsNullOrWhiteSpace(input))
@@ -40,8 +45,6 @@ public static class LangfusePayloadRedactor
         sanitized = ApiKeyRegex.Replace(sanitized, "$1=[REDACTED]");
         sanitized = BearerRegex.Replace(sanitized, "Bearer [REDACTED]");
         sanitized = OpenAiKeyRegex.Replace(sanitized, "sk-[REDACTED]");
-        sanitized = LongSingleQuotedRegex.Replace(sanitized, "'[REDACTED]'");
-        sanitized = LongDoubleQuotedRegex.Replace(sanitized, "\"[REDACTED]\"");
 
         return sanitized;
     }

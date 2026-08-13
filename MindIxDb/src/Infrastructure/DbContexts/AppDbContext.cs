@@ -33,6 +33,7 @@ public class AppDbContext : DbContext
     public DbSet<MessageStep> MessageSteps { get; set; } = default!;
     public DbSet<MessagePart> MessageParts { get; set; } = default!;
     public DbSet<TableResult> TableResults => Set<TableResult>();
+    public DbSet<AgentThreadItem> AgentThreadItems => Set<AgentThreadItem>();
     public DbSet<Board> Boards => Set<Board>();
     public DbSet<BoardWidget> BoardWidgets => Set<BoardWidget>();
     public DbSet<SavedScript> SavedScripts => Set<SavedScript>();
@@ -156,6 +157,24 @@ public class AppDbContext : DbContext
             b.HasOne(x => x.Chat)
                 .WithOne()
                 .HasForeignKey<ChatSummary>(x => x.ChatId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AgentThreadItem>(b =>
+        {
+            b.ToTable("agent_thread_items");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).HasMaxLength(64).ValueGeneratedNever();
+            b.Property(x => x.Kind).HasMaxLength(32).IsRequired();
+            b.Property(x => x.CallId).HasMaxLength(64);
+            b.Property(x => x.ToolName).HasMaxLength(64);
+            b.Property(x => x.Content).HasColumnType("text").IsRequired();
+            // Индекс не уникальный: компакция сдвигает Order у многих строк сразу,
+            // и уникальный нарушался бы в промежуточном состоянии.
+            b.HasIndex(x => new { x.ChatId, x.Order });
+            b.HasOne(x => x.Chat)
+                .WithMany()
+                .HasForeignKey(x => x.ChatId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

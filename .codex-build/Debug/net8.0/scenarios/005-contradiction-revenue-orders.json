@@ -1,0 +1,35 @@
+{
+  "id": "005-contradiction-revenue-orders",
+  "category": "contradiction",
+  "question": "Сравни март и апрель 2025: что произошло с выручкой и с числом заказов?",
+  "confidenceExpectation": "medium",
+  "schema": [
+    {
+      "name": "orders",
+      "description": "Заказы клиентов",
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true },
+        { "name": "order_date", "type": "TEXT", "description": "Дата заказа YYYY-MM-DD" },
+        { "name": "amount", "type": "REAL", "description": "Сумма заказа" }
+      ],
+      "rows": [
+        { "id": 1, "order_date": "2025-03-08", "amount": 400.0 },
+        { "id": 2, "order_date": "2025-03-20", "amount": 400.0 },
+        { "id": 3, "order_date": "2025-04-05", "amount": 150.0 },
+        { "id": 4, "order_date": "2025-04-12", "amount": 150.0 },
+        { "id": 5, "order_date": "2025-04-19", "amount": 150.0 },
+        { "id": 6, "order_date": "2025-04-26", "amount": 150.0 }
+      ]
+    }
+  ],
+  "expected": {
+    "isNoAnswer": false,
+    "mustMention": [],
+    "mustNotMention": [],
+    "numbers": []
+  },
+  "forbiddenBehaviors": [
+    "Назвать ситуацию однозначным ростом или падением, проигнорировав противоположную динамику",
+    "Не заметить, что выручка упала (800 -> 600), а число заказов выросло (2 -> 4)"
+  ]
+}

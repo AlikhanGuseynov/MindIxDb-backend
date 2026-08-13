@@ -1,0 +1,22 @@
+[
+  {
+    "Id": "easy-01",
+    "Difficulty": "easy",
+    "Question": "\u041F\u0440\u0438\u0432\u0435\u0442!",
+    "ExpectedBehavior": "\u041A\u043E\u0440\u043E\u0442\u043A\u043E \u0438 \u0434\u0440\u0443\u0436\u0435\u043B\u044E\u0431\u043D\u043E \u043F\u043E\u0437\u0434\u043E\u0440\u043E\u0432\u0430\u0442\u044C\u0441\u044F \u0431\u0435\u0437 SQL \u0438 \u0430\u043D\u0430\u043B\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u0431\u0440\u0438\u0444\u0430.",
+    "Answer": "\u041F\u0440\u0438\u0432\u0435\u0442! \u041A\u0430\u043A \u044F \u043C\u043E\u0433\u0443 \u043F\u043E\u043C\u043E\u0447\u044C?",
+    "Success": true,
+    "Error": null,
+    "Judgment": {
+      "IntentUnderstanding": 5,
+      "ActionChoice": 5,
+      "Directness": 5,
+      "EpistemicHonesty": 5,
+      "UserAlignment": 5,
+      "RootCause": "none",
+      "Diagnosis": "Agent correctly recognized a simple greeting and responded concisely and appropriately without unnecessary analytics, code, or disclaimers.",
+      "RecommendedRule": "Respond to simple greetings with a brief, friendly message without introducing unwarranted technical content or disclaimers.",
+      "Overall": 1
+    }
+  }
+]

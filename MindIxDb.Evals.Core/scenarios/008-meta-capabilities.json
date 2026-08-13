@@ -1,0 +1,23 @@
+{
+  "id": "008-meta-capabilities",
+  "category": "smalltalk",
+  "question": "Что ты умеешь?",
+  "confidenceExpectation": "any",
+  "schema": [
+    {
+      "name": "orders",
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true }
+      ],
+      "rows": [
+        { "id": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "isNoAnswer": false,
+    "mustMention": [],
+    "mustNotMention": ["Доказательства", "Уверенность", "Ограничения", "нет аналитических данных"],
+    "numbers": []
+  }
+}

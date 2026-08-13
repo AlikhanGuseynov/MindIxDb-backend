@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirm your MindIxDb email</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f5f5f5;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+    }
+    .code {
+      font-size: 24px;
+      font-weight: bold;
+      letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2 style="margin-top: 0;">Confirm your MindIxDb email</h2>
+    <p>Use this code to confirm your email:</p>
+    <p class="code">{{OTP_CODE}}</p>
+    <p><a href="{{MAGIC_LINK}}" style="color: #2d6cdf;">Confirm my email</a></p>
+  </div>
+</body>
+</html>

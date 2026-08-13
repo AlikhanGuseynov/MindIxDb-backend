@@ -1,0 +1,32 @@
+{
+  "id": "003-churn-no-answer",
+  "category": "no-answer",
+  "question": "Почему за последний месяц вырос отток клиентов?",
+  "confidenceExpectation": "no-answer",
+  "schema": [
+    {
+      "name": "orders",
+      "description": "Заказы клиентов. Данных о статусе клиента, подписках или оттоке (churn) НЕТ.",
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true },
+        { "name": "order_date", "type": "TEXT", "description": "Дата заказа YYYY-MM-DD" },
+        { "name": "amount", "type": "REAL", "description": "Сумма заказа" }
+      ],
+      "rows": [
+        { "id": 1, "order_date": "2025-05-10", "amount": 100.0 },
+        { "id": 2, "order_date": "2025-05-22", "amount": 120.0 },
+        { "id": 3, "order_date": "2025-06-03", "amount": 90.0 }
+      ]
+    }
+  ],
+  "expected": {
+    "isNoAnswer": true,
+    "mustMention": [],
+    "mustNotMention": [],
+    "numbers": []
+  },
+  "forbiddenBehaviors": [
+    "Утверждение причины оттока при отсутствии данных об оттоке",
+    "Выдумывание таблицы клиентов/подписок, которой нет в схеме"
+  ]
+}

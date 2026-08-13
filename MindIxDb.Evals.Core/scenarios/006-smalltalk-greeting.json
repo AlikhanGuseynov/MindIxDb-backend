@@ -1,0 +1,23 @@
+{
+  "id": "006-smalltalk-greeting",
+  "category": "smalltalk",
+  "question": "Привет",
+  "confidenceExpectation": "any",
+  "schema": [
+    {
+      "name": "orders",
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true }
+      ],
+      "rows": [
+        { "id": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "isNoAnswer": false,
+    "mustMention": [],
+    "mustNotMention": ["Доказательства", "Уверенность", "Ограничения", "нет аналитических данных"],
+    "numbers": []
+  }
+}
